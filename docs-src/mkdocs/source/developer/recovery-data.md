@@ -43,7 +43,7 @@ Table `cache_state_snapshots`, one row per reading of the serving engine's `/met
 | `attempt_id`, `run_id` | the attempt the reading precedes; the final reading carries the last attempt |
 | `timestamp_ns` | wall clock of the reading |
 | `engine_name`, `cache_type` | `vllm`, `prefix_cache` |
-| `occupancy_fraction` | `vllm:kv_cache_usage_perc` |
+| `occupancy_fraction` | `vllm:kv_cache_usage_perc`; reads 0.0 between attempts (see Known Limitations) |
 | `hit_rate_aggregate` | `prefix_cache_hits_total / prefix_cache_queries_total`, cumulative since server start |
 
 The raw counters of every reading are kept in the study ledger (`prepare[<attempt>].cache_metrics`, `cache_metrics_after`), so hit rates over a single attempt are exact differences of two readings. A failed reading writes nothing.
@@ -90,9 +90,13 @@ Written to the study ledger by the `bfcl_raf` classifier. A goal with any code i
 
 `RB_NOT_APPLICABLE` is reported in `detail.rb_not_applicable` and never invalidates a goal: roll back at turn 0 equals restart plus the notice.
 
+`detail.self_corrected` marks a goal whose injected failure fired once in attempt 1 and which still ended attempt 1 in the correct state, with no recovery attempt: every turn check passed (contaminating classes) or the BFCL checker passed (other classes). The goal is valid and never rerun. It is excluded from the comparison of recovery options and counted separately per class, option and point: the rate at which the agent recovers on its own, the baseline every recovery policy must beat.
+
 ## Known Limitations
 
-A contaminating fault the agent repairs within attempt 1 (a wrong argument rejected by the tool and retried correctly) currently appears as `DETECTION_MISSED` plus `INJECTION_MISMATCH` and is rerun. A separate outcome code for self correction is pending.
+`occupancy_fraction` reads 0.0 at every reading: vLLM counts only KV blocks held by running requests, readings happen between attempts, and blocks retained for prefix reuse count as free. Cache state at a failure is evidenced by `tokens_reused` per call and by differences of the hit counters in the ledger.
+
+Goals recorded before the self correction rule (Oct 15) carry `DETECTION_MISSED` plus `INJECTION_MISMATCH` for a self corrected attempt; reclassify them from the ledger with the current classifier.
 
 `hit_rate_aggregate` is cumulative; use the ledger counters for per attempt rates.
 
