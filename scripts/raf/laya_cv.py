@@ -45,6 +45,12 @@ DEFAULT_GRID = [
 ]
 
 
+def norm_task(t: str) -> str:
+    """Task key without the ledger prefix, so CSV, ledger and list names match."""
+    t = t.strip()
+    return t[len("bfcl_"):] if t.startswith("bfcl_") else t
+
+
 def task_folds(tasks: List[str], k: int, seed: int) -> List[List[str]]:
     """K groups of tasks, seeded, sizes differing by at most one."""
     order = sorted(set(tasks))
@@ -123,9 +129,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     os.makedirs(a.out, exist_ok=True)
     recs = [json.loads(l) for l in open(a.data)]
     recs = [r for r in recs if r["decision"] == a.decision]
-    test_tasks = {l.strip() for l in open(a.test_tasks) if l.strip()}
-    test = [r for r in recs if r["task"] in test_tasks]
-    dev = [r for r in recs if r["task"] not in test_tasks]
+    test_tasks = {norm_task(l) for l in open(a.test_tasks) if l.strip()}
+    test = [r for r in recs if norm_task(r["task"]) in test_tasks]
+    dev = [r for r in recs if norm_task(r["task"]) not in test_tasks]
+    if not test:
+        sys.exit("no example matches a test task: check task names in %s" % a.test_tasks)
+    missing = test_tasks - {norm_task(r["task"]) for r in recs}
+    print("test tasks listed %d, found in data %d" % (len(test_tasks), len(test_tasks) - len(missing)))
     grid = json.load(open(a.grid)) if a.grid else DEFAULT_GRID
     folds = task_folds([r["task"] for r in dev], a.folds, a.seed)
     log = {"started": time.strftime("%Y-%m-%dT%H:%M:%S"), "data_sha": lt.sha(a.data),
