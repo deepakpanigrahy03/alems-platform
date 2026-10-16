@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 EXPORT_VERSION = "1.1.0"
-TEMPLATE_VERSION = "v1"
+TEMPLATE_VERSION = "v2"  # v2: harness error of attempt 1 when the context holds none (export 1.1.0)
 
 # The exact fixed retry notice appended by the harness under resume.
 # Only this line is stripped: it encodes the option, which the header already

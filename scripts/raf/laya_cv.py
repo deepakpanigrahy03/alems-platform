@@ -133,6 +133,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     os.makedirs(a.out, exist_ok=True)
     recs = [json.loads(l) for l in open(a.data)]
     recs = [r for r in recs if r["decision"] == a.decision]
+    versions = {(r.get("template_version"), r.get("export_version")) for r in recs}
+    if len(versions) != 1:
+        sys.exit("mixed template or export versions in %s: %s" % (a.data, sorted(map(str, versions))))
+    template_version, export_version = versions.pop()
     listed = {norm_task(l) for l in open(a.test_tasks) if l.strip()} if a.test_tasks else set()
     found = listed & {norm_task(r["task"]) for r in recs}
     test = [r for r in recs if norm_task(r["task"]) in listed]
@@ -141,6 +145,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     grid = json.load(open(a.grid)) if a.grid else DEFAULT_GRID
     folds = task_folds([norm_task(r["task"]) for r in dev], a.folds, a.seed)
     log = {"started": time.strftime("%Y-%m-%dT%H:%M:%S"), "data_sha": lt.sha(a.data),
+           "template_version": template_version, "export_version": export_version,
            "mode": mode, "test_tasks_listed": len(listed), "test_tasks_in_data": len(found),
            "dev_tasks": len({norm_task(r["task"]) for r in dev}),
            "counts_dev": counts_table(dev), "counts_test": counts_table(test) if test else None,
@@ -191,6 +196,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             for r, pi in zip(test, lt.predict(a.ckpt, test, a.decision, a.batch)):
                 r["laya_base"] = pi
         log["final_model"] = os.path.join(a.out, "final", "model")
+        # The served checkpoint carries the contract it was trained under; G4 checks
+        # it against alems_plugin_laya.TEMPLATE_VERSION before serving.
+        meta = {"decision": a.decision, "template_version": template_version,
+                "export_version": export_version, "temperature": t, "setting": best["name"],
+                "data_sha": log["data_sha"], "trained": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        json.dump(meta, open(os.path.join(log["final_model"], "laya_r7_meta.json"), "w"), indent=2)
 
     if mode == "test":
         for r in dev:

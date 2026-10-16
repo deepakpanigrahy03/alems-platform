@@ -8,7 +8,7 @@ training data. scripts/raf/tests/test_laya_template_parity.py checks that.
 
 from typing import Any, Dict, Mapping, Tuple
 
-TEMPLATE_VERSION = "v1"
+TEMPLATE_VERSION = "v2"  # must equal laya_export.TEMPLATE_VERSION of the training data
 FIXED_NOTICE = "[notice] The previous step failed with an error and is being retried."
 BUDGET_TOTAL = 1024
 BUDGET_ERROR = 256
