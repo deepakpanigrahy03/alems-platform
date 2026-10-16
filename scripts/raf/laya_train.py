@@ -99,7 +99,7 @@ def nll(ps: Sequence[float], ys: Sequence[int], t: float) -> float:
 
 
 def fit_temperature(ps: Sequence[float], ys: Sequence[int],
-                    lo: float = 0.05, hi: float = 20.0) -> float:
+                    lo: float = 0.5, hi: float = 10.0) -> float:
     """
     One scalar temperature minimising NLL on calibration examples.
 
@@ -137,6 +137,8 @@ def train(train_path: str, base_ckpt: str, model_dir: str, args) -> Dict:
     cfg = TrainConfig(epochs=args.epochs, micro_batch=args.micro_batch,
                       grad_accum=args.grad_accum, seed=args.seed,
                       encoder_lr=args.encoder_lr, head_lr=args.head_lr,
+                      freeze_encoder=args.freeze_encoder,
+                      label_smoothing=args.label_smoothing,
                       calib_frac=0.0)
     return finetune(train_path, base_ckpt, model_dir, cfg)
 
@@ -164,6 +166,8 @@ def parse(argv: Optional[List[str]] = None) -> argparse.Namespace:
     ap.add_argument("--grad-accum", type=int, default=2)
     ap.add_argument("--encoder-lr", type=float, default=2.5e-5)
     ap.add_argument("--head-lr", type=float, default=1e-4)
+    ap.add_argument("--freeze-encoder", action="store_true", help="train the head only")
+    ap.add_argument("--label-smoothing", type=float, default=0.0)
     ap.add_argument("--batch", type=int, default=32, help="prediction batch")
     ap.add_argument("--with-base", action="store_true", help="also score the base model")
     ap.add_argument("--dry-run", action="store_true", help="split and write rows only")
