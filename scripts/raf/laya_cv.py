@@ -1,29 +1,26 @@
 #!/usr/bin/env python3
 """
-laya_cv.py: G3 driver. Choose settings by cross validation grouped by task,
-then train once and score the held out test tasks once.
+laya_cv.py (v2): G3 driver. Choose settings by cross validation grouped by
+task; score out of fold; when test tasks are present, train once and score
+them once.
 
-Why: settings must never be chosen by looking at the test split (that is
-test set reuse), and one small calibration split can hold too few failures
-to fit a temperature (the pilot had 4). Here every non test example gets an
-out of fold prediction from a model that never saw its task, so settings
-are compared on all non test tasks and the temperature is fitted on all
-their out of fold predictions.
+Why: settings must never be chosen by looking at the test split (test set
+reuse), and a small calibration split can hold too few failures to fit a
+temperature (the pilot had 4). Every non test example gets an out of fold
+(OOF) prediction from a model that never saw its task.
 
-Steps:
-1. Test tasks = --test-tasks (E3 held out list). They are not touched
-   until step 4.
-2. Non test tasks are split into K folds by task (seeded).
-3. For each setting in the grid and each fold: train on the other folds,
-   predict the held fold. Pooled out of fold predictions give one score per
-   setting (log loss after temperature). Fold models are deleted afterwards.
-4. Best setting: train on all non test tasks, predict test once, apply the
-   temperature fitted on that setting's out of fold predictions.
-5. Write predictions.jsonl in laya_eval.py format (non test rows as split
-   "train", so the Beta baseline is fitted on exactly the same tasks).
+Two modes, chosen by the data:
+  test present  test tasks (E3 held out list) are scored once, after the
+                search, by a model trained on all non test tasks.
+  CV only       no listed test task is in the data (E1 and E1b exclude the
+                E3 tasks). The reported result is OOF: Laya and the Beta
+                baseline are both scored on folds they were not fitted on.
+                The temperature is fitted on the same OOF predictions it is
+                applied to (one parameter; slightly optimistic, stated in
+                the summary; laya_raw is reported beside it).
 
-Spec: SPEC_RAF_R7_LAYA_HPRC.md 2.3, 2.4; coordinator decision 2026-10-15
-(model selection by grouped cross validation on non E3 tasks).
+Spec: SPEC_RAF_R7_LAYA_HPRC.md 2.3, 2.4; coordinator decisions 2026-10-15
+and 2026-10-16.
 """
 
 import argparse
@@ -33,6 +30,7 @@ import random
 import shutil
 import sys
 import time
+from collections import Counter
 from typing import Dict, List, Optional
 
 import laya_eval as ev
@@ -43,6 +41,8 @@ DEFAULT_GRID = [
     {"name": "full_e2_ls10", "epochs": 2, "label_smoothing": 0.1},
     {"name": "full_e5_ls10", "epochs": 5, "label_smoothing": 0.1},
 ]
+KEEP = ("example_id", "source", "task", "goal_id", "attempt", "cls", "point", "depth", "cache",
+        "is_resume", "label", "split", "laya_raw", "laya_cal", "laya_base", "beta")
 
 
 def norm_task(t: str) -> str:
@@ -59,6 +59,16 @@ def task_folds(tasks: List[str], k: int, seed: int) -> List[List[str]]:
     return [order[i::k] for i in range(k)]
 
 
+def counts_table(recs: List[Dict]) -> Dict[str, Dict[str, int]]:
+    """Examples, passes and failures per option (depth_cache) and in total."""
+    out: Dict[str, Dict[str, int]] = {}
+    for key in sorted({"%s_%s" % (r["depth"], r["cache"]) for r in recs}) + ["ALL"]:
+        sub = [r for r in recs if key == "ALL" or "%s_%s" % (r["depth"], r["cache"]) == key]
+        out[key] = {"n": len(sub), "pass": sum(r["label"] for r in sub),
+                    "fail": sum(1 - r["label"] for r in sub)}
+    return out
+
+
 def setting_args(base: argparse.Namespace, s: Dict) -> argparse.Namespace:
     """Training arguments for one grid setting, defaults from the command line."""
     a = argparse.Namespace(**vars(base))
@@ -70,45 +80,39 @@ def setting_args(base: argparse.Namespace, s: Dict) -> argparse.Namespace:
     return a
 
 
-def write_rows(path: str, recs: List[Dict], decision: str) -> None:
-    """Laya training rows for the given records."""
-    with open(path, "w") as fh:
-        for r in recs:
-            fh.write(json.dumps(lt.laya_row(r, decision)) + "\n")
-
-
 def fit_and_predict(train_recs: List[Dict], pred_recs: List[Dict], work: str,
-                    a: argparse.Namespace) -> List[float]:
-    """Fine tune on train_recs, return P(success) for pred_recs, delete the model."""
+                    a: argparse.Namespace, keep: bool) -> List[float]:
+    """Fine tune on train_recs, return P(success) for pred_recs."""
     os.makedirs(work, exist_ok=True)
     rows = os.path.join(work, "train_rows.jsonl")
-    write_rows(rows, train_recs, a.decision)
+    with open(rows, "w") as fh:
+        for r in train_recs:
+            fh.write(json.dumps(lt.laya_row(r, a.decision)) + "\n")
     model_dir = os.path.join(work, "model")
     lt.train(rows, a.ckpt, model_dir, a)
-    p = lt.predict(model_dir, pred_recs, a.decision, a.batch)
-    if not a.keep_models:
+    p = lt.predict(model_dir, pred_recs, a.decision, a.batch) if pred_recs else []
+    if not keep:
         shutil.rmtree(model_dir, ignore_errors=True)  # about 1.6 GB per fold
     return p
 
 
-def score_oof(recs: List[Dict]) -> Dict:
-    """Temperature and pooled metrics of out of fold predictions."""
-    ps, ys = [r["oof"] for r in recs], [r["label"] for r in recs]
+def score(recs: List[Dict], key: str) -> Dict:
+    """Temperature and pooled metrics of one OOF prediction column."""
+    ps, ys = [r[key] for r in recs], [r["label"] for r in recs]
     t = lt.fit_temperature(ps, ys)
-    cal = [lt.scaled(p, t) for p in ps]
     res = [r for r in recs if r["is_resume"]]
-    res_cal = [lt.scaled(r["oof"], t) for r in res]
     return {"temperature": t, "n": len(ys), "failures": len(ys) - sum(ys),
-            "all": ev.all_metrics(cal, ys),
-            "resume": ev.all_metrics(res_cal, [r["label"] for r in res]) if res else None}
+            "all": ev.all_metrics([lt.scaled(p, t) for p in ps], ys),
+            "resume": ev.all_metrics([lt.scaled(r[key], t) for r in res],
+                                     [r["label"] for r in res]) if res else None}
 
 
 def parse(argv: Optional[List[str]] = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True, help="export JSONL, may be several joined")
+    ap.add_argument("--data", required=True, help="export JSONL (sources may be concatenated)")
     ap.add_argument("--ckpt", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--test-tasks", required=True, help="E3 held out tasks, one per line")
+    ap.add_argument("--test-tasks", default=None, help="E3 held out tasks, one per line")
     ap.add_argument("--decision", default="ear_recovery_success")
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--grid", default=None, help="JSON file with a list of settings")
@@ -119,8 +123,8 @@ def parse(argv: Optional[List[str]] = None) -> argparse.Namespace:
     ap.add_argument("--encoder-lr", type=float, default=2.5e-5)
     ap.add_argument("--head-lr", type=float, default=1e-4)
     ap.add_argument("--batch", type=int, default=32)
-    ap.add_argument("--keep-models", action="store_true")
-    ap.add_argument("--with-base", action="store_true")
+    ap.add_argument("--no-final", action="store_true", help="skip the final model on all dev tasks")
+    ap.add_argument("--with-base", action="store_true", help="also score the base model on test")
     return ap.parse_args(argv)
 
 
@@ -129,71 +133,86 @@ def main(argv: Optional[List[str]] = None) -> int:
     os.makedirs(a.out, exist_ok=True)
     recs = [json.loads(l) for l in open(a.data)]
     recs = [r for r in recs if r["decision"] == a.decision]
-    test_tasks = {norm_task(l) for l in open(a.test_tasks) if l.strip()}
-    test = [r for r in recs if norm_task(r["task"]) in test_tasks]
-    dev = [r for r in recs if norm_task(r["task"]) not in test_tasks]
-    if not test:
-        sys.exit("no example matches a test task: check task names in %s" % a.test_tasks)
-    missing = test_tasks - {norm_task(r["task"]) for r in recs}
-    print("test tasks listed %d, found in data %d" % (len(test_tasks), len(test_tasks) - len(missing)))
+    listed = {norm_task(l) for l in open(a.test_tasks) if l.strip()} if a.test_tasks else set()
+    found = listed & {norm_task(r["task"]) for r in recs}
+    test = [r for r in recs if norm_task(r["task"]) in listed]
+    dev = [r for r in recs if norm_task(r["task"]) not in listed]
+    mode = "test" if test else "cv_only"
     grid = json.load(open(a.grid)) if a.grid else DEFAULT_GRID
-    folds = task_folds([r["task"] for r in dev], a.folds, a.seed)
+    folds = task_folds([norm_task(r["task"]) for r in dev], a.folds, a.seed)
     log = {"started": time.strftime("%Y-%m-%dT%H:%M:%S"), "data_sha": lt.sha(a.data),
-           "n_dev": len(dev), "n_test": len(test),
-           "dev_failures": sum(1 - r["label"] for r in dev),
-           "test_failures": sum(1 - r["label"] for r in test),
+           "mode": mode, "test_tasks_listed": len(listed), "test_tasks_in_data": len(found),
+           "dev_tasks": len({norm_task(r["task"]) for r in dev}),
+           "counts_dev": counts_table(dev), "counts_test": counts_table(test) if test else None,
+           "sources": dict(Counter(r.get("source", "?") for r in recs)),
            "folds": folds, "grid": grid, "results": {}}
-    print(json.dumps({k: log[k] for k in ("n_dev", "n_test", "dev_failures", "test_failures")}))
+    print(json.dumps({k: log[k] for k in ("mode", "test_tasks_listed", "test_tasks_in_data",
+                                          "dev_tasks", "sources", "counts_dev")}, indent=1), flush=True)
+
+    # Beta baseline out of fold: per fold, fitted on the other folds only.
+    for fold in folds:
+        held = set(fold)
+        counts = ev.fit_beta([r for r in dev if norm_task(r["task"]) not in held])
+        for r in dev:
+            if norm_task(r["task"]) in held:
+                r["beta_oof"] = ev.beta_p(r, counts)
 
     for s in grid:
         sa = setting_args(a, s)
         for i, fold in enumerate(folds):
             held = set(fold)
-            tr = [r for r in dev if r["task"] not in held]
-            ho = [r for r in dev if r["task"] in held]
+            tr = [r for r in dev if norm_task(r["task"]) not in held]
+            ho = [r for r in dev if norm_task(r["task"]) in held]
             t0 = time.time()
-            p = fit_and_predict(tr, ho, os.path.join(a.out, "cv", s["name"], "f%d" % i), sa)
+            p = fit_and_predict(tr, ho, os.path.join(a.out, "cv", s["name"], "f%d" % i), sa, False)
             for r, pi in zip(ho, p):
                 r.setdefault("oof_by", {})[s["name"]] = pi
             print("setting %s fold %d/%d: %d train, %d held, %.0f s"
                   % (s["name"], i + 1, len(folds), len(tr), len(ho), time.time() - t0), flush=True)
         for r in dev:
-            r["oof"] = r["oof_by"][s["name"]]
-        log["results"][s["name"]] = score_oof(dev)
+            r["oof_cur"] = r["oof_by"][s["name"]]
+        log["results"][s["name"]] = score(dev, "oof_cur")
         print("setting %s: %s" % (s["name"], json.dumps(log["results"][s["name"]]["all"])), flush=True)
         json.dump(log, open(os.path.join(a.out, "cv_summary.json"), "w"), indent=2)
 
     best = min(grid, key=lambda s: log["results"][s["name"]]["all"]["log_loss"])
     t = log["results"][best["name"]]["temperature"]
-    log["best"] = best["name"]
-    print("best setting %s, temperature %.3f; final fit on all %d dev examples"
-          % (best["name"], t, len(dev)), flush=True)
+    log["best"], log["temperature"] = best["name"], t
+    log["temperature_note"] = ("fitted on the OOF predictions it is applied to in cv_only mode; "
+                               "laya_raw is reported unscaled")
+    print("best setting %s, temperature %.3f" % (best["name"], t), flush=True)
 
-    sa = setting_args(a, best)
-    sa.keep_models = True
-    final = os.path.join(a.out, "final")
-    p = fit_and_predict(dev, test, final, sa)
-    for r, pi in zip(test, p):
-        r["laya_raw"] = pi
-        r["laya_cal"] = lt.scaled(pi, t)
-    if a.with_base:
-        for r, pi in zip(test, lt.predict(a.ckpt, test, a.decision, a.batch)):
-            r["laya_base"] = pi
-    for r in dev:
-        r["split"] = "train"  # Beta baseline fits on exactly the dev tasks
-        r["oof_best"] = r["oof_by"][best["name"]]
-    for r in test:
-        r["split"] = "test"
-    keep = ("example_id", "task", "goal_id", "attempt", "cls", "point", "depth", "cache",
-            "is_resume", "label", "split", "laya_raw", "laya_cal", "laya_base", "oof_best")
+    if not a.no_final:
+        sa = setting_args(a, best)
+        p = fit_and_predict(dev, test, os.path.join(a.out, "final"), sa, True)
+        for r, pi in zip(test, p):
+            r["laya_raw"], r["laya_cal"] = pi, lt.scaled(pi, t)
+        if test and a.with_base:
+            for r, pi in zip(test, lt.predict(a.ckpt, test, a.decision, a.batch)):
+                r["laya_base"] = pi
+        log["final_model"] = os.path.join(a.out, "final", "model")
+
+    if mode == "test":
+        for r in dev:
+            r["split"] = "train"  # Beta baseline fits on exactly the dev tasks
+        for r in test:
+            r["split"] = "test"
+        rows = dev + test
+    else:
+        for r in dev:  # every dev row is scored out of fold
+            r["split"] = "test"
+            r["laya_raw"] = r["oof_by"][best["name"]]
+            r["laya_cal"] = lt.scaled(r["laya_raw"], t)
+            r["beta"] = r["beta_oof"]
+        rows = dev
     with open(os.path.join(a.out, "predictions.jsonl"), "w") as fh:
-        for r in dev + test:
-            fh.write(json.dumps({k: r.get(k) for k in keep}) + "\n")
+        for r in rows:
+            fh.write(json.dumps({k: r.get(k) for k in KEEP}) + "\n")
     json.dump({"temperature": t, "fit_on": "out_of_fold", "setting": best["name"]},
               open(os.path.join(a.out, "calibration.json"), "w"), indent=2)
     log["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     json.dump(log, open(os.path.join(a.out, "cv_summary.json"), "w"), indent=2)
-    print("done: %s" % a.out)
+    print("done (%s): %s" % (mode, a.out))
     return 0
 
 

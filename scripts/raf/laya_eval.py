@@ -180,16 +180,19 @@ def beta_p(r: Dict, counts: Dict[Tuple, Tuple[int, int]]) -> float:
 
 # ----------------------------------------------------------------- report
 
-def evaluate(rows: List[Dict], seed: int) -> Dict:
+def evaluate(rows: List[Dict], seed: int, oof: bool = False) -> Dict:
     """Metrics per method and subset on the test split, plus the claim gate."""
     counts = fit_beta([r for r in rows if r["split"] in ("train", "calib")])
     for r in rows:
-        r["beta"] = beta_p(r, counts)
+        if r.get("beta") is None:  # laya_cv cv_only mode supplies out of fold Beta
+            r["beta"] = beta_p(r, counts)
     test = [r for r in rows if r["split"] == "test"]
     subsets = {"all": test, "resume": [r for r in test if r["is_resume"]]}
     out = {"n_test": len(test), "n_test_failures": sum(1 - r["label"] for r in test),
            "min_test_failures": MIN_TEST_FAILURES, "subsets": {}}
-    out["claim_allowed"] = out["n_test_failures"] >= MIN_TEST_FAILURES
+    out["oof"] = oof
+    # Claims are made only on the E3 held out test split, never on out of fold results.
+    out["claim_allowed"] = (not oof) and out["n_test_failures"] >= MIN_TEST_FAILURES
     for name, sub in subsets.items():
         block = {"n": len(sub), "n_pos": sum(r["label"] for r in sub),
                  "n_neg": sum(1 - r["label"] for r in sub), "methods": {}}
@@ -209,10 +212,14 @@ def evaluate(rows: List[Dict], seed: int) -> Dict:
 
 def markdown(res: Dict, meta: Dict) -> str:
     """Report section for LAYA_REPORT.md."""
-    lines = ["## Laya evaluation: %s" % meta.get("run", ""), "",
-             "Test examples %d, failures %d (claim needs at least %d): claim %s." % (
-                 res["n_test"], res["n_test_failures"], res["min_test_failures"],
-                 "allowed" if res["claim_allowed"] else "NOT allowed, intervals only"), ""]
+    if res.get("oof"):
+        head = ("Out of fold examples %d, failures %d. Development result grouped by task, "
+                "not the E3 test: no claim." % (res["n_test"], res["n_test_failures"]))
+    else:
+        head = "Test examples %d, failures %d (claim needs at least %d): claim %s." % (
+            res["n_test"], res["n_test_failures"], res["min_test_failures"],
+            "allowed" if res["claim_allowed"] else "NOT allowed, intervals only")
+    lines = ["## Laya evaluation: %s" % meta.get("run", ""), "", head, ""]
     for name, block in res["subsets"].items():
         lines += ["### Subset %s (n %d, pass %d, fail %d)" % (
             name, block["n"], block["n_pos"], block["n_neg"]), "",
@@ -235,9 +242,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--out", required=True, help="output directory")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--run", default="")
+    ap.add_argument("--oof", action="store_true", help="rows are out of fold, not the E3 test")
     a = ap.parse_args(argv)
     rows = [json.loads(l) for l in open(a.pred)]
-    res = evaluate(rows, a.seed)
+    res = evaluate(rows, a.seed, a.oof)
     res["run"] = a.run
     with open("%s/metrics.json" % a.out, "w") as fh:
         json.dump(res, fh, indent=2)

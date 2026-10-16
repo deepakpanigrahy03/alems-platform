@@ -24,5 +24,8 @@ mkdir -p "$OUT"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 
 python laya_cv.py --data "$DATA" --test-tasks "$TEST" --ckpt "$LAYA_CKPT" --out "$OUT" "$@"
-python laya_eval.py --pred "$OUT/predictions.jsonl" --out "$OUT" --run "$RUN"
+MODE=$(python -c "import json; print(json.load(open('$OUT/cv_summary.json'))['mode'])")
+EVAL_FLAGS=""
+if [ "$MODE" = "cv_only" ]; then EVAL_FLAGS="--oof"; fi
+python laya_eval.py --pred "$OUT/predictions.jsonl" --out "$OUT" --run "$RUN" $EVAL_FLAGS
 echo "done: $OUT"
