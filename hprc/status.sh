@@ -8,7 +8,8 @@ echo "== recent";    sacct -u "$USER" -S now-2days -X -o JobID,JobName%20,State,
 echo "== quota";     showquota 2>/dev/null | grep -E "home|scratch"
 echo "== files"
 for p in venv ckpt/typed data run out logs; do
-  [ -e "$R/$p" ] && printf "  ok   %-12s %s\n" "$p" "$(du -sh "$R/$p" 2>/dev/null | cut -f1)" \
+  case "$p" in venv|ckpt/typed) SZ="" ;; *) SZ="$(du -sh "$R/$p" 2>/dev/null | cut -f1)" ;; esac
+  [ -e "$R/$p" ] && printf "  ok   %-12s %s\n" "$p" "$SZ" \
                  || printf "  MISS %s\n" "$p"
 done
 echo "== data";      ls -1 "$R/data" 2>/dev/null | sed 's/^/  /'
