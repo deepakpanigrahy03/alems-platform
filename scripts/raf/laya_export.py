@@ -23,7 +23,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-EXPORT_VERSION = "1.0.0"
+EXPORT_VERSION = "1.1.0"
 TEMPLATE_VERSION = "v1"
 
 # The exact fixed retry notice appended by the harness under resume.
@@ -113,6 +113,24 @@ def first_prompt(conn: sqlite3.Connection, run_id: int) -> Optional[str]:
     row = conn.execute(
         "SELECT prompt FROM llm_interactions WHERE run_id = ? "
         "ORDER BY step_index, request_start_ns LIMIT 1", (run_id,)
+    ).fetchone()
+    return row[0] if row else None
+
+
+def attempt1_error(conn: sqlite3.Connection, goal_id: int) -> Optional[str]:
+    """
+    Error message of the last failed LLM call of attempt 1 of this goal.
+
+    Model call failures (timeout, rate limit, API error, crash, JSON parse)
+    never become a message in the agent context; the harness still knows
+    the error at decision time, so it is a fair input (R6 FailureState).
+    """
+    row = conn.execute(
+        "SELECT li.error_message FROM goal_attempt ga "
+        "JOIN llm_interactions li ON li.run_id = ga.run_id "
+        "WHERE ga.goal_id = ? AND ga.attempt_number = 1 "
+        "AND li.error_message IS NOT NULL AND li.error_message != '' "
+        "ORDER BY li.request_start_ns DESC LIMIT 1", (goal_id,)
     ).fetchone()
     return row[0] if row else None
 
@@ -297,6 +315,11 @@ def build_record(conn, row, goal, args, budget, stats) -> Optional[Dict[str, Any
     except ValueError:
         stats["bad_prompt"] += 1
         return None
+    if fields["error_source"] == "none":
+        err = attempt1_error(conn, row["goal_id"])
+        if err:
+            fields["error"], fields["error_source"] = "harness: " + err, "attempt1_error_message"
+    stats[fields["error_source"]] = stats.get(fields["error_source"], 0) + 1
     depth, cache = split_policy(goal["policy"])
     if row["failure_type"] and row["failure_type"] != goal["cls"]:
         stats["class_mismatch"] += 1  # reported, CSV class is authoritative

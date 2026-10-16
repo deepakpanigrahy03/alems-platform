@@ -40,7 +40,7 @@ def make_store(path: Path) -> None:
       run_id INT, attempt_number INT, failure_type TEXT);
     CREATE TABLE output_quality (attempt_id INT, judge_method TEXT, pass_fail INT);
     CREATE TABLE llm_interactions (run_id INT, step_index INT,
-      request_start_ns INT, prompt TEXT);
+      request_start_ns INT, prompt TEXT, error_message TEXT);
     """)
     rows = [  # attempt_id, goal, run, attempt, failure_type
         (1, 10, 100, 1, "tool_error"), (2, 10, 101, 2, "tool_error"),
@@ -52,11 +52,12 @@ def make_store(path: Path) -> None:
     c.executemany("INSERT INTO output_quality VALUES (?,?,?)",
                   [(2, "bfcl_state", 0), (4, "bfcl_state", 1),
                    (4, "other_judge", 0), (6, "bfcl_state", 1)])
-    c.executemany("INSERT INTO llm_interactions VALUES (?,?,?,?)", [
-        (101, 2, 5, "not the first call"),
-        (101, 1, 9, json.dumps(RESUME_CTX)),
-        (111, 1, 1, json.dumps(RESTART_CTX)),
-        (120, 1, 1, json.dumps(RESTART_CTX)),
+    c.executemany("INSERT INTO llm_interactions VALUES (?,?,?,?,?)", [
+        (101, 2, 5, "not the first call", None),
+        (101, 1, 9, json.dumps(RESUME_CTX), None),
+        (110, 1, 3, "attempt 1 call", "Request timed out after 120 s"),
+        (111, 1, 1, json.dumps(RESTART_CTX), None),
+        (120, 1, 1, json.dumps(RESTART_CTX), None),
     ])
     c.commit()
     c.close()
@@ -116,10 +117,16 @@ def test_notice_stripped_and_flagged(run):
     assert recs[10]["notice_present"] is True and summary["notice_present"] == 1
 
 
-def test_restart_has_no_error(run):
+def test_context_error_wins_over_harness(run):
     _, recs, _ = run
-    assert "error: none" in recs[11]["text"]
-    assert recs[11]["is_resume"] is False and recs[10]["is_resume"] is True
+    assert recs[10]["error_source"] == "tool_json" and recs[11]["is_resume"] is False
+
+
+def test_harness_error_fallback(run):
+    _, recs, summary = run
+    assert "error: harness: Request timed out after 120 s" in recs[11]["text"]
+    assert recs[11]["error_source"] == "attempt1_error_message"
+    assert summary["attempt1_error_message"] == 1 and summary["tool_json"] == 1
 
 
 def test_no_ids_in_text(run):
