@@ -39,6 +39,7 @@ nav:
     - Energy Tiers: concepts/energy-tiers.md
     - Configuration System: concepts/config-system.md
     - Data Flow: concepts/data-flow.md
+    - Decision Service: concepts/decision-service.md
 
   - Developer:
     - Architecture: developer/architecture.md

@@ -16,6 +16,13 @@
 
 catalog:
 
+  - topic: "Decision service: Laya decider laya_p, POST /v1/systemone, input template contract, fallback, adding a decision"
+    file: concepts/decision-service.md
+    audience: user
+    status: draft
+    last_validated: "2026-10-16"
+    nav_entry: "Decision Service: concepts/decision-service.md"
+
   - topic: "Goal, attempt, run accounting; one run per attempt; retries; pre and post task windows; v_runs_goal"
     file: research/energy-accounting.md
     audience: researcher
