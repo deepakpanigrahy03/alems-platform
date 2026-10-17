@@ -141,7 +141,9 @@ def build_record(conn, row, goal, args, lt, stats) -> Optional[Dict[str, Any]]:
         "decision": args.decision, "template_version": lt.TEMPLATE_VERSION,
         "export_version": EXPORT_VERSION, "source": args.source,
         "task": goal["task"], "goal_id": row["goal_id"], "attempt_id": row["attempt_id"],
-        "attempt": row["attempt_number"], "cls": goal["cls"],
+        "attempt": row["attempt_number"],
+        "cls": ctx.get("cls"),        # observable class (from failure_context), used by Beta and splits
+        "cls_plan": goal["cls"],      # experiment label (may carry persistent_), metadata only
         "point": goal.get("point"),  # metadata for analysis only; never in ctx or text
         "policy": option, "depth": depth, "cache": cache, "is_resume": depth in RESUME_DEPTHS,
         "label": label, "text": text, "n_chars": len(text),
