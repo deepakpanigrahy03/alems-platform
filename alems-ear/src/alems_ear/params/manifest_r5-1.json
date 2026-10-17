@@ -1,0 +1,16 @@
+{
+  "params_file": "controller_params_r5-1.json",
+  "params_sha256": "089fe00fa408270cb5be05200da3dec0975b31d13144937ef082db8a93611bcc",
+  "params_version": "r5-1",
+  "data_tag": "e1_e1b_e2",
+  "owner": "R5",
+  "model": "Qwen3-30B-A3B-Instruct-2507-FP8",
+  "serving": "vLLM",
+  "machine": "GN100 (NVIDIA GB10)",
+  "engine": "raf-ctrl-1c",
+  "engine_commit": "0bf1466fad8d222ada0331c4fc435ba6bd2e0ac4",
+  "task_family": "BFCL multi turn",
+  "failure_classes": ["json_parse", "rate_limit", "silent_detected", "timeout", "tool_error"],
+  "energy_inputs": "calls_done, tokens_context (e2_g nonzero), tokens_cached",
+  "validity": "Calibrated for this model, machine and task family only; other setups need their own measured runs and fit."
+}

@@ -18,5 +18,11 @@
                        "path": "core/execution/raf_history.py", "owner": "R6",
                        "sha256": "8ffc507030bfa7db09bf4583f6c24c1cff080c6ead4b47ddd7ea721af4e22841",
                        "used": "count_key and _credit (counting rule) only; the store functions are never called"}
+  },
+  "params": {
+    "controller_params_r5-1.json": {"source": "/home/dpani/sandboxes/raf-mlsys-2027/raf_e3/controller_params.json",
+                                    "owner": "R5", "params_version": "r5-1", "data_tag": "e1_e1b_e2",
+                                    "copied": "2026-10-17T15:21",
+                                    "sha256": "089fe00fa408270cb5be05200da3dec0975b31d13144937ef082db8a93611bcc"}
   }
 }
