@@ -35,6 +35,9 @@ BOOT = 1000
 MIN_TEST_FAILURES = 30
 EPS = 1e-6
 METHODS = ("laya_cal", "laya_raw", "laya_base", "beta")
+# Classes whose damage stays in the agent context (coordinator, Oct 17); the
+# laya_p entry rule is judged on these pooled. Override with --contaminating.
+CONTAMINATING = ("wrong_model_step", "silent_tool_output")
 
 
 # ------------------------------------------------------------------ metrics
@@ -122,6 +125,30 @@ def reliability(p: Sequence[float], y: Sequence[int], bins: int = ECE_BINS) -> L
     return out
 
 
+def brier_diff_ci(rows: List[Dict], a: str, b: str, seed: int, boot: int = BOOT) -> Dict:
+    """
+    Brier(a) minus Brier(b) with a 95 percent interval, resampling whole tasks.
+
+    Negative means a is better. "a better than b" requires the whole interval
+    below zero; both methods are scored on the same resampled rows (paired).
+    """
+    by_task = defaultdict(list)
+    for r in rows:
+        by_task[r["task"]].append(r)
+    tasks = sorted(by_task)
+    rng = random.Random(seed)
+
+    def diff(rs):
+        y = [r["label"] for r in rs]
+        return brier([r[a] for r in rs], y) - brier([r[b] for r in rs], y)
+
+    draws = sorted(diff([r for t in (rng.choice(tasks) for _ in tasks) for r in by_task[t]])
+                   for _ in range(boot))
+    lo, hi = draws[int(0.025 * (boot - 1))], draws[int(0.975 * (boot - 1))]
+    return {"point": round(diff(rows), 4), "ci95": [round(lo, 4), round(hi, 4)],
+            "a_better": hi < 0, "tasks": len(tasks)}
+
+
 def bootstrap_ci(rows: List[Dict], key: str, seed: int, boot: int = BOOT) -> Dict[str, List]:
     """
     95 percent intervals by resampling whole tasks with replacement.
@@ -180,14 +207,18 @@ def beta_p(r: Dict, counts: Dict[Tuple, Tuple[int, int]]) -> float:
 
 # ----------------------------------------------------------------- report
 
-def evaluate(rows: List[Dict], seed: int, oof: bool = False) -> Dict:
+def evaluate(rows: List[Dict], seed: int, oof: bool = False,
+             contaminating: Sequence[str] = CONTAMINATING) -> Dict:
     """Metrics per method and subset on the test split, plus the claim gate."""
     counts = fit_beta([r for r in rows if r["split"] in ("train", "calib")])
     for r in rows:
         if r.get("beta") is None:  # laya_cv cv_only mode supplies out of fold Beta
             r["beta"] = beta_p(r, counts)
     test = [r for r in rows if r["split"] == "test"]
-    subsets = {"all": test, "resume": [r for r in test if r["is_resume"]]}
+    subsets = {"all": test, "resume": [r for r in test if r["is_resume"]],
+               "contaminating": [r for r in test if r["cls"] in contaminating]}
+    for c in sorted({r["cls"] for r in test}):
+        subsets["class:" + c] = [r for r in test if r["cls"] == c]
     out = {"n_test": len(test), "n_test_failures": sum(1 - r["label"] for r in test),
            "min_test_failures": MIN_TEST_FAILURES, "subsets": {}}
     out["oof"] = oof
@@ -206,7 +237,12 @@ def evaluate(rows: List[Dict], seed: int, oof: bool = False) -> Dict:
                 "ci95": bootstrap_ci(sub, m, seed),
                 "reliability": reliability(p, y),
             }
+        if sub and all(r.get("laya_cal") is not None for r in sub):
+            block["laya_cal_minus_beta_brier"] = brier_diff_ci(sub, "laya_cal", "beta", seed)
         out["subsets"][name] = block
+    gate = out["subsets"].get("contaminating", {}).get("laya_cal_minus_beta_brier")
+    out["contaminating_classes"] = list(contaminating)
+    out["laya_better_on_contaminating"] = bool(gate and gate["a_better"])
     return out
 
 
@@ -219,7 +255,10 @@ def markdown(res: Dict, meta: Dict) -> str:
         head = "Test examples %d, failures %d (claim needs at least %d): claim %s." % (
             res["n_test"], res["n_test_failures"], res["min_test_failures"],
             "allowed" if res["claim_allowed"] else "NOT allowed, intervals only")
-    lines = ["## Laya evaluation: %s" % meta.get("run", ""), "", head, ""]
+    lines = ["## Laya evaluation: %s" % meta.get("run", ""), "", head,
+             "Laya better than Beta on contaminating classes (%s): %s." % (
+                 ", ".join(res.get("contaminating_classes", [])),
+                 "YES" if res.get("laya_better_on_contaminating") else "NO"), ""]
     for name, block in res["subsets"].items():
         lines += ["### Subset %s (n %d, pass %d, fail %d)" % (
             name, block["n"], block["n_pos"], block["n_neg"]), "",
@@ -231,6 +270,12 @@ def markdown(res: Dict, meta: Dict) -> str:
                 cells.append("n/a" if pt is None else
                              "%.3f [%.3f, %.3f]" % (pt, ci[0], ci[1]) if ci else "%.3f" % pt)
             lines.append("| %s | %s |" % (m, " | ".join(cells)))
+        d = block.get("laya_cal_minus_beta_brier")
+        if d:
+            lines.append("")
+            lines.append("Brier Laya minus Beta: %.4f [%.4f, %.4f] over %d tasks: %s." % (
+                d["point"], d["ci95"][0], d["ci95"][1], d["tasks"],
+                "Laya better" if d["a_better"] else "not better"))
         lines.append("")
     return "\n".join(lines)
 
@@ -243,9 +288,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--run", default="")
     ap.add_argument("--oof", action="store_true", help="rows are out of fold, not the E3 test")
+    ap.add_argument("--contaminating", default=",".join(CONTAMINATING))
     a = ap.parse_args(argv)
     rows = [json.loads(l) for l in open(a.pred)]
-    res = evaluate(rows, a.seed, a.oof)
+    res = evaluate(rows, a.seed, a.oof, [c for c in a.contaminating.split(",") if c])
     res["run"] = a.run
     with open("%s/metrics.json" % a.out, "w") as fh:
         json.dump(res, fh, indent=2)

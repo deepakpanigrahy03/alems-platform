@@ -78,3 +78,22 @@ def test_evaluate_claim_gate_and_subsets():
     assert res["subsets"]["resume"]["n"] == 20
     assert "laya_base" not in res["subsets"]["all"]["methods"]  # missing is skipped
     assert res["subsets"]["all"]["methods"]["laya_cal"]["point"]["accuracy"] == 1.0
+
+
+def test_contaminating_gate_and_classes():
+    import random as _r
+    rng = _r.Random(1)
+    rows = []
+    for i in range(240):
+        cls = ["wrong_model_step", "timeout"][i % 2]
+        y = int(rng.random() < 0.5)
+        good = 0.9 if y else 0.1  # Laya informative on wrong_model_step only
+        rows.append({"task": "k%d" % (i % 12), "split": "test", "label": y, "cls": cls,
+                     "depth": "SR", "cache": "warm", "is_resume": True,
+                     "laya_cal": good if cls == "wrong_model_step" else 0.5,
+                     "laya_raw": 0.5, "laya_base": None, "beta": 0.5})
+    res = ev.evaluate(rows, seed=0, oof=True)
+    assert "class:wrong_model_step" in res["subsets"] and "class:timeout" in res["subsets"]
+    assert res["subsets"]["contaminating"]["n"] == 120
+    assert res["laya_better_on_contaminating"] is True
+    assert res["subsets"]["class:timeout"]["laya_cal_minus_beta_brier"]["a_better"] is False
