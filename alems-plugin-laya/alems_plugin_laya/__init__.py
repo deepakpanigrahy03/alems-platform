@@ -1,9 +1,9 @@
-"""alems-plugin-laya: Laya as an A-LEMS decision service (decider laya_p)."""
+"""alems-plugin-laya: client for the Laya decision service (wire contract laya_p_io 1.1.0).
 
-from .client import LayaClient, LayaUnavailable
-from .decider import LayaDecider, LayaDecision
-from .template import TEMPLATE_VERSION, render
+Text rendering lives in alems_plugin_bfcl.laya_text (R6); this plugin only transports.
+"""
 
-__all__ = ["LayaClient", "LayaUnavailable", "LayaDecider", "LayaDecision",
-           "TEMPLATE_VERSION", "render"]
-__version__ = "0.1.0"
+from .client import EXPECTED_TEMPLATE, LayaClient, LayaUnavailable, model_name
+
+__all__ = ["LayaClient", "LayaUnavailable", "model_name", "EXPECTED_TEMPLATE"]
+__version__ = "0.2.0"

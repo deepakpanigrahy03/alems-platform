@@ -7,50 +7,46 @@
 #   bash laya_serve_gn100.sh stop
 #
 # Runs in its own venv, bound to 127.0.0.1 only, one checkpoint only.
-# Refuses to start when the checkpoint was trained under a different
-# template version than the installed alems-plugin-laya renders.
+# The checkpoint is served as "<decision>_<template_version>" (from its own
+# laya_r7_meta.json), so laya-serve's reply names the template it learned and
+# the client fails closed on any mismatch (wire contract laya_p_io 1.1.0).
 # Rules M and F: install and first start only after E2 ends and before E3.
 
 set -euo pipefail
 LAYA_HOME="${LAYA_HOME:-$HOME/laya}"
 VENV="$LAYA_HOME/venv"
 CKPT="${LAYA_CKPT_DIR:-$LAYA_HOME/ckpt/ear_recovery_success}"
-DECISION="ear_recovery_success"
 PORT="${LAYA_PORT:-8000}"
 PIDFILE="$LAYA_HOME/laya-serve.pid"
 LOG="$LAYA_HOME/laya-serve.log"
 
 running() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
 
-check_contract() {
-  local trained plugin
-  trained=$("$VENV/bin/python" -c "import json; print(json.load(open('$CKPT/laya_r7_meta.json'))['template_version'])")
-  plugin=$("$VENV/bin/python" -c "import alems_plugin_laya as p; print(p.TEMPLATE_VERSION)")
-  if [ "$trained" != "$plugin" ]; then
-    echo "REFUSED: checkpoint template $trained, plugin renders $plugin"; exit 2
-  fi
-  echo "contract ok: template $trained"
+served_name() {
+  "$VENV/bin/python" -c "import json; m=json.load(open('$CKPT/laya_r7_meta.json')); print('%s_%s' % (m['decision'], m['template_version']))"
 }
 
 case "${1:-status}" in
   start)
     if running; then echo "already running, pid $(cat "$PIDFILE")"; exit 0; fi
     [ -f "$CKPT/laya_r7_meta.json" ] || { echo "no checkpoint meta in $CKPT"; exit 2; }
-    check_contract
+    NAME=$(served_name)
+    echo "serving checkpoint as $NAME"
     export LAYA_HOST=127.0.0.1 LAYA_PORT="$PORT"
-    export LAYA_EXTRA_MODELS="{\"$DECISION\": \"$CKPT\"}"
-    export LAYA_MODELS="$DECISION" LAYA_MAX_LOADED=1
+    export LAYA_EXTRA_MODELS="{\"$NAME\": \"$CKPT\"}"
+    export LAYA_MODELS="$NAME" LAYA_MAX_LOADED=1
     export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+    export PYTHONUNBUFFERED=1   # log lines appear immediately, not at exit
     nohup "$VENV/bin/laya-serve" >"$LOG" 2>&1 &
     echo $! >"$PIDFILE"
-    for i in $(seq 1 120); do
+    for i in $(seq 1 300); do
       if curl -sf "http://127.0.0.1:$PORT/health" >/dev/null; then
         echo "laya-serve up on 127.0.0.1:$PORT, pid $(cat "$PIDFILE"), after ${i}s"; exit 0
       fi
       running || { echo "laya-serve exited; last log lines:"; tail -20 "$LOG"; exit 1; }
       sleep 1
     done
-    echo "not healthy after 120 s; see $LOG"; exit 1 ;;
+    echo "not healthy after 300 s; see $LOG"; exit 1 ;;
   status)
     if running; then
       echo "running, pid $(cat "$PIDFILE")"

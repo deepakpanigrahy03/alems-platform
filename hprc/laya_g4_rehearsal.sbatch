@@ -23,8 +23,10 @@ export PYTHONUNBUFFERED=1
 /usr/bin/time -f "torch import: %e s" python -c "import torch" 2>&1 | tail -1
 
 export LAYA_HOST=127.0.0.1 LAYA_PORT=8765 LAYA_MAX_LOADED=1
-export LAYA_MODELS=ear_recovery_success
-export LAYA_EXTRA_MODELS="{\"ear_recovery_success\": \"$CKPT\"}"
+TV=$(python -c "import json; print(json.load(open('$CKPT/laya_r7_meta.json'))['template_version'])")
+NAME="ear_recovery_success_$TV"
+export LAYA_MODELS="$NAME"
+export LAYA_EXTRA_MODELS="{\"$NAME\": \"$CKPT\"}"
 SERVE_LOG="$LAYA_OUT/g4_rehearsal_serve_${SLURM_JOB_ID}.log"
 laya-serve > "$SERVE_LOG" 2>&1 &
 PID=$!
@@ -37,7 +39,7 @@ done
 echo "laya-serve healthy after $(( $(date +%s) - T0 )) s"
 curl -s "http://127.0.0.1:8765/health"; echo
 
-python laya_g4_check.py --pid "$PID" --url http://127.0.0.1:8765 --jsonl "$DATA" --n 200
+python laya_g4_check.py --pid "$PID" --url http://127.0.0.1:8765 --jsonl "$DATA" --n 200 --template "$TV"
 RC=$?
 kill "$PID"
 echo "--- serve log tail"; tail -15 "$SERVE_LOG"

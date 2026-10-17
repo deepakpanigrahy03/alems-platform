@@ -1,10 +1,14 @@
 """
-Tests for laya_export.py on a fixture store. No GPU, no network, no live DB.
+Tests for laya_export.py 1.2.0 on a fixture store. No GPU, no network.
 
+A stand in laya_text module with the contract's functions checks the
+plumbing: the export must call failure_context, context_json and laya_text,
+pass the harness error, and record both hashes. Byte equality with R6's real
+module is checked by laya_parity.py on annotated runs.
 Run: pytest scripts/raf/tests/test_laya_export.py -q
 """
 
-import csv
+import hashlib
 import json
 import sqlite3
 import sys
@@ -15,137 +19,105 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import laya_export as le  # noqa: E402
 
-ERR_TOOL = {"role": "tool", "name": "startEngine",
-            "content": json.dumps({"error": "Must press the brake fully."})}
-RESUME_CTX = [
-    {"role": "system", "content": "sys"},
-    {"role": "user", "content": "Start the car please."},
-    {"role": "assistant", "content": "Starting.",
-     "tool_calls": [{"function": {"name": "startEngine", "arguments": "{}"}}]},
-    ERR_TOOL,
-    {"role": "assistant", "content": "Pressing brake.",
-     "tool_calls": [{"function": {"name": "pressBrakePedal", "arguments": "{\"p\": 1.0}"}}]},
-    {"role": "tool", "name": "pressBrakePedal",
-     "content": "{\"status\": \"pressed\"}\n" + le.FIXED_NOTICE},
-]
-RESTART_CTX = [{"role": "system", "content": "sys"},
-               {"role": "user", "content": "Start the car please."}]
-
-
-def make_store(path: Path) -> None:
-    """Fixture store with only the columns the export reads."""
-    c = sqlite3.connect(str(path))
-    c.executescript("""
-    CREATE TABLE goal_attempt (attempt_id INTEGER PRIMARY KEY, goal_id INT,
-      run_id INT, attempt_number INT, failure_type TEXT);
-    CREATE TABLE output_quality (attempt_id INT, judge_method TEXT, pass_fail INT);
-    CREATE TABLE llm_interactions (run_id INT, step_index INT,
-      request_start_ns INT, prompt TEXT, error_message TEXT);
-    """)
-    rows = [  # attempt_id, goal, run, attempt, failure_type
-        (1, 10, 100, 1, "tool_error"), (2, 10, 101, 2, "tool_error"),
-        (3, 11, 110, 1, "timeout"), (4, 11, 111, 2, "timeout"),
-        (5, 12, 120, 2, "timeout"),          # no label: skipped
-        (6, 99, 990, 2, "timeout"),          # not in CSV: excluded
-    ]
-    c.executemany("INSERT INTO goal_attempt VALUES (?,?,?,?,?)", rows)
-    c.executemany("INSERT INTO output_quality VALUES (?,?,?)",
-                  [(2, "bfcl_state", 0), (4, "bfcl_state", 1),
-                   (4, "other_judge", 0), (6, "bfcl_state", 1)])
-    c.executemany("INSERT INTO llm_interactions VALUES (?,?,?,?,?)", [
-        (101, 2, 5, "not the first call", None),
-        (101, 1, 9, json.dumps(RESUME_CTX), None),
-        (110, 1, 3, "attempt 1 call", "Request timed out after 120 s"),
-        (111, 1, 1, json.dumps(RESTART_CTX), None),
-        (120, 1, 1, json.dumps(RESTART_CTX), None),
-    ])
-    c.commit()
-    c.close()
-
-
-def make_csv(path: Path) -> None:
-    with open(path, "w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(["goal_id", "task", "cls", "point", "policy"])
-        w.writerow([10, "bfcl_task_A", "tool_error", "early", "SR_warm"])
-        w.writerow([11, "bfcl_task_B", "timeout", "late", "FR_cold"])
-        w.writerow([12, "bfcl_task_C", "timeout", "late", "SR_cold"])
+STUB = '''
+import json
+TEMPLATE_VERSION = "v3"
+def failure_context(messages, cls, harness_error):
+    err = None
+    for m in reversed(messages):
+        if m.get("role") == "tool" and "error" in (m.get("content") or ""):
+            err, src = m["content"], "context_tool_text"
+            break
+    else:
+        src = "harness_error_message" if harness_error else "none"
+        err = harness_error
+    return {"schema": "raf.failure_context/1", "cls": cls.replace("persistent_", ""),
+            "error": err, "error_source": src, "last_user": None, "last_agent": [],
+            "notice_stripped": False}
+def context_json(ctx):
+    return json.dumps(ctx, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+def laya_text(ctx_json, option, attempt):
+    c = json.loads(ctx_json)
+    d, _, k = option.rpartition("_")
+    return "decision: ear_recovery_success\\nclass: %s | option: %s,%s | attempt: %d\\nerror: %s" % (
+        c["cls"], d, k, attempt, c["error"] or "none")
+'''
 
 
 @pytest.fixture
 def run(tmp_path):
-    store, goals, out = tmp_path / "s.db", tmp_path / "g.csv", tmp_path / "o.jsonl"
-    make_store(store)
-    make_csv(goals)
-    le.main(["--store", str(store), "--goals-csv", str(goals),
-             "--source", "pilot", "--out", str(out)])
-    recs = [json.loads(l) for l in out.read_text().splitlines()]
+    lt = tmp_path / "laya_text.py"
+    lt.write_text(STUB)
+    db = tmp_path / "s.db"
+    c = sqlite3.connect(str(db))
+    c.executescript("""
+    CREATE TABLE goal_attempt (attempt_id INTEGER PRIMARY KEY, goal_id INT, run_id INT,
+      attempt_number INT, failure_type TEXT);
+    CREATE TABLE output_quality (attempt_id INT, judge_method TEXT, pass_fail INT);
+    CREATE TABLE llm_interactions (run_id INT, step_index INT, request_start_ns INT,
+      prompt TEXT, error_message TEXT);
+    """)
+    c.executemany("INSERT INTO goal_attempt VALUES (?,?,?,?,?)", [
+        (1, 10, 100, 1, "tool_error"), (2, 10, 101, 2, "tool_error"),
+        (3, 11, 110, 1, "timeout"), (4, 11, 111, 2, "timeout"), (5, 12, 120, 2, "timeout")])
+    c.executemany("INSERT INTO output_quality VALUES (?,?,?)",
+                  [(2, "bfcl_state", 0), (4, "bfcl_state", 1), (4, "other", 0)])
+    ctx = [{"role": "user", "content": "go"}, {"role": "tool", "content": '{"error": "brake"}'}]
+    c.executemany("INSERT INTO llm_interactions VALUES (?,?,?,?,?)", [
+        (101, 1, 1, json.dumps(ctx), None), (110, 1, 1, "x", "injected rate_limit 429"),
+        (111, 1, 1, json.dumps([{"role": "user", "content": "go"}]), None),
+        (120, 1, 1, json.dumps([]), None)])
+    c.commit()
+    c.close()
+    goals = tmp_path / "g.csv"
+    goals.write_text("goal_id,task,cls,point,policy\n10,t1,tool_error,early,SR_warm\n"
+                     "11,t2,persistent_timeout,late,FR_cold\n12,t3,timeout,late,SR_cold\n")
+    out = tmp_path / "o.jsonl"
+    le.main(["--store", str(db), "--goals-csv", str(goals), "--source", "e2",
+             "--out", str(out), "--laya-text", str(lt)])
+    recs = {r["goal_id"]: r for r in map(json.loads, out.read_text().splitlines())}
     summary = json.loads((tmp_path / "o.jsonl.summary.json").read_text())
-    return store, {r["goal_id"]: r for r in recs}, summary
+    return db, recs, summary
 
 
-def test_read_only_refuses_write(run):
-    store, _, _ = run
-    conn = le.open_ro(str(store))
+def test_read_only(run):
+    db, _, _ = run
     with pytest.raises(sqlite3.OperationalError):
-        conn.execute("INSERT INTO output_quality VALUES (1,'x',1)")
+        le.open_ro(str(db)).execute("INSERT INTO output_quality VALUES (1,'x',1)")
 
 
-def test_selection_and_labels(run):
+def test_labels_and_skips(run):
     _, recs, summary = run
-    assert sorted(recs) == [10, 11]          # 12 unlabelled, 99 not in CSV
-    assert recs[10]["label"] == 0 and recs[11]["label"] == 1
-    assert summary["no_label"] == 1 and summary["written"] == 2
+    assert sorted(recs) == [10, 11] and summary["no_label"] == 1
+    assert recs[10]["label"] == 0 and recs[11]["label"] == 1  # judge filtered
 
 
-def test_label_ignores_other_judge(run):
+def test_text_from_contract_functions(run):
     _, recs, _ = run
-    assert recs[11]["label"] == 1            # other_judge row with 0 not used
+    assert recs[10]["text"].startswith("decision: ear_recovery_success\nclass: tool_error | option: SR,warm")
+    assert recs[11]["error_source"] == "harness_error_message"
+    assert "injected rate_limit 429" in recs[11]["text"]
+    assert "class: timeout" in recs[11]["text"]  # persistent_ stripped by failure_context
 
 
-def test_first_call_used_and_error_found(run):
-    _, recs, _ = run
-    t = recs[10]["text"]
-    assert "not the first call" not in t
-    assert "error: startEngine: Must press the brake fully." in t
-    assert recs[10]["error_source"] == "tool_json"
-
-
-def test_notice_stripped_and_flagged(run):
-    _, recs, summary = run
-    assert le.FIXED_NOTICE not in recs[10]["text"]
-    assert recs[10]["notice_present"] is True and summary["notice_present"] == 1
-
-
-def test_context_error_wins_over_harness(run):
-    _, recs, _ = run
-    assert recs[10]["error_source"] == "tool_json" and recs[11]["is_resume"] is False
-
-
-def test_harness_error_fallback(run):
-    _, recs, summary = run
-    assert "error: harness: Request timed out after 120 s" in recs[11]["text"]
-    assert recs[11]["error_source"] == "attempt1_error_message"
-    assert summary["attempt1_error_message"] == 1 and summary["tool_json"] == 1
-
-
-def test_no_ids_in_text(run):
+def test_no_point_in_input(run):
     _, recs, _ = run
     for r in recs.values():
-        assert r["task"] not in r["text"]
-        assert "goal" not in r["text"]
+        assert "point" not in r["text"] and "early" not in r["text"] and "late" not in r["text"]
+        assert "point" not in json.loads(r["ctx_json"])
 
 
-def test_header_option(run):
-    _, recs, _ = run
-    assert "option: SR,warm | attempt: 2" in recs[10]["text"]
+def test_hashes_and_version(run):
+    _, recs, summary = run
+    r = recs[10]
+    assert r["text_sha256"] == hashlib.sha256(r["text"].encode()).hexdigest()
+    assert r["ctx_sha256"] == hashlib.sha256(r["ctx_json"].encode()).hexdigest()
+    assert r["template_version"] == "v3" == summary["template_version"]
+    assert summary["export_version"] == "1.2.0"
 
 
-def test_truncation_within_budget():
-    b = le.Budget(None)
-    text, cut = b.cut("x" * 10000, 100)
-    assert cut and b.count(text) <= 100 and le.TRUNC_MARK in text
-
-
-def test_unknown_depth_passes_through():
-    assert le.split_policy("SG_warm") == ("SG", "warm")
+def test_missing_function_refuses(tmp_path):
+    bad = tmp_path / "bad.py"
+    bad.write_text("TEMPLATE_VERSION = 'v3'\n")
+    with pytest.raises(SystemExit, match="lacks"):
+        le.load_laya_text(bad)

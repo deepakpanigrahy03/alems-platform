@@ -30,7 +30,7 @@ from alems_plugin_laya import LayaClient, LayaUnavailable
 BUDGET_MB = 3 * 1024
 TIMEOUT_S = 2.0
 SAMPLE = ("decision: ear_recovery_success\n"
-          "class: tool_error | point: early | option: SR,warm | attempt: 2\n"
+          "class: tool_error | option: SR,warm | attempt: 2\n"
           "error: startEngine: Must press the brake fully before starting the engine.\n"
           "last_user: Start the engine.\nlast_agent: call startEngine({})")
 
@@ -65,10 +65,12 @@ def main() -> int:
     ap.add_argument("--jsonl", default=None)
     ap.add_argument("--n", type=int, default=200)
     ap.add_argument("--url", default="http://127.0.0.1:8000")
+    ap.add_argument("--template", default="v3", help="template of the served checkpoint (v2 only for the round 1 G4 measurement)")
+    ap.add_argument("--p95-max-ms", type=float, default=100.0, help="coordinator pass rule")
     a = ap.parse_args()
 
     texts = [json.loads(l)["text"] for l in open(a.jsonl)][:a.n] if a.jsonl else [SAMPLE] * a.n
-    client = LayaClient(a.url, timeout_s=30.0, model="ear_recovery_success")
+    client = LayaClient(a.url, timeout_s=30.0, template_version=a.template)
     if not client.healthy():
         print("laya-serve not healthy at %s" % a.url)
         return 1
@@ -95,7 +97,10 @@ def main() -> int:
         "measured_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
     print(json.dumps(report, indent=2))
-    ok = errors == 0 and report["within_budget"] and report["over_2s"] == 0
+    report["p95_max_ms"] = a.p95_max_ms
+    report["template"] = a.template
+    ok = (errors == 0 and report["within_budget"] and report["over_2s"] == 0
+          and report["latency_ms_p95"] <= a.p95_max_ms)
     print("G4 %s" % ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
