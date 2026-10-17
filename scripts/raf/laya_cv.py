@@ -41,7 +41,7 @@ DEFAULT_GRID = [
     {"name": "full_e2_ls10", "epochs": 2, "label_smoothing": 0.1},
     {"name": "full_e5_ls10", "epochs": 5, "label_smoothing": 0.1},
 ]
-KEEP = ("example_id", "source", "task", "goal_id", "attempt", "cls", "point", "depth", "cache",
+KEEP = ("example_id", "source", "task", "goal_id", "attempt", "cls", "cls_plan", "point", "depth", "cache",
         "is_resume", "label", "split", "laya_raw", "laya_cal", "laya_base", "beta")
 
 

@@ -207,6 +207,16 @@ def beta_p(r: Dict, counts: Dict[Tuple, Tuple[int, int]]) -> float:
 
 # ----------------------------------------------------------------- report
 
+def plan_cls(r: Dict) -> str:
+    """
+    Experiment class for reporting (wrong_model_step, silent_tool_output, ...).
+
+    Reporting only: the observable class ("cls", e.g. silent_detected) is what
+    Beta and Laya see; several plan classes can share one observable class.
+    """
+    return r.get("cls_plan") or r["cls"]
+
+
 def evaluate(rows: List[Dict], seed: int, oof: bool = False,
              contaminating: Sequence[str] = CONTAMINATING) -> Dict:
     """Metrics per method and subset on the test split, plus the claim gate."""
@@ -216,9 +226,9 @@ def evaluate(rows: List[Dict], seed: int, oof: bool = False,
             r["beta"] = beta_p(r, counts)
     test = [r for r in rows if r["split"] == "test"]
     subsets = {"all": test, "resume": [r for r in test if r["is_resume"]],
-               "contaminating": [r for r in test if r["cls"] in contaminating]}
-    for c in sorted({r["cls"] for r in test}):
-        subsets["class:" + c] = [r for r in test if r["cls"] == c]
+               "contaminating": [r for r in test if plan_cls(r) in contaminating]}
+    for c in sorted({plan_cls(r) for r in test}):
+        subsets["class:" + c] = [r for r in test if plan_cls(r) == c]
     out = {"n_test": len(test), "n_test_failures": sum(1 - r["label"] for r in test),
            "min_test_failures": MIN_TEST_FAILURES, "subsets": {}}
     out["oof"] = oof
