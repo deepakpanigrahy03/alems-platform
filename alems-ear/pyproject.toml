@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alems-ear"
+version = "0.1.0"
+description = "Energy aware recovery for agentic LLM workflows: choose restart, resume or roll back by expected energy per achieved goal."
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "Apache-2.0"}
+dependencies = []
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+]
+
+[project.scripts]
+alems-ear-parity = "alems_ear.parity:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+alems_ear = ["_vendor/SOURCES.json", "params/*.json"]

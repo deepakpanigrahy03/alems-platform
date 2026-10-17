@@ -1,0 +1,22 @@
+{
+  "note": "Files in this folder are byte identical copies; never edit them. Refresh only with vendor.sh, which checks every hash.",
+  "repository": "alems-platform",
+  "files": {
+    "base.py": {"ref": "raf-ctrl-1c", "commit": "0bf1466fad8d222ada0331c4fc435ba6bd2e0ac4",
+                "path": "alems-plugin-bfcl/alems_plugin_bfcl/decider/base.py", "owner": "R6",
+                "sha256": "e1e56174c49a7ee5ef1f2b1db8135bb6a5677e0cb21df9a8293a70ef5a42e251"},
+    "beta_p.py": {"ref": "raf-ctrl-1c", "commit": "0bf1466fad8d222ada0331c4fc435ba6bd2e0ac4",
+                  "path": "alems-plugin-bfcl/alems_plugin_bfcl/decider/beta_p.py", "owner": "R6",
+                  "sha256": "f8f4185163d289721429aaf2c51f643443a060a64c32f9884a0dd537edd41ba0"},
+    "predict.py": {"ref": "raf-ctrl-1c", "commit": "0bf1466fad8d222ada0331c4fc435ba6bd2e0ac4",
+                   "path": "alems-plugin-bfcl/alems_plugin_bfcl/decider/predict.py", "owner": "R5",
+                   "sha256": "62538804f84bfc7889ab343448fc702779453c0a9a771d3c265ac126a030f60a",
+                   "also_seen": {"ref": "662e69a", "commit": "662e69aa89e46faa46a2ae6bff1f43e135ecb3c5",
+                                 "sha256": "ae96b90774c7bcfe8c490cf402fc223a15cb786b72e3b0ab6674f0545a31cc1b",
+                                 "difference": "adds predict_uncached_tokens only; predict_energy and decide identical. E3 ran raf-ctrl-1c, so that copy is vendored."}},
+    "raf_history.py": {"ref": "raf-ctrl-1c", "commit": "0bf1466fad8d222ada0331c4fc435ba6bd2e0ac4",
+                       "path": "core/execution/raf_history.py", "owner": "R6",
+                       "sha256": "8ffc507030bfa7db09bf4583f6c24c1cff080c6ead4b47ddd7ea721af4e22841",
+                       "used": "count_key and _credit (counting rule) only; the store functions are never called"}
+  }
+}
