@@ -34,7 +34,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-EXPORT_VERSION = "r3.1.0"
+EXPORT_VERSION = "r3.2.0"  # r3.2.0: last_call field (amendment Oct 17 13:35)
 TEMPLATE_VERSION = "r3"
 K_TOOL = 3
 DROP = ("text", "ctx_json", "ctx_sha256", "text_sha256", "n_chars", "exported_at")
@@ -82,7 +82,22 @@ def state_fields(messages: List[Dict]) -> Dict[str, Any]:
             break
     tools = [content_text(m.get("content")) for m in messages
              if isinstance(m, dict) and m.get("role") == "tool"]
-    return {"user_turn": user, "tool_replies": tools[-K_TOOL:]}
+    return {"user_turn": user, "tool_replies": tools[-K_TOOL:], "last_call": last_tool_call(messages)}
+
+
+def last_tool_call(messages: List[Dict]) -> str:
+    """Last tool call in the prompt as name(arguments); amendment Oct 17 13:35."""
+    for m in reversed(messages):
+        if not isinstance(m, dict) or m.get("role") != "assistant":
+            continue
+        calls = m.get("tool_calls") or []
+        if calls:
+            fn = (calls[-1] or {}).get("function") or {}
+            args = fn.get("arguments")
+            if not isinstance(args, str):
+                args = json.dumps(args, sort_keys=True)
+            return "%s(%s)" % (fn.get("name") or "", args or "")
+    return ""
 
 
 def failed_run(conn: sqlite3.Connection, goal_id: int, attempt: int) -> Optional[int]:
@@ -115,8 +130,8 @@ def enrich(conn: sqlite3.Connection, rec: Dict, stats: Dict[str, int]) -> Option
         return None
     calls = conn.execute("SELECT COUNT(*) FROM llm_interactions WHERE run_id = ?", (run_id,)).fetchone()[0]
     call = last_call(conn, run_id)
-    fields = {"user_turn": "", "tool_replies": []}
-    tokens = 0
+    fields = {"user_turn": "", "tool_replies": [], "last_call": ""}
+    tokens, estimated = 0, False
     if call is None:
         stats["no_calls"] += 1
     else:
@@ -130,14 +145,25 @@ def enrich(conn: sqlite3.Connection, rec: Dict, stats: Dict[str, int]) -> Option
         tokens = int(call["prompt_tokens"] or 0)
         if not call["prompt_tokens"]:
             stats["no_prompt_tokens"] += 1
+            tokens, estimated = len(call["prompt"] or "") // 4, True  # characters / 4
     err = (call["error_message"] if call is not None and call["error_message"] else "") or run_error(conn, run_id)
+    if not err:
+        # Fallback: the error R6's extraction found in the same pre decision prompt.
+        try:
+            err = json.loads(rec.get("ctx_json") or "{}").get("error") or ""
+        except ValueError:
+            err = ""
+        if err:
+            stats["error_from_ctx"] = stats.get("error_from_ctx", 0) + 1
     if not err:
         stats["no_error"] += 1
     if not fields["tool_replies"]:
         stats["no_tool_reply"] += 1
+    if not fields["last_call"]:
+        stats["no_last_call"] = stats.get("no_last_call", 0) + 1
     out = {k: v for k, v in rec.items() if k not in DROP}
     out.update(fields)
-    out.update({"calls_done": int(calls), "context_tokens": tokens, "error": err,
+    out.update({"calls_done": int(calls), "context_tokens": tokens, "tokens_estimated": estimated, "error": err,
                 "failed_run_id": run_id, "template_version": TEMPLATE_VERSION,
                 "export_version": EXPORT_VERSION, "r2_export_version": rec.get("export_version"),
                 "exported_at": datetime.now(timezone.utc).isoformat()})

@@ -28,7 +28,10 @@ def make_store(path: Path) -> None:
     early = [{"role": "user", "content": "first"}]
     late = [{"role": "system", "content": "s"}, {"role": "user", "content": "old"},
             {"role": "tool", "content": "t1"}, {"role": "user", "content": "do the thing"},
-            {"role": "assistant", "content": None}, {"role": "tool", "content": "t2"},
+            {"role": "assistant", "content": None, "tool_calls": [
+                {"function": {"name": "old_fn", "arguments": "{}"}},
+                {"function": {"name": "set_door", "arguments": "{\"locked\": true}"}}]},
+            {"role": "tool", "content": "t2"},
             {"role": "tool", "content": "t3"}, {"role": "tool", "content": [{"type": "text", "text": "t4"}]}]
     c.execute("INSERT INTO llm_interactions VALUES (1, 100, 0, ?, 50, NULL, 1)", (json.dumps(early),))
     c.execute("INSERT INTO llm_interactions VALUES (2, 100, 1, ?, 900, 'HTTP 429', 2)", (json.dumps(late),))
@@ -55,8 +58,23 @@ def test_export_reads_failed_attempt_only(tmp_path):
     assert out["tool_replies"] == ["t2", "t3", "t4"]
     assert out["calls_done"] == 2 and out["context_tokens"] == 900
     assert out["error"] == "HTTP 429"  # attempt 2 ("AFTER") never read
+    assert out["last_call"] == 'set_door({"locked": true})'
+    assert out["tokens_estimated"] is False
     assert "text" not in out and "ctx_json" not in out
-    assert (out["template_version"], out["export_version"]) == ("r3", "r3.1.0")
+    assert (out["template_version"], out["export_version"]) == ("r3", "r3.2.0")
+
+
+def test_export_error_falls_back_to_ctx(tmp_path):
+    store = tmp_path / "s.db"
+    make_store(store)
+    c = sqlite3.connect(str(store))
+    c.execute("UPDATE llm_interactions SET error_message = NULL, prompt_tokens = NULL")
+    c.commit()
+    c.close()
+    stats = {k: 0 for k in ("no_failed_run", "no_calls", "bad_prompt", "no_prompt_tokens", "no_error", "no_tool_reply")}
+    out = ex.enrich(ex.open_ro(str(store)), r2_record(ctx_json='{"error": "tool said boom"}'), stats)
+    assert out["error"] == "tool said boom" and stats["error_from_ctx"] == 1
+    assert out["tokens_estimated"] is True and out["context_tokens"] > 0
 
 
 def test_export_store_is_read_only(tmp_path):
@@ -77,14 +95,16 @@ def test_export_counts_missing_run(tmp_path):
 def r3_rec(i, task, cls="rate_limit", label=1):
     return {"example_id": "x%d" % i, "task": task, "cls": cls, "cls_plan": cls, "depth": "SR",
             "cache": "warm", "attempt": 2, "label": label, "user_turn": "u%d" % i,
-            "tool_replies": ["a", "b", "c%d" % i], "error": "err", "calls_done": i, "context_tokens": 10 * i}
+            "tool_replies": ["a", "b", "c%d" % i], "error": "err", "calls_done": i, "context_tokens": 10 * i,
+            "last_call": "fn%d()" % i}
 
 
 def test_render_has_no_forbidden_content():
     r = r3_rec(1, "bfcl_multi_turn_base_1")
     r["cls_plan"] = "persistent_rate_limit"
     text = r3.render(r, 0.83)
-    assert "prior: 0.83" in text and "tool[-1]: c1" in text
+    assert "prior: 0.83" in text and "tool[-1]: c1" in text and "call: fn1()" in text
+    assert "call:" not in r3.render(r, 0.83, with_call=False)
     assert r3.forbidden(r, text) == []
     r["user_turn"] = "see multi_turn_base_1"
     assert "task id" in r3.forbidden(r, r3.render(r, 0.5))

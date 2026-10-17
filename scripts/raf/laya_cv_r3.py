@@ -42,8 +42,11 @@ import laya_eval as ev
 import laya_train as lt
 
 SETTING = {"name": "r3_full_e3_ls10", "epochs": 3, "label_smoothing": 0.1}
-TRAJ = ("user_turn", "tool_replies", "error", "calls_done", "context_tokens")
-USER_CHARS, TOOL_LAST, TOOL_OLDER, ERR_CHARS = 600, 500, 200, 200
+TRAJ = ("user_turn", "tool_replies", "error", "calls_done", "context_tokens", "last_call")
+USER_CHARS, TOOL_LAST, TOOL_OLDER, ERR_CHARS, CALL_CHARS = 600, 500, 200, 200, 300
+AMENDMENT = ("Preregistration amendment, Oct 17 13:35 (approved before any round 3 result): "
+             "input adds the last tool call before the decision (name and arguments, last 300 chars) "
+             "from the same pre decision prompt; ablation with and without it; shuffle test with it.")
 INNER_FOLDS, INNER_SEED = 5, 1
 
 
@@ -53,14 +56,16 @@ def tail(s: str, n: int) -> str:
     return s[-n:]
 
 
-def render(r: Dict, prior: float, decision: str = "ear_recovery_success") -> str:
-    """Round 3 text: header, prior, counters, user turn, last 3 tool replies, error."""
+def render(r: Dict, prior: float, decision: str = "ear_recovery_success", with_call: bool = True) -> str:
+    """Round 3 text: header, prior, counters, user turn, last call, last 3 tool replies, error."""
     lines = ["decision: %s" % decision,
              "class: %s | option: %s,%s | attempt: %s" % (r["cls"], r["depth"], r["cache"], r["attempt"]),
              "prior: %.2f" % prior,
              "calls_done: %d | context_tokens: %d" % (int(r.get("calls_done") or 0),
                                                       int(r.get("context_tokens") or 0)),
              "user: %s" % tail(r.get("user_turn", ""), USER_CHARS)]
+    if with_call:
+        lines.append("call: %s" % tail(r.get("last_call", ""), CALL_CHARS))
     tools = list(r.get("tool_replies") or [])
     for i, t in enumerate(tools):
         last = i == len(tools) - 1
@@ -198,6 +203,7 @@ def parse(argv: Optional[List[str]] = None) -> argparse.Namespace:
     ap.add_argument("--expect-n", type=int, default=2167)
     ap.add_argument("--r2-summary", default=None, help="round 2 cv_summary.json (folds must match)")
     ap.add_argument("--shuffle-trajectory", action="store_true")
+    ap.add_argument("--no-call", action="store_true", help="ablation: leave the last tool call out")
     ap.add_argument("--decision", default="ear_recovery_success")
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--seed", type=int, default=0)
@@ -217,7 +223,7 @@ def checks(a: argparse.Namespace, recs: List[Dict], folds: List[List[str]]) -> D
     if len(recs) != a.expect_n:
         sys.exit("CHECK FAIL: %d records, expected %d" % (len(recs), a.expect_n))
     versions = {(r.get("template_version"), r.get("export_version")) for r in recs}
-    if versions != {("r3", "r3.1.0")}:
+    if versions != {("r3", "r3.2.0")}:
         sys.exit("CHECK FAIL: versions %s" % sorted(map(str, versions)))
     if len({r["example_id"] for r in recs}) != len(recs):
         sys.exit("CHECK FAIL: duplicate example_id")
@@ -227,7 +233,7 @@ def checks(a: argparse.Namespace, recs: List[Dict], folds: List[List[str]]) -> D
             sys.exit("CHECK FAIL: folds differ from round 2")
     bad = {}
     for r in recs:
-        for b in forbidden(r, render(r, 0.5, a.decision)):
+        for b in forbidden(r, render(r, 0.5, a.decision, not a.no_call)):
             bad[b] = bad.get(b, 0) + 1
     if bad:
         sys.exit("CHECK FAIL: forbidden content %s" % bad)
@@ -243,11 +249,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     folds = cv.task_folds([cv.norm_task(r["task"]) for r in recs], a.folds, a.seed)
     log = {"started": time.strftime("%Y-%m-%dT%H:%M:%S"), "data_sha": lt.sha(a.data),
            "setting": SETTING, "shuffle_trajectory": a.shuffle_trajectory,
+           "with_call": not a.no_call, "amendment": AMENDMENT,
            "budgets": {"user": USER_CHARS, "tool_last": TOOL_LAST, "tool_older": TOOL_OLDER,
-                       "error": ERR_CHARS, "k_tool": 3},
+                       "error": ERR_CHARS, "call": CALL_CHARS, "k_tool": 3},
            "folds": folds, "checks": checks(a, recs, folds), "counts": cv.counts_table(recs)}
-    print(json.dumps({k: log[k] for k in ("checks", "shuffle_trajectory", "budgets")}, indent=1), flush=True)
-    print("sample text:\n" + render(recs[0], 0.5, a.decision), flush=True)
+    print(json.dumps({k: log[k] for k in ("checks", "shuffle_trajectory", "with_call", "budgets")}, indent=1),
+          flush=True)
+    print("sample text:\n" + render(recs[0], 0.5, a.decision, not a.no_call), flush=True)
     if a.checks_only:
         print("checks passed")
         return 0
@@ -261,8 +269,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         if a.shuffle_trajectory:
             tr, ho = shuffle_traj(tr, 1000 + i), shuffle_traj(ho, 2000 + i)
         ib = inner_beta(tr)
-        tr_t = [dict(r, text=render(r, ib[r["example_id"]], a.decision)) for r in tr]
-        ho_t = [dict(r, text=render(r, r["beta_oof"], a.decision)) for r in ho]
+        tr_t = [dict(r, text=render(r, ib[r["example_id"]], a.decision, not a.no_call)) for r in tr]
+        ho_t = [dict(r, text=render(r, r["beta_oof"], a.decision, not a.no_call)) for r in ho]
         t0 = time.time()
         p = cv.fit_and_predict(tr_t, ho_t, os.path.join(a.out, "cv", "f%d" % i), sa, False)
         by_id = {r["example_id"]: r for r in recs}
@@ -285,8 +293,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     win = v["win"] and v2["win"]
     res["verdict"] = log["verdict"] = {"win": win, "vs_beta": v, "vs_beta_recalibrated": v2}
     run = os.path.basename(a.out.rstrip("/"))
-    head = ["# Round 3 verdict: %s%s" % ("WIN" if win else "NO WIN",
-                                         " (SHUFFLED CONTROL)" if a.shuffle_trajectory else ""), "",
+    head = ["# Round 3 verdict: %s%s%s" % ("WIN" if win else "NO WIN",
+                                           " (SHUFFLED CONTROL)" if a.shuffle_trajectory else "",
+                                           " (WITHOUT LAST CALL)" if a.no_call else ""), "",
+            AMENDMENT, "",
             "Rule: Brier Laya minus Beta CI below 0 on all, no pool CI above 0;",
             "must hold against Beta and against Beta recalibrated by the same stack.",
             "vs Beta: all %s, pools worse %s." % (json.dumps(v["all_pool"]), v["pools_worse"] or "none"),
