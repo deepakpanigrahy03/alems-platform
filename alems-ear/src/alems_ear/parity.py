@@ -63,13 +63,33 @@ def replay(ctl: Controller, rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             "mismatches": mismatches[:50]}
 
 
+def flatten(rec: Dict[str, Any], export_tokens: bool = False) -> Dict[str, Any]:
+    """A raf.controller payload as is, or a store export row that wraps it in
+    "payload" (the E3 freeze export). By default only the payload is used: it
+    holds exactly the inputs the controller logged at decision time. With
+    export_tokens, tokens_context and tokens_cached of the outer row (added
+    by the export from the store, after the run) are copied in."""
+    p = rec.get("payload")
+    if not isinstance(p, dict):
+        return rec
+    out = dict(p)
+    if export_tokens:
+        for k in ("tokens_context", "tokens_cached"):
+            if out.get(k) is None and rec.get(k) is not None:
+                out[k] = rec[k]
+    return out
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="replay logged controller decisions")
     ap.add_argument("--params", required=True)
     ap.add_argument("--decisions", required=True, help="JSONL of raf.controller payloads")
+    ap.add_argument("--export-tokens", action="store_true",
+                    help="use tokens_context and tokens_cached of the export row (added after the run); "
+                         "default: only what the controller logged")
     a = ap.parse_args(argv)
     ctl = Controller.load(a.params)
-    rows = [json.loads(l) for l in open(a.decisions) if l.strip()]
+    rows = [flatten(json.loads(l), a.export_tokens) for l in open(a.decisions) if l.strip()]
     res = replay(ctl, rows)
     json.dump(res, sys.stdout, indent=2)
     print()
