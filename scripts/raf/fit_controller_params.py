@@ -46,6 +46,7 @@ def goal_table(goals_csv):
     pa = g.pivot_table(index="goal_id", columns="attempt", values="pass_fail", aggfunc="last")
     agg = g.groupby("goal_id").agg(epg=("e_board_j", "sum"), attempts=("attempt", "max"),
                                    ok=("pass_fail", "last"))
+    agg["billed_rest"] = g[g.attempt > 1].groupby("goal_id").tok_billed.sum()
     cols = ["task", "cls", "point", "option", "fired_phase", "calls_total", "calls_model",
             "last_prompt_tokens", "e_board_j"] + (["tok_uncached_rest"] if "tok_uncached_rest" in a1.columns else [])
     t = a1[cols].join(agg)
@@ -218,6 +219,7 @@ def cross_validate(t, folds=5):
         pr = fit(tr)
         xs = {c: xstar_point(pr, c, s) for c, s in tr.groupby("cls")}
         gb = _gbr(tr, options)
+        tu, tb = _tok_rules(pr, tr, options)
         for key, blk in te.groupby(["task", "cls", "point"]):
             cls = key[1]
             W, tok = float(blk.W.median()), float(blk.tok.median())
@@ -229,7 +231,8 @@ def cross_validate(t, folds=5):
                      "always_SR_warm": RESUME, "always_FR_warm": RESTART,
                      "always_RB_cold": "RB_cold",
                      "xstar_rule": (RESTART if (x is not None and W < x) else RESUME),
-                     "gbr": gb(cls, W, tok)}
+                     "gbr": gb(cls, W, tok),
+                     "tok_uncached_rule": tu(cls, W), "tok_billed_rule": tb(cls, W)}
             for meth, o in picks.items():
                 if o == "abandon":
                     e, ok = float(blk.e_a1.median()), 0
@@ -245,6 +248,30 @@ def cross_validate(t, folds=5):
     s["success"] = s.succ / s.blocks
     s["succ_ci"] = [cm.wilson(k, n) for k, n in zip(s.succ, s.blocks)]
     return s.sort_values("EpS"), r
+
+
+def _tok_rules(pr, tr, options):
+    """Token baselines (coordinator Oct 18). Uncached rule: fewest uncached tokens
+    to finish (tok_a, tok_b). Billed rule: fewest billed tokens to finish,
+    billed_rest = a + b W per (cls, option) on tr; blind to cache."""
+    bl = {}
+    for (c, o), s in tr.dropna(subset=["billed_rest"]).groupby(["cls", "option"]):
+        if len(s) < 3:
+            continue
+        if s.W.nunique() > 1:
+            b, a = np.polyfit(s.W, s.billed_rest, 1)
+        else:
+            a, b = s.billed_rest.mean(), 0.0
+        bl[(c, o)] = (float(a), float(b))
+    def pick(vals):
+        vals = [(v, "warm" not in o, o) for o, v in vals if v is not None]
+        return min(vals)[2] if vals else None
+    def uncached(cls, W):
+        return pick([(o, P.predict_uncached_tokens(pr, cls, o, W)) for o in options])
+    def billed(cls, W):
+        ab = {o: bl.get((cls, o)) for o in options}
+        return pick([(o, None if ab[o] is None else max(ab[o][0] + ab[o][1] * W, 0.0)) for o in options])
+    return uncached, billed
 
 
 def _gbr(tr, options):

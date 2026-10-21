@@ -160,12 +160,29 @@ def load_ledgers(paths: list[str]) -> pd.DataFrame:
                 rerun=r.get("rerun", 0), valid=not r.get("validity"),
                 tok_uncached_rest=_uncached_after_a1(r)))
     led = pd.DataFrame(rows)
-    # Latest record rule (coordinator Oct 16): per (item_id, policy, rep) the
-    # highest goal_id wins; reruns get new goal_ids and supersede old ones.
+    # Latest record rule (coordinator Oct 16, key fixed Oct 19): per
+    # (study, item_id, policy, rep) the highest goal_id wins; reruns get new
+    # goal_ids and supersede old ones only within their own study.
     led = led.sort_values("goal_id").drop_duplicates("goal_id", keep="last")
-    key = ["block", "option", "rep"]
+    key = ["study", "block", "option", "rep"]
     led["superseded"] = led.duplicated(key, keep="last")
-    return led[~led.superseded].drop(columns="superseded")
+    led = led[~led.superseded].drop(columns="superseded")
+    # Validity (coordinator Oct 19): goals with any validity code are excluded
+    # from exports and fits.
+    led = led[led.valid]
+    # E2b excluded cells (R2, Oct 19), whole cells whether coded or not:
+    # tasks 94 and 194 wrong_model_step early and late, task 1 wrong_model_step
+    # early, task 110 late.
+    tid = led.task.astype(str).str.extract(r"(\d+)$")[0]
+    wms = led.plan_cls.astype(str).str.endswith("wrong_model_step")
+    drop = (led.study == "raf_e2b_r2") & (
+        (wms & tid.isin(["94", "194"]) & led.point.isin(["early", "late"]))
+        | (wms & (tid == "1") & (led.point == "early"))
+        | ((tid == "110") & (led.point == "late")))
+    led = led[~drop]
+    # raf_m4 (gpt-oss): task 105 excluded, runs and B0 (coordinator Oct 20).
+    tid = led.task.astype(str).str.extract(r"(\d+)$")[0]
+    return led[~(led.study.isin(["raf_m4", "raf_m4_b0"]) & (tid == "105"))]
 
 # --------------------------------------------------------------- export
 

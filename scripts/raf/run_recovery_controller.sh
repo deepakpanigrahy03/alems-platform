@@ -7,6 +7,7 @@ D=$1; DB=$2; TAG=$3
 HERE=$(cd "$(dirname "$0")" && pwd)
 LED=""
 for f in "$D"/*ledger*.jsonl; do
+  [ -e "$f" ] || continue
   case "$f" in *smoke*) continue;; esac
   LED="$LED --ledger $f"
 done

@@ -83,8 +83,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--main", required=True)
     ap.add_argument("--clean", required=True)
+    ap.add_argument("--tag", default="e1_e1b_e2")
     a = ap.parse_args()
-    mx, mo = os.path.join(a.main, "export_e1_e1b_e2"), os.path.join(a.main, "r5_e1_e1b_e2")
+    mx, mo = os.path.join(a.main, f"export_{a.tag}"), os.path.join(a.main, f"r5_{a.tag}")
     cx, co = os.path.join(a.clean, "export_e1_e1b"), os.path.join(a.clean, "r5_e1_e1b")
 
     t_main = F.goal_table(os.path.join(mx, "goals.csv"))
