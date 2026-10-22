@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alems-ear"
-version = "0.1.0"
-description = "Energy aware recovery for agentic LLM workflows: choose restart, resume or roll back by expected energy per achieved goal."
+version = "0.2.0"
+description = "Energy aware recovery for agentic LLM workflows: EAR chooses where to restart after a failure."
 readme = "README.md"
 requires-python = ">=3.8"
 license = {text = "Apache-2.0"}
