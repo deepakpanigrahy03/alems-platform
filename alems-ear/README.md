@@ -51,6 +51,7 @@ print(d["option"], d["decider_used"], round(d["p"], 4))    # RB_warm token_rule 
 ```
 
 Each answer also carries the failure class, the predicted tokens (token rule) or the scores (cost model), and the selector's sha256.
+When the token rule has no token fit for a class, `option` is `None`: keep your agent's own recovery policy (the study logged this as `keep`).
 
 ## Modes
 
