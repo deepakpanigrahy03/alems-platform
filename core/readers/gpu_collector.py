@@ -351,10 +351,15 @@ class NVMLBackend:
             signals['util_mem_pct'] = float(util.memory)
         except Exception:
             pass
+        # one try per clock: GB10 (unified memory) raises NotSupported for the memory clock,
+        # which must not drop the SM clock (NULL since early Nov 2026, found in 46 check)
         try:
             signals['sm_clock_mhz'] = int(
                 self._pynvml.nvmlDeviceGetClockInfo(
                     self._handle, self._pynvml.NVML_CLOCK_SM))
+        except Exception:
+            pass
+        try:
             signals['mem_clock_mhz'] = int(
                 self._pynvml.nvmlDeviceGetClockInfo(
                     self._handle, self._pynvml.NVML_CLOCK_MEM))
