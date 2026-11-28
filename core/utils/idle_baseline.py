@@ -292,6 +292,42 @@ def get_system_state():
 MIN_BASELINE_SAMPLES = 3
 
 
+# Named default: power rails are read this often during one idle sample (seconds).
+RAIL_POLL_INTERVAL_S = 0.1
+
+
+def _power_rail_keys(energy_reader):
+    """Native keys the reader's own schema declares POWER_RAIL (instantaneous power in mW)."""
+    from core.readers.measurement_schema import POWER_RAIL
+    try:
+        schema = energy_reader.get_measurement_schema()
+    except Exception:
+        return set()
+    if not schema or not getattr(schema, "domains", None):
+        return set()
+    return {d.native_key for d in schema.domains if d.domain_type == POWER_RAIL}
+
+
+def _rail_mean_mw(energy_reader, rail_keys, duration_seconds, poll_s=RAIL_POLL_INTERVAL_S):
+    """Wait duration_seconds; meanwhile read the rails every poll_s. Returns (sums_mw, counts)."""
+    sums, counts = {}, {}
+    t_end = time.time() + duration_seconds
+    while True:
+        now = time.time()
+        if now >= t_end:
+            break
+        time.sleep(min(poll_s, t_end - now))
+        if not rail_keys:
+            continue
+        reading = energy_reader.read_energy() or {}
+        for k in rail_keys:
+            v = reading.get(k)
+            if v is not None:
+                sums[k] = sums.get(k, 0.0) + float(v)
+                counts[k] = counts.get(k, 0) + 1
+    return sums, counts
+
+
 def measure_idle_baseline(
     energy_reader,                       # type: EnergyReaderABC
     core_pinner,                         # type: CorePinner
@@ -410,6 +446,10 @@ def measure_idle_baseline(
     start_interrupts = sched_monitor._read_total_interrupts()
     start_time       = time.time()
 
+    # Counters report cumulative energy (uJ); rails report instantaneous power (mW).
+    # Same rule as EnergyCollector._tick: the reader's own schema decides, on every platform.
+    rail_keys = _power_rail_keys(energy_reader)
+
     for sample_idx in range(num_samples):
         logger.info("Sample %d/%d", sample_idx + 1, num_samples)
 
@@ -431,7 +471,7 @@ def measure_idle_baseline(
             except Exception:
                 gpu_collector = None   # no backend available — MIC-1
  
-        time.sleep(duration_seconds)
+        rail_sums, rail_counts = _rail_mean_mw(energy_reader, rail_keys, duration_seconds)
  
         end_raw = energy_reader.read_energy()
  
@@ -444,10 +484,15 @@ def measure_idle_baseline(
 
         # Compute per-domain power for this sample
         for raw_key in start_raw:
-            if raw_key not in end_raw:
-                continue    # domain disappeared mid-sample — skip, not zero
-            delta_uj = max(0, end_raw[raw_key] - start_raw[raw_key])
-            power_w  = (delta_uj / 1_000_000) / duration_seconds
+            if raw_key in rail_keys:
+                if not rail_counts.get(raw_key):
+                    continue    # no rail reading in this sample: not measured, never zero
+                power_w = rail_sums[raw_key] / rail_counts[raw_key] / 1000.0   # mean mW -> W
+            else:
+                if raw_key not in end_raw or end_raw[raw_key] is None or start_raw[raw_key] is None:
+                    continue    # domain disappeared mid-sample — skip, not zero
+                delta_uj = max(0, end_raw[raw_key] - start_raw[raw_key])
+                power_w  = (delta_uj / 1_000_000) / duration_seconds
             if raw_key not in all_powers:
                 all_powers[raw_key] = []
             all_powers[raw_key].append(power_w)

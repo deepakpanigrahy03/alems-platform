@@ -492,6 +492,8 @@ class DCGMBackend:
     FIELD_GPU_UTIL = 203
     # DCGM_FI_DEV_GPU_TEMP — GPU temperature Celsius
     FIELD_GPU_TEMP = 150
+    # DCGM_FI_DEV_SM_CLOCK — SM clock in MHz (GB10 uses this backend, so the clock comes from here)
+    FIELD_SM_CLOCK = 100
  
     def __init__(self):
         self._handle = None
@@ -524,7 +526,8 @@ class DCGMBackend:
             # Create field group for energy + util + temp fields
             self._field_group = pydcgm.DcgmFieldGroup(
                 self._handle, 'alems_fields_' + _tag,
-                [self.FIELD_TOTAL_ENERGY, self.FIELD_GPU_UTIL, self.FIELD_GPU_TEMP])
+                [self.FIELD_TOTAL_ENERGY, self.FIELD_GPU_UTIL, self.FIELD_GPU_TEMP,
+                 self.FIELD_SM_CLOCK])
             # Watch at 100ms interval — GPUCollector samples at 10Hz so this is fine
             self._group.samples.WatchFields(self._field_group, 100000, 1.0, 0)
             logger.info("DCGMBackend: connected to DCGM daemon, watching field 156")
@@ -627,6 +630,12 @@ class DCGMBackend:
             fv_temp = collection.values[gpu_index][self.FIELD_GPU_TEMP].values[0]
             if not fv_temp.isBlank:
                 signals['temperature_c'] = int(fv_temp.value)
+        except Exception:
+            pass
+        try:
+            fv_clock = collection.values[gpu_index][self.FIELD_SM_CLOCK].values[0]
+            if not fv_clock.isBlank:
+                signals['sm_clock_mhz'] = int(fv_clock.value)
         except Exception:
             pass
         return signals

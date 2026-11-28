@@ -78,7 +78,8 @@ def process_one(goal_id: int, conn) -> None:
 
     total_energy_uj = _sum_attempt_energies(attempts)
     # GPU total: same rule; on platforms without GPU energy all are NULL, so NULL.
-    gpu_total_uj = _sum_known_or_none([a[4] for a in attempts])
+    gpu_total_uj = _sum_known_or_none(_run_column(conn, attempts, "gpu_total_energy_uj"))
+    pkg_total_uj = _sum_known_or_none(_run_column(conn, attempts, "pkg_energy_uj"))
 
 
     # Failed goals — no winning attempt means all energy was wasted.
@@ -91,8 +92,8 @@ def process_one(goal_id: int, conn) -> None:
         # but never gpu_pct, so gpu_pct_of_pkg defaulted to NULL on every
         # failed goal regardless of whether the inputs were valid.
         gpu_pct = (
-            round(gpu_total_uj / total_energy_uj * 100, 2)
-            if gpu_total_uj is not None and total_energy_uj and total_energy_uj > 0
+            round(gpu_total_uj / pkg_total_uj * 100, 2)
+            if gpu_total_uj is not None and pkg_total_uj and pkg_total_uj > 0
             else None
         )
         _update_goal_execution(
@@ -122,8 +123,8 @@ def process_one(goal_id: int, conn) -> None:
 
 # GPU pct of goal energy — gpu_dynamic / total * 100
     gpu_pct = (
-        round(gpu_total_uj / total_energy_uj * 100, 2)
-        if gpu_total_uj is not None and total_energy_uj and total_energy_uj > 0
+        round(gpu_total_uj / pkg_total_uj * 100, 2)
+        if gpu_total_uj is not None and pkg_total_uj and pkg_total_uj > 0
         else None
     )
     _update_goal_execution(
@@ -200,6 +201,22 @@ def _sum_known_or_none(values):
     if not values or any(v is None for v in values):
         return None
     return sum(values)
+
+
+def _run_column(conn, attempts, column):
+    """Value of one runs column for each DISTINCT run of the attempts (a run shared by several
+    attempts counts once; ten attempts in ten runs count ten). None when a run or value is missing."""
+    out, seen = [], set()
+    for a in attempts:
+        if a[1] in (None, -1):
+            out.append(None)
+            continue
+        if a[1] in seen:
+            continue
+        seen.add(a[1])
+        row = conn.execute("SELECT %s FROM runs WHERE run_id = ?" % column, (a[1],)).fetchone()
+        out.append(row[0] if row else None)
+    return out
 
 
 def _sum_attempt_energies(attempts: list):

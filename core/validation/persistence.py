@@ -48,6 +48,7 @@ class TableSpec:
     unique_index: bool
     reason: str = ""
     repair_ignore: Tuple[str, ...] = ()
+    allow_null_link: bool = False   # NULL run id = row between runs, not an orphan
 
 
 @dataclass
@@ -139,7 +140,8 @@ def _spec(name: str, body: dict) -> TableSpec:
     key_cols = None if (unique or key is None) else tuple(key)
     run_cols = tuple(body.get("run_columns") or (("run_id",) if link == "run" else ()))
     ignore = tuple(body.get("repair_ignore") or ())
-    return TableSpec(name, link, run_cols, key_cols, unique, body.get("reason", ""), ignore)
+    return TableSpec(name, link, run_cols, key_cols, unique, body.get("reason", ""), ignore,
+                     bool(body.get("allow_null_link", False)))
 
 
 def open_ro(store: str) -> sqlite3.Connection:
@@ -201,6 +203,9 @@ def _orphan_sql(spec: TableSpec) -> str:
     none_set = " AND ".join("%s IS NULL" % c for c in spec.run_columns)
     dangling = " OR ".join("(%s IS NOT NULL AND %s NOT IN (%s))" % (c, c, _ALL_RUNS)
                            for c in spec.run_columns)
+    if spec.allow_null_link:
+        # rows written between runs carry no run id by design; only a dangling id is an orphan
+        return "SELECT COUNT(*) FROM %s WHERE %s" % (spec.name, dangling)
     return "SELECT COUNT(*) FROM %s WHERE (%s) OR %s" % (spec.name, none_set, dangling)
 
 

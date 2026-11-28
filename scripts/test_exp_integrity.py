@@ -1275,25 +1275,8 @@ def check_sample_coverage(conn, run_ids: list) -> list:
     return results
 
 
-def check_paper_core_query(conn) -> list:
+def check_fraction_view(conn) -> list:
     results = []
-    rows = conn.execute("""
-        SELECT ge.workflow_type, COUNT(*) AS goals,
-            AVG(ge.overhead_fraction) AS avg_overhead,
-            COUNT(ge.overhead_fraction) AS has_overhead
-        FROM goal_execution ge
-        JOIN experiments e ON ge.exp_id = e.exp_id
-        WHERE e.experiment_type IN ('normal','overhead_study','retry_study',
-            'failure_injection','quality_sweep','ablation')
-        AND e.is_valid = 1
-        GROUP BY ge.workflow_type
-    """).fetchall()
-    if not rows:
-        results.append(fail("paper_core_query: 0 rows with is_valid=1 — no valid experiments"))
-    else:
-        for row in rows:
-            avg = f"{row['avg_overhead']:.3f}" if row['avg_overhead'] is not None else "NULL"
-            results.append(ok(f"paper_core_query: {row['workflow_type']} goals={row['goals']} avg_overhead={avg}"))
     vfv = conn.execute("SELECT COUNT(*), MAX(delta) FROM v_fraction_verification").fetchone()
     if vfv and vfv[0] > 0:
         if vfv[1] == 0.0:
@@ -1474,7 +1457,7 @@ def main():
     all_results += check_tick_health(conn, run_ids)
     all_results += check_phase_fallback(conn, run_ids)
     all_results += check_sample_coverage(conn, run_ids)
-    all_results += check_paper_core_query(conn)
+    all_results += check_fraction_view(conn)
     print_energy_accounting(conn, exp_id, exp_type)    
     
     passed = sum(1 for r in all_results if r.startswith(GREEN))

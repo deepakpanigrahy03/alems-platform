@@ -533,6 +533,23 @@ def _window_estimate(conn, run_id, start_ns, end_ns, use_spbm, cpu_domain_id,
             "uncovered_ns": max(0, (end_ns - start_ns) - covered_ns)}
 
 
+def _top_level_ids(phases):
+    # type: (list) -> set
+    """Event ids not inside a longer event's window (a tool_call inside its execution).
+    Phase totals and coverage use these only, so nested time and energy count once."""
+    ids = set()
+    for p in phases:
+        p_len = p["end_time_ns"] - p["start_time_ns"]
+        inside = any(q["event_id"] != p["event_id"]
+                     and q["start_time_ns"] <= p["start_time_ns"]
+                     and p["end_time_ns"] <= q["end_time_ns"]
+                     and (q["end_time_ns"] - q["start_time_ns"]) > p_len
+                     for q in phases)
+        if not inside:
+            ids.add(p["event_id"])
+    return ids
+
+
 def compute_phase_attribution(run_id, db_path=DB_PATH, conn=None):
     # type: (int, str, object) -> dict
     """
@@ -588,6 +605,7 @@ def _compute_v3(conn, run_id, _own_conn):
     unknown = set()
     n_direct = n_fallback = 0
     phase_cov_ns = 0   # sample time inside phase windows (phase_sample_coverage_pct)
+    top_ids = _top_level_ids(phases)
     for ph in phases:
         est = _window_estimate(conn, run_id, ph["start_time_ns"], ph["end_time_ns"],
                                use_spbm, cpu_domain_id, p_base_w, run_share)
@@ -598,6 +616,8 @@ def _compute_v3(conn, run_id, _own_conn):
             WHERE event_id = ?
         """, (est["raw"], est["share"], est["energy"], est["method"], est["quality"],
               ph["event_id"]))
+        if ph["event_id"] not in top_ids:
+            continue   # nested event: its time and energy are already in the enclosing event
         phase_cov_ns += _covered_ns(conn, run_id, ph["start_time_ns"], ph["end_time_ns"],
                                     use_spbm, cpu_domain_id)
         if est["energy"] is None:

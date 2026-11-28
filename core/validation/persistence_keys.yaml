@@ -28,6 +28,20 @@ tables:
   nic_samples:           {link: run, key: [run_id, interface, sample_ns]}
   power_rail_samples:    {link: run, key: [run_id, rail_id, timestamp_ns]}
   thermal_samples:       {link: run, key: [run_id, timestamp_ns]}
+  sampler_stats:         {link: run, key: unique_index}
+  # safety guard and thermal session rows may also exist between runs (run_id NULL)
+  safety_guard_events:   {link: run, key: unique_index, allow_null_link: true}
+  te_ambient_samples:    {link: run, key: [session_id, sensor_name, timestamp_ns], allow_null_link: true}
+  te_session:            {link: run, key: unique_index, allow_null_link: true}
+  stage_event:           {link: run, key: unique_index}
+  # validation records (one per run and source, reader or check)
+  energy_validation_dcgm_coverage:          {link: run, key: [run_id, source]}
+  energy_validation_gpu_mem_traffic_runs:   {link: run, key: unique_index}
+  energy_validation_gpu_mem_traffic_samples: {link: run, key: [run_id, reader, t_start_ns]}
+  energy_validation_kernel_traffic_passes:  {link: run, run_columns: [matched_run_id], key: [matched_run_id, config_sha256, started_utc_ns], allow_null_link: true}
+  energy_validation_nvtx_agreement:         {link: run, key: [run_id, nsys_report_sha256]}
+  energy_validation_seq_attempt_runs:       {link: run, key: unique_index}
+  energy_validation_server_age:             {link: run, key: [run_id]}
   thermal_samples_v2:    {link: run, key: [run_id, zone_id, timestamp_ns]}
   power_limit_events:    {link: run, key: [run_id, limit_id, timestamp_ns]}
   run_power_limits:      {link: run, key: [run_id, limit_id]}
@@ -51,7 +65,7 @@ tables:
   ear_decision_log:      {link: attempt, key: [attempt_id, attempt_number, failure_type_id, action]}   # run_id NULL by design (EEI-4)
   failure_injection_log: {link: attempt, key: [attempt_id, rule_index, draw_number]}
   cache_state_snapshots: {link: attempt, key: [attempt_id, engine_name, cache_type, timestamp_ns]}
-  serving_runtime_snapshots: {link: attempt, key: [attempt_id, engine_name, snapshot_type, timestamp_ns]}
+  serving_runtime_snapshots: {link: run, key: [run_id, engine_name, snapshot_type, timestamp_ns]}  # rows carry run_id; attempt_id may be NULL
   hallucination_events:  {link: attempt, key: [attempt_id, interaction_id, hallucination_type]}
   tool_failure_events:   {link: attempt, key: [attempt_id, orchestration_event_id, tool_name, failure_type]}
 
@@ -112,6 +126,9 @@ writers:
   - core/attribution/
   - core/thermal/
   - core/vocabularies/
+  - core/observability/stages.py         # stage recorder owns stage_event
+  - core/sequencer/context.py            # sequencer links each attempt to its runs (energy_validation_seq_attempt_runs)
+  - scripts/tools/check_nvtx_spans.py    # nvtx agreement row, only with --write (energy_validation_nvtx_agreement)
   - core/validation/corrections.py       # registered corrections, writes via InProcessWriter
   - scripts/tools/alems_migrate.py
   - scripts/tools/audit/replay.py        # writes scratch stores only (Leg S)
