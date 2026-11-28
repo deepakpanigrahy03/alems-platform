@@ -674,6 +674,9 @@ def _execute_goal_impl(
     # ETL — goal energy rollup after all attempts recorded
     goal_execution_etl.process_one(goal_id, conn)
 
+    # No attempt may stay at run_id -1 without a failure_type.
+    _mark_no_run_attempts(conn, goal_id, _persist_failed)
+
     # A+4: committed attempts stay; the caller must not report success.
     if _persist_failed:
         raise PersistenceError(
@@ -949,6 +952,28 @@ def _write_attempt_spans(db, conn, run_id, m, workflow_type, goal_id, trace):
                 logger.warning("execute_goal: state reuse for run=%d failed: %s", run_id, _re)
     except Exception as exc:
         logger.warning("execute_goal: spans for run=%d failed: %s", run_id, exc)
+
+
+def _mark_no_run_attempts(conn, goal_id, persist_failed):
+    """Every attempt left at run_id -1 carries a failure_type, never NULL.
+
+    Attempts whose run could not be saved: 'incomplete_persistence'. Any other
+    attempt still without a run and without a type: 'no_run_unclassified',
+    logged as an error so the gap is visible. An existing type is never replaced.
+    """
+    if persist_failed:
+        conn.executemany(
+            "UPDATE goal_attempt SET failure_type = 'incomplete_persistence' "
+            "WHERE attempt_id = ? AND run_id = -1 AND failure_type IS NULL",
+            [(int(a),) for a in persist_failed])
+    n = conn.execute(
+        "UPDATE goal_attempt SET failure_type = 'no_run_unclassified' "
+        "WHERE goal_id = ? AND run_id = -1 AND failure_type IS NULL", (goal_id,)).rowcount
+    if n:
+        logger.error("execute_goal: goal=%s: %d attempt(s) without a run had no failure_type",
+                     goal_id, n)
+    conn.commit()
+    return n
 
 
 def _link_one(conn, sql, args):
