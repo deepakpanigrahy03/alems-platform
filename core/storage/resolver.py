@@ -110,7 +110,18 @@ def resolve_store(explicit: Optional[str] = None) -> str:
             "ALEMS_PROJECT is deprecated; rename to ALEMS_SANDBOX."
         )
     if project_env:
-        store = _store_from_project_dir(Path(project_env))
+        # ALEMS_SANDBOX is honoured only when the caller is inside that sandbox.
+        # A variable left over in the shell must never redirect a run made
+        # elsewhere: the run is refused, it does not start. Use ALEMS_STORE to
+        # target a store explicitly from any directory.
+        caller = Path(os.environ.get("ALEMS_CALLER_DIR") or os.getcwd()).resolve()
+        sandbox_dir = Path(project_env).expanduser().resolve()
+        if not (caller == sandbox_dir or sandbox_dir in caller.parents):
+            raise RuntimeError(
+                "ALEMS_SANDBOX=%s but the caller directory %s is outside that sandbox: "
+                "refusing to start. Run from inside the sandbox, set ALEMS_STORE to target "
+                "a store explicitly, or run 'unset ALEMS_SANDBOX'." % (sandbox_dir, caller))
+        store = _store_from_project_dir(sandbox_dir)
         if store:
             return store
 

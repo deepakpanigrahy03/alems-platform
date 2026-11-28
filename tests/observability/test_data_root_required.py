@@ -76,11 +76,27 @@ def test_manifest_data_root_wins(no_root, tmp_path):
     sb.mkdir()
     (sb / "alems-sandbox.yaml").write_text("name: t\ndata_root: %s\n" % (tmp_path / "m"))
     no_root.setenv("ALEMS_SANDBOX", str(sb))
+    no_root.setenv("ALEMS_CALLER_DIR", str(sb))      # the caller is inside the sandbox
     no_root.setenv("ALEMS_DATA_ROOT", str(tmp_path / "env"))
     root, source, _ = resolver.resolve_data_root()
     assert root == tmp_path / "m" and source == "manifest"
     # Errors live beside the store (39.5.2e amendment), still under the manifest data root.
     assert (tmp_path / "m").resolve() in locations.error_dir().parents
+
+
+def test_sandbox_outside_caller_refuses(no_root, tmp_path):
+    sb = tmp_path / "sb"
+    sb.mkdir()
+    (sb / "alems-sandbox.yaml").write_text("name: t\ndata_root: %s\n" % (tmp_path / "m"))
+    no_root.setenv("ALEMS_SANDBOX", str(sb))
+    no_root.delenv("ALEMS_CALLER_DIR", raising=False)
+    no_root.delenv("ALEMS_STORE", raising=False)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    no_root.chdir(outside)
+    with pytest.raises(RuntimeError) as e:
+        resolver.resolve_store()
+    assert str(sb.resolve()) in str(e.value) and str(outside.resolve()) in str(e.value)
 
 
 def test_unreadable_manifest_stops(no_root, tmp_path):

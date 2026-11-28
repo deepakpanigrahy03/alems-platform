@@ -212,6 +212,7 @@ def _execute_goal_impl(
         failure_type = None
         outcome      = "failure"
         run_id       = None
+        _abandoned   = False   # set when the pre attempt hook abandons; the attempt stays unmeasured (energy_uj NULL, run_id -1, never 0 J)
 
         try:
             # Injection happens AFTER harness runs — never before.
@@ -240,14 +241,27 @@ def _execute_goal_impl(
                 # Bug 7 fix: set attempt_id on executor so _emit_event
                 # tags every orchestration event with the correct attempt boundary.
                 executor._current_attempt_id = attempt_id
-                result = harness.run_agentic(
-                    executor=executor,
-                    task=task_prompt,
-                    task_id=task_id,
-                    is_cloud=is_cloud,
-                    run_number=rep_num,
-                    tool_graph=task.get("tool_graph"),
-                )
+                # Optional prepare step outside every measurement
+                # window (C-BND); absent by default, so existing runs are unchanged.
+                _pre_hook = getattr(executor, "pre_attempt_hook", None)
+                _prep = _pre_hook(attempt_num) if callable(_pre_hook) else None
+                # A decider may abandon the goal before t0. No window
+                # opens; the attempt closes through the pre t0 failure path
+                # (result None) and the loop stops after finish_attempt.
+                _abandoned = isinstance(_prep, dict) and bool(_prep.get("abandon"))
+                if _abandoned:
+                    failure_type = "abandoned"
+                else:
+                    result = harness.run_agentic(
+                        executor=executor,
+                        task=task_prompt,
+                        task_id=task_id,
+                        is_cloud=is_cloud,
+                        run_number=rep_num,
+                        tool_graph=task.get("tool_graph"),
+                        # Plugin frameworks; the default keeps the builtin path.
+                        framework_type=task.get("framework", "builtin"),
+                    )
 
         except Exception as exc:
             # Harness raised — classify and record before moving to finish_attempt
@@ -412,6 +426,12 @@ def _execute_goal_impl(
             _flush_injection_log(conn, failure_injector, attempt_id, goal_id)
  
         prev_attempt_id = attempt_id
+        if _abandoned:
+            # Abandoned: no further attempts; never reaches the retry adapter, so
+            # the EAR decision log is unchanged for abandoned goals.
+            logger.info("execute_goal: goal=%d abandoned before attempt %d",
+                        goal_id, attempt_num)
+            break
         if result is not None:
             last_result = result
         if outcome != "success" and result is not None:
@@ -628,6 +648,10 @@ def _execute_goal_impl(
             )
      
     final_result = winning_result or last_result
+    # Scoring reads task_meta from final_result,
+    # but task_meta was set only on the deep copies in measured (line 773).
+    if final_result is not None:
+        final_result.setdefault("task_meta", task)
     # G137 A+: every closed attempt window becomes its own run (C1, C3);
     # attempt energy is read back from its own run (C4).
     winning_run_id, all_run_ids, _persist_failed = _persist_attempts(
@@ -790,6 +814,10 @@ def _persist_attempts(db, conn, exp_id, hw_id, goal_id, workflow_type, rep_num,
         except Exception as exc:
             m["failed"] = True
             failed.append(m["attempt_id"])
+            big = _oversized_ints(m.get("result"))
+            if big:
+                # Identify the field that SQLite cannot store (diagnostic only).
+                logger.error("execute_goal: integers beyond 64 bit in run result: %s", big[:10])
             logger.error("execute_goal: goal=%s attempt=%d INCOMPLETE_PERSISTENCE: %s",
                          goal_id, m["attempt_num"], exc)
     run_ids = [m["run_id"] for m in measured if m["run_id"] is not None]
@@ -893,6 +921,32 @@ def _write_attempt_spans(db, conn, run_id, m, workflow_type, goal_id, trace):
             trace["goal_written"] = True
         from core.execution.experiment_runner import _backfill_span_outcome  # late: cycle
         _backfill_span_outcome(conn, run_id, m["outcome"])
+        # Plugin frameworks may return annotations for the attempt
+        # span (D8.5b), e.g. cached tokens per LLM call. Absent key: no op.
+        _pending = ((m["result"] or {}).get("execution") or {}).get("pending_annotations") or []
+        if attempt_span is not None and _pending:
+            try:
+                with db.transaction():
+                    db.insert_span_annotations(
+                        [dict(a, span_id=attempt_span.span_id) for a in _pending])
+            except Exception as _ae:
+                logger.warning("execute_goal: annotations for run=%d failed: %s", run_id, _ae)
+        # Prefix cache reuse per LLM call, from plugin frameworks that
+        # report it (state_reuse_events, B2). Written after t1 with real ids.
+        _reuse = ((m["result"] or {}).get("execution") or {}).get("pending_state_reuse") or []
+        if _reuse:
+            try:
+                with db.transaction():
+                    conn.executemany(
+                        """INSERT INTO state_reuse_events
+                           (attempt_id, run_id, reuse_type, reuse_source, tokens_reused,
+                            tokens_recomputed, reuse_fraction, cache_hit)
+                           VALUES (:attempt_id, :run_id, :reuse_type, :reuse_source,
+                                   :tokens_reused, :tokens_recomputed, :reuse_fraction,
+                                   :cache_hit)""",
+                        [dict(r, attempt_id=m["attempt_id"], run_id=run_id) for r in _reuse])
+            except Exception as _re:
+                logger.warning("execute_goal: state reuse for run=%d failed: %s", run_id, _re)
     except Exception as exc:
         logger.warning("execute_goal: spans for run=%d failed: %s", run_id, exc)
 
@@ -918,6 +972,22 @@ def _finalize_goal_span(conn, goal_id, trace):
         conn.commit()
     except Exception as exc:
         logger.warning("execute_goal: goal span end for goal=%s not set: %s", goal_id, exc)
+
+
+def _oversized_ints(obj, path: str = "", out=None) -> list:
+    """Paths of integers in a nested result that exceed SQLite's 64 bit range."""
+    out = [] if out is None else out
+    if isinstance(obj, bool):
+        return out
+    if isinstance(obj, int) and not (-(2 ** 63) <= obj < 2 ** 63):
+        out.append("%s=%d" % (path or "<root>", obj))
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _oversized_ints(v, "%s.%s" % (path, k) if path else str(k), out)
+    elif isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            _oversized_ints(v, "%s[%d]" % (path, i), out)
+    return out
 
 
 def _flush_injection_log(

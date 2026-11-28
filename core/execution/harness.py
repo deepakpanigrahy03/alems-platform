@@ -1008,6 +1008,10 @@ class ExperimentHarness:
                 "model_config": getattr(executor, "config", {}),
                 "task": task,
                 "tool_graph": tool_graph,
+                # Injector, attempt identity and run context
+                # for plugin frameworks; the builtin branch is unchanged.
+                "executor": executor,
+                "task_id": task_id,
             }
             framework_result = self._run_task(
                 lambda: framework.execute_task(task_config, tools=[], engine=None))

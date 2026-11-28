@@ -118,6 +118,16 @@ providers:
         name: Qwen2.5 Coder 32B (vLLM GPU)
       - id: Qwen3-4B-Instruct-2507
         name: Qwen3 4B Instruct 2507 (vLLM GPU, RAF pilot candidate)
+      - id: Qwen3-30B-A3B-Instruct-2507-FP8
+        name: Qwen3 30B A3B Instruct 2507 FP8 (vLLM GPU)
+      - id: Mistral-Small-3.2-24B-Instruct-2506
+        name: Mistral Small 3.2 24B Instruct 2506 (vLLM GPU)
+      - id: gpt-oss-20b
+        name: gpt-oss 20B MXFP4 (vLLM GPU)
+      - id: Llama-3.1-8B-Instruct
+        name: Llama 3.1 8B Instruct bf16 (vLLM GPU)
+      - id: granite-3.3-8b-instruct
+        name: IBM Granite 3.3 8B Instruct bf16 (vLLM GPU)
     # Serving engine of this provider. Endpoint comes from base_url (or
     # ALEMS_VLLM_ENGINE_URL); process traits come from the vLLM plugin.
     serving_engine:
@@ -154,6 +164,30 @@ providers:
       serve_script: "$ALEMS_AI_STACK/scripts/serve_sglang.sh"
       serve_args: ["{model}", "{port}"]
       serve_script_backgrounds: false
+    execution_site: host
+    transport: loopback_http
+    remote_energy_available: false
+  # ---------------------------------------------------------------------------
+  # llama.cpp server on this machine (port 8080). Single slot (-np 1); the cache
+  # reset endpoint needs --slot-save-path.
+  llama_server_local:
+    is_local: true
+    access_method: api_http
+    network_type: loopback
+    captures_network_io: true
+    energy_side: full
+    openai_compat: true
+    base_url: http://localhost:8080/v1
+    api_key_env: null
+    cost_class: free
+    priority: 2
+    rate_limit_tpm: null
+    cache_reset: {method: POST, path: "/slots/0?action=erase"}
+    defaults:
+      max_tokens: 1024
+    models:
+      - id: Qwen3-4B-Instruct-2507
+        name: Qwen3 4B Instruct 2507 F16 (llama.cpp)
     execution_site: host
     transport: loopback_http
     remote_energy_available: false

@@ -139,6 +139,7 @@ exceptions:
   core/execution/experiment_runner.py: L13      # nic_samples via raw connection
   core/execution/goal_execution_manager.py: G96
   core/execution/goal_tracker.py: G96
+  core/execution/scheduled_runner.py: G150   # cache_state_snapshots per attempt
   core/execution/hallucination_detector.py: G96
   core/execution/tools/retrieval_selector.py: G96
   core/retry/retry_adapter.py: G96
