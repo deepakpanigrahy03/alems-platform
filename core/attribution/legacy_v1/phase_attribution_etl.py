@@ -587,6 +587,7 @@ def _compute_v3(conn, run_id, _own_conn):
     totals = {p: 0 for p in PHASES}
     unknown = set()
     n_direct = n_fallback = 0
+    phase_cov_ns = 0   # sample time inside phase windows (phase_sample_coverage_pct)
     for ph in phases:
         est = _window_estimate(conn, run_id, ph["start_time_ns"], ph["end_time_ns"],
                                use_spbm, cpu_domain_id, p_base_w, run_share)
@@ -597,6 +598,8 @@ def _compute_v3(conn, run_id, _own_conn):
             WHERE event_id = ?
         """, (est["raw"], est["share"], est["energy"], est["method"], est["quality"],
               ph["event_id"]))
+        phase_cov_ns += _covered_ns(conn, run_id, ph["start_time_ns"], ph["end_time_ns"],
+                                    use_spbm, cpu_domain_id)
         if est["energy"] is None:
             unknown.add(ph["phase"])
         else:
@@ -621,18 +624,26 @@ def _compute_v3(conn, run_id, _own_conn):
     parts = list(phase_vals.values()) + [inter, run["attributed_energy_uj"]]
     residual = (run["attributed_energy_uj"] - sum(parts[:4])) if None not in parts else None
 
+    # v3 coverage: share of the task window sample time that lies inside phase windows
+    window_cov_ns = _covered_ns(conn, run_id, window[0], window[1], use_spbm, cpu_domain_id)
+    coverage_pct = (round(100.0 * min(phase_cov_ns, window_cov_ns) / window_cov_ns, 2)
+                    if window_cov_ns > 0 else None)   # unknown stays NULL (MIC-1)
     conn.execute("""
         UPDATE runs SET planning_energy_uj = ?, execution_energy_uj = ?,
                synthesis_energy_uj = ?, inter_phase_energy_uj = ?
         WHERE run_id = ?
     """, (phase_vals["planning"], phase_vals["execution"], phase_vals["synthesis"],
           inter, run_id))
+    if _has_column(conn, "runs", "phase_sample_coverage_pct"):   # older or minimal stores lack it
+        conn.execute("UPDATE runs SET phase_sample_coverage_pct = ? WHERE run_id = ?",
+                     (coverage_pct, run_id))
     conn.commit()
     if _own_conn:
         conn.close()
     return {"planning": phase_vals["planning"], "execution": phase_vals["execution"],
             "synthesis": phase_vals["synthesis"], "inter_phase_uj": inter,
             "inter_phase_ns": inter_ns, "uncovered_ns": uncovered_ns, "residual_uj": residual,
+            "phase_sample_coverage_pct": coverage_pct,
             "attributed": run["attributed_energy_uj"],
             "n_direct": n_direct, "n_fallback": n_fallback}
 

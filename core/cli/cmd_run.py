@@ -160,6 +160,12 @@ def _check_lock():
                 )
                 if schema_files:
                     latest = int(schema_files[-1].split("_")[0][1:])
+                    if int(locked_schema) > latest:
+                        return False, (
+                            f"schema mismatch: sandbox store is at v{locked_schema} "
+                            f"but this engine only has migrations up to v{latest}.\n"
+                            f"Use the engine that migrated this store (see: alems sandbox info)."
+                        )
                     if int(locked_schema) < latest:
                         return False, (
                             f"schema mismatch: sandbox lock is at v{locked_schema} "

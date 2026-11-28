@@ -30,9 +30,7 @@ class _FakeNvml(object):
 
 
 def _reader(mem_supported):
-    cls = next(c for c in vars(gc).values()
-               if isinstance(c, type) and "read_signals" in vars(c))
-    obj = cls.__new__(cls)
+    obj = gc.NVMLBackend.__new__(gc.NVMLBackend)
     obj._handle = object()
     obj._pynvml = _FakeNvml(mem_supported)
     return obj
