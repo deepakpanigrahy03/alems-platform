@@ -65,6 +65,7 @@ def run(monkeypatch):
     monkeypatch.setattr(gem, "_persist_attempts", persist)
     monkeypatch.setattr(gem.goal_execution_etl, "process_one", lambda *a, **k: None)
     monkeypatch.setattr(gem, "_record_attempt_failure", lambda *a, **k: None)
+    monkeypatch.setattr(gem, "_mark_no_run_attempts", lambda *a, **k: 0)  # store step; tested in test_no_run_sentinel.py
     monkeypatch.setattr(gem._failure_classifier, "classify", lambda **k: "timeout")
     import core.execution.experiment_runner as er
     monkeypatch.setattr(er, "_run_quality_scoring", lambda **k: None)

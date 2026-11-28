@@ -22,3 +22,15 @@ def test_declared_arm_and_fixed_accepted():
 
 def test_profile_without_schedule_accepted():
     check_arms({}, {})
+
+
+def test_model_decider_refused():
+    from types import SimpleNamespace
+    with pytest.raises(SystemExit) as e:
+        check_arms(_profile(["SR_warm@laya", "FR_warm"]), {"laya": SimpleNamespace(uses_model=True)})
+    assert "laya" in str(e.value) and "not measured" in str(e.value)
+
+
+def test_non_model_decider_accepted():
+    from types import SimpleNamespace
+    check_arms(_profile(["SR_warm@ctrl"]), {"ctrl": SimpleNamespace(uses_model=False)})

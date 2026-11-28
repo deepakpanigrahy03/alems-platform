@@ -57,6 +57,31 @@ import logging  # noqa: E402
 from core.execution import recovery_history  # noqa: E402
 
 
+def _timed_decide(decide):
+    """Wrap a decider so every call is timed (decide_ns, perf counter).
+
+    The time goes into that attempt's decision record (the raf.controller
+    annotation payload, next to history_query_ns) when the decider wrote one,
+    and always into executor._raf_decide_ns. Deciders run outside every
+    measurement window: their energy is not measured, only their time.
+    """
+    def timed(attempt, ex):
+        t0 = time.perf_counter_ns()
+        try:
+            return decide(attempt, ex)
+        finally:
+            dn = time.perf_counter_ns() - t0
+            det = getattr(ex, "_raf_decision_detail", None)
+            if isinstance(det, dict) and isinstance(det.get(attempt), dict):
+                det[attempt]["decide_ns"] = dn
+            ns = dict(getattr(ex, "_raf_decide_ns", None) or {})
+            ns[attempt] = dn
+            ex._raf_decide_ns = ns
+    timed.uses_model = bool(getattr(decide, "uses_model", False))
+    timed.__wrapped__ = decide
+    return timed
+
+
 def check_arms(profile, deciders):
     """
     Guard: every arm a schedule option names (policy@arm) must map to a
@@ -70,6 +95,11 @@ def check_arms(profile, deciders):
     if missing:
         raise SystemExit("profile names arms without a decider in recovery.arms: %s"
                          % ", ".join(missing))
+    model = sorted(a for a, d in (deciders or {}).items() if getattr(d, "uses_model", False))
+    if model:
+        raise SystemExit("decider arm(s) %s call a model between attempts; deciders run outside "
+                         "every measurement window, so that energy is not measured: refused in "
+                         "measured studies until decider energy is measured" % ", ".join(model))
 GROUP_VALIDITY = "alems.harness.validity"
 
 
@@ -275,6 +305,7 @@ class Runner:
                                              g.get("point"), g.get("rep", 1))}
             ex._raf_history = (lambda pop, _c=self.conn:
                                recovery_history.read_history(_c, pop))
+            decide = _timed_decide(decide)         # decide_ns per call
         ex._raf_plan = dict(g)                         # The plan for plugin prepare hooks (inert for BFCL)
         ex.pre_attempt_hook = self.make_prepare(
             ex, self.base_url, g["policy"], reset_path=self.reset_path, decide=decide,

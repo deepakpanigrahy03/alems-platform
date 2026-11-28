@@ -52,6 +52,8 @@ def failure_context_json(ex: Any, failure_class: str) -> str:
 class ControllerEntry:
     def __init__(self, kind: str) -> None:
         self.kind = kind
+        # The Laya arm calls a model server between attempts (energy not measured).
+        self.uses_model = kind == "laya"
         self._d: Optional[FailClosed] = None
         self._beta: Optional[BetaP] = None
 
