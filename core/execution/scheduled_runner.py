@@ -113,12 +113,22 @@ def _cpu_times(source: str = "procstat") -> tuple:
     return sum(vals), vals[3] + (vals[4] if len(vals) > 4 else 0)   # idle + iowait
 
 
-def _gpu_util() -> float:
-    out = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu",
-                          "--format=csv,noheader,nounits"],
-                         capture_output=True, text=True, timeout=10).stdout
-    vals = [float(v) for v in out.split() if v.strip().replace(".", "").isdigit()]
-    return max(vals) if vals else -1.0
+def _gpu_util() -> Optional[float]:
+    """Highest GPU utilization in percent, or None when it cannot be measured.
+
+    None (not measured) covers: no nvidia-smi on this platform, a failing or
+    timed out call, and an empty or unparseable reading. Never -1 and never 0.
+    """
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu",
+                            "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    vals = [float(v) for v in r.stdout.split() if v.strip().replace(".", "").isdigit()]
+    return max(vals) if vals else None
 
 
 def idle_check(iso: Dict[str, Any]) -> Dict[str, Any]:
@@ -130,7 +140,7 @@ def idle_check(iso: Dict[str, Any]) -> Dict[str, Any]:
         time.sleep(iso["idle_window_s"])
         t1, i1 = _cpu_times(src)
         busy = 100.0 * (1 - (i1 - i0) / max(1, t1 - t0))
-        # gpu_check false (no nvidia-smi): recorded as None, never 0
+        # gpu_check false, or GPU utilization not measurable: recorded as None, never 0
         gpu = _gpu_util() if iso.get("gpu_check", True) else None
         gpu_ok = gpu is None or 0 <= gpu <= iso["gpu_util_max_pct"]
         rec.update({"tries": attempt + 1, "cpu_busy_pct": round(busy, 2),
