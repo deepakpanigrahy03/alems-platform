@@ -1046,6 +1046,7 @@ class EnergyEngine:
 
         return {
             "reads": {k: v["read"] for k, v in b.items()},
+            "gpu_reads": {k: v.get("gpu_uj") for k, v in b.items()},   # GPU counter at each mark
             "before_ns": b.get("before", {}).get("wall_ns"),
             "after_ns": b.get("after", {}).get("wall_ns"),
             "t0_ns": b.get("t0", {}).get("wall_ns"),

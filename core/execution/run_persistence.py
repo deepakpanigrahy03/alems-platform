@@ -422,6 +422,7 @@ class RunPersistenceService:
 
         # B9: DCGM coverage record, every path (EPS-1)
         self._insert_dcgm_coverage(db, run_id, result)
+        self._insert_boundary_reads(db, run_id, result)
 
         # Serving instance (listener PID and start time) behind this experiment, every path (EPS-1)
         self._insert_engine_provenance(db, exp_id)
@@ -467,6 +468,28 @@ class RunPersistenceService:
                  s.get("schema_max_hz"), s.get("effective_hz"), s.get("achieved_hz"),
                  s.get("rate_limited"), s.get("policy_version"), s.get("policy_sha256")),
             )
+
+    def _insert_boundary_reads(self, db, run_id: int, result: dict) -> None:
+        """
+        Every cumulative counter read at the four run boundaries (core table
+        run_boundary_reads). Rows come from the reads the harness already carries; a key is a
+        counter when it maps to exactly one cumulative domain of this store's catalog.
+        A store without the table (not migrated) logs a warning; nothing is written.
+        """
+        table = "run_boundary_reads"
+        conn = db.db.conn
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                            (table,)).fetchone():
+            logger.warning("boundary reads not stored: %s absent (store not migrated: alems dev migrate)", table)
+            return
+        catalog = conn.execute(
+            "SELECT domain_id, reader_keys FROM energy_domains WHERE is_cumulative = 1").fetchall()
+        rows = boundary_read_rows(run_id, result.get("ml_features") or {}, catalog)
+        for r in rows:
+            db.db.execute(
+                "INSERT OR REPLACE INTO run_boundary_reads "
+                "(run_id, mark, source, native_key, domain_id, value_uj, mark_wall_ns) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)", r)
 
     def _insert_dcgm_coverage(self, db, run_id: int, result: dict) -> None:
         """
@@ -991,3 +1014,43 @@ def persist_raw(db, exp_id, hw_id, result, workflow_type, rep_num, stages=None):
 def run_derived(db, run_id, result, stages=None):
     """Module wrapper: stage 2 of one committed run (G137); stages per 39.5.2c."""
     return _persistence.run_derived(db, run_id, result, stages=stages)
+
+
+# Boundary marks: name, key of the counter reads in ml_features, key of the wall stamp.
+_BOUNDARY_MARKS = (("before", "rapl_before_pretask", "start_time_ns"),
+                   ("t0", "rapl_at_t0", "task_start_ns"),
+                   ("t1", "rapl_at_t1", "task_end_ns"),
+                   ("after", "rapl_after_task", "end_time_ns"))
+
+
+def _counter_domains(catalog):
+    """native key -> domain_id for keys that name exactly one cumulative domain."""
+    seen = {}
+    for domain_id, reader_keys in catalog:
+        for key in (reader_keys or "").split(","):
+            key = key.strip()
+            if key:
+                seen.setdefault(key, []).append(domain_id)
+    return {k: (v[0] if len(v) == 1 else None) for k, v in seen.items()}
+
+
+def boundary_read_rows(run_id, ml, catalog):
+    """
+    Rows (run_id, mark, source, native_key, domain_id, value_uj, mark_wall_ns) for every
+    cumulative counter read at the four marks. A reader key that is not a cumulative
+    domain of the catalog (a power rail, an unknown key) is not a counter and is skipped.
+    The GPU counter read at each mark (ml["boundary_gpu_uj"]) is stored as source gpu_counter.
+    """
+    domains = _counter_domains(catalog)
+    rows = []
+    for mark, reads_key, wall_key in _BOUNDARY_MARKS:
+        reads = ml.get(reads_key)
+        wall = ml.get(wall_key)
+        if hasattr(reads, "items"):
+            for key, value in reads.items():
+                if key in domains and value is not None:
+                    rows.append((run_id, mark, "energy_reader", key, domains[key], int(value), wall))
+        gpu = (ml.get("boundary_gpu_uj") or {}).get(mark)
+        if gpu is not None:
+            rows.append((run_id, mark, "gpu_counter", "gpu_dcgm", domains.get("gpu_dcgm"), int(gpu), wall))
+    return rows
