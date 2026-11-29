@@ -47,6 +47,15 @@ def handle_run(argv: List[str]) -> int:
         print(f"error: profile not found: {profile_path}", file=sys.stderr)
         return 1
 
+    # A declared kind is checked strictly; a file written before kinds runs as before
+    from core.execution.run_kinds import KindError, check_file
+    try:
+        kind = check_file(profile_path)
+    except KindError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"kind: {kind or 'not declared (chosen by content, as before)'}")
+
     # Validate sandbox lock before running
     lock_ok, lock_msg = _check_lock()
     if not lock_ok:
@@ -101,6 +110,14 @@ def _resolve_profile(argv: List[str]):
         candidate = engine_root / "config" / "profiles" / f"{name}.yaml"
         if candidate.exists():
             return candidate, rest
+
+    # Double extension (name.<kind>.yaml) in the same folders; the kind itself is checked later
+    for folder in (sandbox_root and sandbox_root / "profiles",
+                   sandbox_root and sandbox_root / "profiles" / "examples",
+                   engine_root and engine_root / "config" / "profiles"):
+        hits = sorted(folder.glob(f"{name}.*.yaml")) if folder and folder.exists() else []
+        if len(hits) == 1:
+            return hits[0], rest
 
     # Try as a direct path
     direct = Path(name)

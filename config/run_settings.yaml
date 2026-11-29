@@ -1,0 +1,9 @@
+# Run settings for every run file (profile, plan, schedule) in this sandbox or engine.
+# A file's own run: block wins; a null value falls back to the kind default.
+#   recording: off | continuous   (continuous: idle window, gaps between goals, cooling tail)
+#   gate: none | idle | thermal   (what the loop waits for before each goal)
+#   session_goals: planned goals per continuous recording
+run:
+  recording: null
+  gate: null
+  session_goals: 50

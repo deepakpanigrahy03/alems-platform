@@ -90,6 +90,14 @@ def apply_config(args) -> None:
         args.record_settings = {k: recording[k] for k in ("idle", "cooldown", "checks", "server")
                                 if k in recording}
 
+    # Run settings (recording, gate, session_goals): file, legacy recording key, sandbox
+    # config/run_settings.yaml, kind default; stored on args so a campaign can freeze them.
+    from core.execution.run_kinds import resolve_run_settings
+    args.run_kind = cfg.get("kind")
+    args.run_settings = resolve_run_settings(cfg, args.run_kind)
+    if args.run_settings["recording"] == "continuous" and not getattr(args, "record_continuous", False):
+        args.record_continuous = True      # sandbox or run block switched recording on
+
     # Session plan: a plan plugin chooses each step; absent = the fixed loop, unchanged.
     session_plan = cfg.get("session_plan")
     if session_plan:
