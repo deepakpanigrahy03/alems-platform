@@ -1,0 +1,51 @@
+{
+  "note": "Files in this folder are byte identical copies; never edit them. Refresh only with vendor.sh, which checks every hash.",
+  "repository": "alems-platform",
+  "files": {
+    "base.py": {"ref": "raf-ctrl-1c", "commit": "0bf1466fad8d222ada0331c4fc435ba6bd2e0ac4",
+                "path": "alems-plugin-bfcl/alems_plugin_bfcl/decider/base.py", "owner": "R6",
+                "sha256": "e1e56174c49a7ee5ef1f2b1db8135bb6a5677e0cb21df9a8293a70ef5a42e251"},
+    "beta_p.py": {"ref": "raf-ctrl-1c", "commit": "0bf1466fad8d222ada0331c4fc435ba6bd2e0ac4",
+                  "path": "alems-plugin-bfcl/alems_plugin_bfcl/decider/beta_p.py", "owner": "R6",
+                  "sha256": "f8f4185163d289721429aaf2c51f643443a060a64c32f9884a0dd537edd41ba0"},
+    "predict.py": {"ref": "raf-ctrl-1c", "commit": "0bf1466fad8d222ada0331c4fc435ba6bd2e0ac4",
+                   "path": "alems-plugin-bfcl/alems_plugin_bfcl/decider/predict.py", "owner": "R5",
+                   "sha256": "62538804f84bfc7889ab343448fc702779453c0a9a771d3c265ac126a030f60a",
+                   "also_seen": {"ref": "662e69a", "commit": "662e69aa89e46faa46a2ae6bff1f43e135ecb3c5",
+                                 "sha256": "ae96b90774c7bcfe8c490cf402fc223a15cb786b72e3b0ab6674f0545a31cc1b",
+                                 "difference": "adds predict_uncached_tokens only; predict_energy and decide identical. E3 ran raf-ctrl-1c, so that copy is vendored."}},
+    "raf_history.py": {"ref": "raf-ctrl-1c", "commit": "0bf1466fad8d222ada0331c4fc435ba6bd2e0ac4",
+                       "path": "core/execution/raf_history.py", "owner": "R6",
+                       "sha256": "8ffc507030bfa7db09bf4583f6c24c1cff080c6ead4b47ddd7ea721af4e22841",
+                       "used": "count_key and _credit (counting rule) only; the store functions are never called"},
+    "ear.py": {"ref": "raf-e3b", "commit": "7b2102d",
+               "path": "alems-plugin-bfcl/alems_plugin_bfcl/decider/ear.py", "owner": "R2",
+               "sha256": "d5f190144e3fb74f6bf602e24f6ba87dbf72e187ff235d933dc01cd4a33c6b7a",
+               "used": "load_selector, features, probability, Ear.mean_decision; the in goal wrapper needs a live run and is never called"},
+    "token_rule.py": {"ref": "raf-e3b", "commit": "7b2102d",
+                      "path": "alems-plugin-bfcl/alems_plugin_bfcl/decider/token_rule.py", "owner": "R6",
+                      "sha256": "04a0ebed3596eb3857510124cb73e822005fd9daf04e1d0189f980cb981ec71a",
+                      "also_seen": "identical at raf-ctrl-1c (E3)",
+                      "used": "TokenRule.choose; predict.py has no predict_uncached_tokens, so tok_a + tok_b x calls_done (as in E3)"}
+  },
+  "stubs": {
+    "note": "Written for earctl, not vendored: they replace platform modules the vendored files import.",
+    "adapter.py": "_load_beta only: BetaP from EAR_PARAMS or the shipped params v2; no learned estimator, no fail closed wrapper",
+    "state.py": "build_state raises: it needs a live agent run"
+  },
+  "params": {
+    "controller_params_r5-1.json": {"source": "/home/dpani/sandboxes/raf-mlsys-2027/raf_e3/controller_params.json",
+                                    "owner": "R5", "params_version": "r5-1", "data_tag": "e1_e1b_e2",
+                                    "copied": "2026-10-17T15:21",
+                                    "sha256": "089fe00fa408270cb5be05200da3dec0975b31d13144937ef082db8a93611bcc",
+                                    "use": "E3 parity replay only"},
+    "controller_params_v2.json": {"source": "/home/dpani/Downloads/alems-platform/chunk39/raf/S11/from_grace/sel_v2/out/controller_params_v2.json",
+                                  "owner": "R5", "params_version": "v2", "data_tag": "sel_v2",
+                                  "sha256": "97ecd54a677f55d06967678fe6def2f318524c4713f97a0b9592de445a97076b",
+                                  "use": "default (EAR)"},
+    "selector_lr_v2.json": {"source": "/home/dpani/Downloads/alems-platform/chunk39/raf/S11/from_grace/sel_v2/out/selector_lr_v2.json",
+                            "owner": "R5",
+                            "sha256": "179b83863744f584ec6bf4d28153b1ecb85c05bb985d672e81aeabb44507bbc3",
+                            "use": "default (EAR)"}
+  }
+}
