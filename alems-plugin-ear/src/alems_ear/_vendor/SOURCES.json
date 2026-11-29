@@ -34,16 +34,16 @@
     "state.py": "build_state raises: it needs a live agent run"
   },
   "params": {
-    "controller_params_r5-1.json": {"source": "/home/dpani/sandboxes/raf-mlsys-2027/raf_e3/controller_params.json",
+    "controller_params_r5-1.json": {"source": "raf-research tag laya-estimator-and-ear-library-0.2.0: raf_e3/controller_params.json",
                                     "owner": "R5", "params_version": "r5-1", "data_tag": "e1_e1b_e2",
                                     "copied": "2026-10-17T15:21",
                                     "sha256": "089fe00fa408270cb5be05200da3dec0975b31d13144937ef082db8a93611bcc",
                                     "use": "E3 parity replay only"},
-    "controller_params_v2.json": {"source": "/home/dpani/Downloads/alems-platform/chunk39/raf/S11/from_grace/sel_v2/out/controller_params_v2.json",
+    "controller_params_v2.json": {"source": "raf-research tag laya-estimator-and-ear-library-0.2.0: out/controller_params_v2.json",
                                   "owner": "R5", "params_version": "v2", "data_tag": "sel_v2",
                                   "sha256": "97ecd54a677f55d06967678fe6def2f318524c4713f97a0b9592de445a97076b",
                                   "use": "default (EAR)"},
-    "selector_lr_v2.json": {"source": "/home/dpani/Downloads/alems-platform/chunk39/raf/S11/from_grace/sel_v2/out/selector_lr_v2.json",
+    "selector_lr_v2.json": {"source": "raf-research tag laya-estimator-and-ear-library-0.2.0: out/selector_lr_v2.json",
                             "owner": "R5",
                             "sha256": "179b83863744f584ec6bf4d28153b1ecb85c05bb985d672e81aeabb44507bbc3",
                             "use": "default (EAR)"}
