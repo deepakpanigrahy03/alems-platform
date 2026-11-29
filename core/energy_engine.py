@@ -1015,7 +1015,7 @@ class EnergyEngine:
     def mark_before(self):
         """C(before): first boundary of a run; clears the previous run's marks."""
         self._bounds = {}
-        return self._mark("before")
+        return self._mark("before", with_wall=True)
 
     def mark_task_start(self):
         """C(t0): immediately before the workload starts."""
@@ -1027,7 +1027,7 @@ class EnergyEngine:
 
     def mark_after(self):
         """C(after): last boundary of a run, after the collectors stop."""
-        return self._mark("after", closing=True)
+        return self._mark("after", with_wall=True, closing=True)
 
     def boundaries(self):
         """
@@ -1046,6 +1046,8 @@ class EnergyEngine:
 
         return {
             "reads": {k: v["read"] for k, v in b.items()},
+            "before_ns": b.get("before", {}).get("wall_ns"),
+            "after_ns": b.get("after", {}).get("wall_ns"),
             "t0_ns": b.get("t0", {}).get("wall_ns"),
             "t1_ns": b.get("t1", {}).get("wall_ns"),
             "t0_perf_ns": b.get("t0", {}).get("perf_ns"),

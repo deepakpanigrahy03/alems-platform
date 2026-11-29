@@ -96,8 +96,9 @@ class RetryCoordinator:
         ).fetchone()
 
         if row is None:
-            logger.warning(
-                "RetryCoordinator: policy %r not found — loading %r",
+            logger.info(
+                "RetryCoordinator: policy %r is not in the retry_policy table; starting from %r, "
+                "values written in the profile are applied on top",
                 policy_name, DEFAULT_POLICY_NAME,
             )
             row = conn.execute(

@@ -499,7 +499,7 @@ class ExperimentHarness:
         thermal_samples = []
         temps = []
         throttle_events = 0
-        start_time_ns = int(run_start_dt.timestamp() * 1e9)
+        start_time_ns = _bounds["before_ns"]   # wall stamp of the before mark (pre task starts here)
 
         _raw_thermal = (
             raw_energy.get("thermal_samples")
@@ -667,15 +667,15 @@ class ExperimentHarness:
             # ====================================================================
             "ml_features": {
                 # Hardware metrics (from layer3_derived)
-                "start_time_ns": int(run_start_dt.timestamp() * 1_000_000_000),
-                "end_time_ns": int(run_end_dt.timestamp() * 1_000_000_000),
-                "start_time_iso": run_start_dt.isoformat(),
+                "start_time_ns": _bounds["before_ns"],   # before mark: start + pre_task = t0
+                "end_time_ns": _bounds["after_ns"],     # after mark: t1 + post_task = end
+                "start_time_iso": datetime.fromtimestamp(_bounds["before_ns"] / 1e9).isoformat(),
                 # Workload window anchors (engine marks): wall ns and perf counter ns.
                 "task_start_ns":         _bounds["t0_ns"],
                 "task_start_perf_ns":    _bounds["t0_perf_ns"],
                 "task_end_ns":           _bounds["t1_ns"],
                 "task_end_perf_ns":      _bounds["t1_perf_ns"],
-                "end_time_iso": run_end_dt.isoformat(),
+                "end_time_iso": datetime.fromtimestamp(_bounds["after_ns"] / 1e9).isoformat(),
                 "duration_sec": task_duration_sec,           # task only (corrected)
                 "duration_ms": task_duration_sec * 1000,
                 "task_duration_sec": task_duration_sec,
@@ -1112,7 +1112,7 @@ class ExperimentHarness:
         thermal_samples = []
         temps = []
         throttle_events = 0
-        start_time_ns = int(run_start_dt.timestamp() * 1e9)
+        start_time_ns = _bounds["before_ns"]   # wall stamp of the before mark (pre task starts here)
 
         _raw_thermal = (
             raw_energy.get("thermal_samples")
@@ -1297,15 +1297,15 @@ class ExperimentHarness:
             # ====================================================================
             "ml_features": {
                 # Same hardware metrics as linear
-                "start_time_ns": int(run_start_dt.timestamp() * 1_000_000_000),
-                "end_time_ns": int(run_end_dt.timestamp() * 1_000_000_000),
-                "start_time_iso": run_start_dt.isoformat(),
+                "start_time_ns": _bounds["before_ns"],   # before mark: start + pre_task = t0
+                "end_time_ns": _bounds["after_ns"],     # after mark: t1 + post_task = end
+                "start_time_iso": datetime.fromtimestamp(_bounds["before_ns"] / 1e9).isoformat(),
                 # Workload window anchors (engine marks): wall ns and perf counter ns.
                 "task_start_ns":         _bounds["t0_ns"],
                 "task_start_perf_ns":    _bounds["t0_perf_ns"],
                 "task_end_ns":           _bounds["t1_ns"],
                 "task_end_perf_ns":      _bounds["t1_perf_ns"],
-                "end_time_iso": run_end_dt.isoformat(),
+                "end_time_iso": datetime.fromtimestamp(_bounds["after_ns"] / 1e9).isoformat(),
                 "duration_sec": task_duration_sec,           # task only (corrected)
                 "duration_ms": task_duration_sec * 1000,
                 "task_duration_sec": task_duration_sec,

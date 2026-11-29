@@ -927,11 +927,11 @@ def _write_attempt_spans(db, conn, run_id, m, workflow_type, goal_id, trace):
         # Plugin frameworks may return annotations for the attempt
         # span (D8.5b), e.g. cached tokens per LLM call. Absent key: no op.
         _pending = ((m["result"] or {}).get("execution") or {}).get("pending_annotations") or []
-        if attempt_span is not None and _pending:
+        if attempt_sid is not None and _pending:
             try:
                 with db.transaction():
                     db.insert_span_annotations(
-                        [dict(a, span_id=attempt_span.span_id) for a in _pending])
+                        [dict(a, span_id=attempt_sid) for a in _pending])
             except Exception as _ae:
                 logger.warning("execute_goal: annotations for run=%d failed: %s", run_id, _ae)
         # Prefix cache reuse per LLM call, from plugin frameworks that

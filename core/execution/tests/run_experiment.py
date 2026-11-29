@@ -291,6 +291,8 @@ def run_provider_task(
                             _overrides["max_retries"] = args.max_retries
                         if hasattr(args, "backoff_seconds"):
                             _overrides["backoff_seconds"] = args.backoff_seconds
+                        if hasattr(args, "policy_name"):
+                            _overrides["policy_name"] = args.policy_name   # recorded under the profile's own name
                         if _overrides:
                             policy = _dc_replace(policy, **_overrides)
                         # Full task first, so expectation, expected_answer and
