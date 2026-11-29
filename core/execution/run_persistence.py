@@ -919,6 +919,8 @@ class RunPersistenceService:
         with _stage(stages, "attribution"):
             populate_tool_failure_wasted_energy(run_id)  # step 3: copy event_energy_uj → tfe.wasted_energy_uj
             compute_energy_attribution(run_id, conn=db.db.conn)      # step 4: reads tfe for failed_tool_energy_uj
+            from core.attribution.energy_parts import compute_energy_parts
+            compute_energy_parts(run_id, conn=db.db.conn)           # step 4b: energy per part and window
             populate_ttft_tpot(run_id, conn=db.db.conn)              # step 5: token timing metrics
 
 
