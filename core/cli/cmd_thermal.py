@@ -37,7 +37,66 @@ def _load(path):
         doc = yaml.safe_load(fh) or {}
     if not doc.get("session_plan"):
         raise ValueError("%s has no session_plan block" % path)
+    errors = check_generation(doc)
+    if errors:
+        raise ValueError("%s: %s" % (path, "; ".join(errors)))
     return doc
+
+
+def check_generation(doc):
+    # type: (Dict[str, Any]) -> List[str]
+    """
+    Problems with session_plan.generation; an empty list when it is absent or valid.
+
+    The block sends vLLM-only request settings, so it needs a vLLM provider. In a
+    calibration_steps profile it must give an exact length (min_tokens = max_tokens,
+    ignore_eos true) and a request time limit longer than the hold.
+    """
+    from core.execution.session_plan import GENERATION_KEYS
+    plan = doc.get("session_plan") or {}
+    gen = plan.get("generation")
+    if gen is None:
+        return []
+    if not isinstance(gen, dict) or not gen:
+        return ["session_plan.generation must be a non-empty mapping"]
+    errors = ["session_plan.generation: unknown key %s" % k for k in sorted(gen) if k not in GENERATION_KEYS]
+    errors += _generation_values(gen)
+    providers = [str(p.get("name", "")) for p in doc.get("providers") or []]
+    if not providers or any(not p.startswith("vllm") for p in providers):
+        errors.append("session_plan.generation needs vLLM providers only (got %s)" % (", ".join(providers) or "none"))
+    if plan.get("plugin") == "calibration_steps":
+        errors += _calibration_generation(gen, plan.get("params") or {})
+    return errors
+
+
+def _generation_values(gen):
+    # type: (Dict[str, Any]) -> List[str]
+    """Types and ranges: counts are whole numbers of at least 1, ignore_eos is true or false."""
+    errors = []
+    for key in ("n", "min_tokens", "max_tokens"):
+        v = gen.get(key)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 1):
+            errors.append("session_plan.generation.%s must be a whole number of at least 1" % key)
+    if gen.get("ignore_eos") is not None and not isinstance(gen["ignore_eos"], bool):
+        errors.append("session_plan.generation.ignore_eos must be true or false")
+    t = gen.get("request_timeout_s")
+    if t is not None and (isinstance(t, bool) or not isinstance(t, (int, float)) or t <= 0):
+        errors.append("session_plan.generation.request_timeout_s must be above 0")
+    return errors
+
+
+def _calibration_generation(gen, params):
+    # type: (Dict[str, Any], Dict[str, Any]) -> List[str]
+    """A calibration hold is one request of exact length that outlasts the hold."""
+    errors = []
+    if gen.get("min_tokens") is None or gen.get("min_tokens") != gen.get("max_tokens"):
+        errors.append("calibration_steps: generation needs min_tokens equal to max_tokens (exact length)")
+    if gen.get("ignore_eos") is not True:
+        errors.append("calibration_steps: generation needs ignore_eos true (no early stop)")
+    hold, t = params.get("hold_s"), gen.get("request_timeout_s")
+    if isinstance(hold, (int, float)) and not (isinstance(t, (int, float)) and t > hold):
+        errors.append("calibration_steps: generation.request_timeout_s must be longer than hold_s (%s s)" % hold)
+    return errors
 
 
 def dry_run(doc, max_steps):

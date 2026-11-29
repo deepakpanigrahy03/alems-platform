@@ -180,3 +180,6 @@ The fixed matmul load helper used by the update-rate script runs outside the har
 
 ## KG-PLAN-04: Calibration load task not chosen
 `calibration_steps` pilots hold a short calculation task, so a hold can end before `hold_s` (`hold_achieved` false). `settled` is left to the calibration analysis.
+
+## KG-PLAN-05
+Generation settings are refused for non-vLLM providers by name only; whether the server accepts `n`, `min_tokens` and `ignore_eos` is not probed before the session (a probe request would fall inside the continuous recording). A rejected setting fails the request and the hold is recorded as failed. Found 2026-11-29.

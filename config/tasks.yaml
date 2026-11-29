@@ -1114,3 +1114,13 @@ tasks:
     framework: bfcl_react
     prompt: |
       Move 'final_report.pdf' within document directory to 'temp' directory in document. Make sure to create the directory
+  - id: calibration_steady_decode
+    tier: 1
+    category: calibration
+    name: "Calibration steady decode"
+    description: "Fixed-length generation load for thermal calibration holds; used only by calibration profiles with a generation block"
+    level: 1
+    tool_calls: 0
+    prompt: |
+      Write a long, detailed story about a journey across a mountain range.
+      Describe every day of the journey in full. Keep writing.

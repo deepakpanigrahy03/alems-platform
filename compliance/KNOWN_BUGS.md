@@ -157,3 +157,6 @@ A `*_remote` provider whose address is this machine passed preflight ("all check
 
 ## Relative profile paths failed in alems thermal run (fixed)
 The launcher changes to the engine folder before running, so a relative `--profile` path was resolved there. Fixed: the launcher passes the caller's folder and relative paths are resolved against it. Found 2026-11-26.
+
+## Streamed replies always labelled finish_reason stop (open)
+The OpenAI-compatible adapter rebuilds a streamed reply with `finish_reason` fixed to `stop`, so an answer cut off at `max_tokens` is labelled as stopping naturally. Nothing stored depends on it today; the calibration analysis checks length from `completion_tokens` instead. Found 2026-11-29.

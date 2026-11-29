@@ -263,6 +263,34 @@ class _Runtime(object):
                 self.db = None
 
 
+GENERATION_KEYS = ("n", "min_tokens", "max_tokens", "ignore_eos", "request_timeout_s")
+
+
+def apply_generation(cfg, session_plan):
+    # type: (Dict[str, Any], Optional[Dict[str, Any]]) -> Dict[str, Any]
+    """
+    Model config with the profile's generation settings, or cfg itself when there are none.
+
+    Only calibration profiles carry session_plan.generation; every other session gets the
+    model config unchanged, so its requests are exactly as before.
+
+    Args:
+        cfg: flat model config from get_model_config_v2.
+        session_plan: the profile's session_plan block (may be None).
+
+    Returns:
+        cfg unchanged, or a copy with 'generation' set and max_tokens taken from it.
+    """
+    gen = dict((session_plan or {}).get("generation") or {})
+    if not gen:
+        return cfg
+    out = dict(cfg)                   # a copy: the shared model config is never changed
+    out["generation"] = gen
+    if gen.get("max_tokens") is not None:
+        out["max_tokens"] = int(gen["max_tokens"])   # executor and adapter read max_tokens here
+    return out
+
+
 def _make_unit(rt, task_id, provider):
     # type: (_Runtime, str, str) -> Dict[str, Any]
     """Preflight, executors and experiment row for one (task, provider), as the fixed loop builds them."""
@@ -275,7 +303,8 @@ def _make_unit(rt, task_id, provider):
     if not models:
         raise SessionPlanError("no models for provider %s" % provider)
     model_id = getattr(rt.args, "model", None) or models[0]["model_id"]
-    cfg = rt.runner.config.get_model_config_v2(provider, model_id)
+    cfg = apply_generation(rt.runner.config.get_model_config_v2(provider, model_id),
+                           getattr(rt.args, "session_plan", None))
     preflight(type("obj", (object,), {"config": cfg})(), provider)
     exp_id = rt.runner.create_experiment(
         rt.db, task["id"], task["name"], provider, cfg, rt.args.country, 1, rt.hw_id, rt.env_id,

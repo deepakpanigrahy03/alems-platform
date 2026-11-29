@@ -49,6 +49,37 @@ A sequencer plan can run a thermal profile as one step with the step kind `therm
 the same checks when the sequencer plan is loaded, then the session; every goal run is linked to the
 sequencer attempt.
 
+### Generation settings (calibration load) { #generation-settings }
+
+A calibration hold needs a sustained, controlled GPU load for its whole length. A profile can
+add an optional `generation` block inside `session_plan`; it sends vLLM request settings for
+that session only:
+
+```yaml
+session_plan:
+  plugin: calibration_steps
+  params: {load_task: calibration_steady_decode, workflow: linear, hold_s: 300, rest_s: 300, repeats: 3}
+  generation:
+    n: 4                    # output sequences per request (the load level)
+    min_tokens: 30000       # exact length per sequence ...
+    max_tokens: 30000       # ... min_tokens equal to max_tokens
+    ignore_eos: true        # no early stop
+    request_timeout_s: 360  # longer than hold_s
+```
+
+| Rule | What happens |
+| --- | --- |
+| Absent block | Requests, time limit and stored token timing are exactly as without the feature |
+| Checked before start | Unknown keys, wrong types, a non-vLLM provider, or (for `calibration_steps`) unequal `min_tokens` and `max_tokens`, `ignore_eos` not true, or a time limit not longer than `hold_s` refuse the profile |
+| One request per hold | With `load_task` of fixed length, one hold is one goal and one run, so the safety guard's rest never falls inside a hold |
+| Recorded | The block is part of the profile file, so it is covered by the stored profile SHA-256 and parameters |
+| Token timing | With `n` above 1, `llm_interactions.tpot_ms` and `token_throughput` are NULL; `completion_tokens` is the total over all sequences |
+
+Fixed length fixes the work requested, not the power. The calibration analysis checks each hold
+afterwards: the stored `completion_tokens` must equal `n` times `max_tokens` (each sequence is
+capped at `max_tokens`, so only then did every sequence reach it), and the measured GPU power must
+pass the stability limit. No check runs inside the measurement window.
+
 ## Platform Coverage
 
 | Platform | Architecture | Source | Canonical Role | Confidence | Status |
@@ -121,9 +152,17 @@ ORDER BY kind;
 
 - **Provisional cooling constant**: `tau_s` is a provisional or pilot value until it is measured.
   Workaround: none — its status and source are stored with every recording.
-- **Calibration load task**: the load task for calibration steps is not yet chosen; pilots use a
-  short calculation task, so holds may end early (`hold_achieved` false).
-  Workaround: none — read `hold_achieved` before using a step.
+- **Calibration load task**: pilot profiles use a short calculation task, so their holds may end
+  early (`hold_achieved` false). Calibration profiles use `calibration_steady_decode` with a
+  `generation` block.
+  Workaround: none for pilots — read `hold_achieved` before using a step.
+- **Server support not probed**: the `generation` block is refused for non-vLLM providers by name;
+  if vLLM itself rejects a setting, the request fails and the hold is recorded as failed.
+  Workaround: dry run, then check the first hold of a new server version.
+- **Several sequences in one stream**: with `n` above 1 the stored response text interleaves the
+  sequences and per-token timing is NULL; only the token total and the first and last token times
+  are meaningful.
+  Workaround: compute aggregate throughput as `completion_tokens` over the time from first to last token.
 - **Sequencer brackets**: the sequencer runs idle measurement runs before and after every treatment
   step, including `thermal_session`, in addition to the session's own idle window.
   Workaround: account for the extra idle runs when analysing sequencer-driven sessions.

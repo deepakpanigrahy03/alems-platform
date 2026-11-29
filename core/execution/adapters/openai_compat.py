@@ -86,6 +86,11 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
         self._api_key = model_config.get('_resolved_api_key') or \
                         (os.getenv(self._api_key_env) if self._api_key_env else None)
 
+        # Optional generation settings from a calibration profile (session_plan.generation).
+        # Absent: payload, time limit and stream metrics stay exactly as before.
+        self._generation = dict(model_config.get("generation") or {})
+        self._timeout_s = float(self._generation.get("request_timeout_s") or 120)
+
     # -------------------------------------------------------------------------
     # Public ABC interface
     # -------------------------------------------------------------------------
@@ -241,12 +246,17 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
                 },
             }
         # OpenAI-compat format (groq, openai)
-        return {
+        payload = {
             "model": self.model_id,
             "messages": messages,
             "max_tokens": self.max_tokens,
             "temperature": temperature,
         }
+        # vLLM sampling extras, sent only when a calibration profile set them
+        for key in ("n", "min_tokens", "ignore_eos"):
+            if self._generation.get(key) is not None:
+                payload[key] = self._generation[key]
+        return payload
 
     def _build_headers(self) -> Dict:
         """
@@ -318,7 +328,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
                 url,
                 json=stream_payload,
                 headers=headers,
-                timeout=120,
+                timeout=self._timeout_s,
                 stream=True,
             )
             # C1 option B: a server that rejects stream_options keeps streaming
@@ -334,7 +344,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
                     url,
                     json=stream_payload,
                     headers=headers,
-                    timeout=120,
+                    timeout=self._timeout_s,
                     stream=True,
                 )
             resp.raise_for_status()
@@ -391,7 +401,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
             # must be non-zero for llm_wait_energy_uj to be computed correctly
             _fallback_start_ns = time.time_ns()
             response = requests.post(
-                self._endpoint_url(), json=payload, headers=headers, timeout=120
+                self._endpoint_url(), json=payload, headers=headers, timeout=self._timeout_s
             )
             response.raise_for_status()
             _fallback_end_ns = time.time_ns()
@@ -429,7 +439,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
             ttft_ms = (first_token_ns - request_start_ns) / 1e6
             decode_ms = total_ms - ttft_ms
             null_reason = None
-            if token_count > 1:
+            if token_count > 1 and int(self._generation.get("n") or 1) <= 1:  # n > 1: NULL, counts mix answers
                 tpot_ms = decode_ms / (token_count - 1)
                 throughput = token_count / (decode_ms / 1000) if decode_ms > 0 else None
  
