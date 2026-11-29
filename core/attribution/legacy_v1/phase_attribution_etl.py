@@ -553,119 +553,152 @@ def _top_level_ids(phases):
 def compute_phase_attribution(run_id, db_path=DB_PATH, conn=None):
     # type: (int, str, object) -> dict
     """
-    Phase attribution v3 (claude/DESIGN_45_phase_attribution.md).
+    Attribution v4 (docs research/attribution-model-contract.md).
 
-    One basis with the run level: share = d(proc ticks) / d(user+nice+system
-    ticks) and energy = dynamic (raw minus baseline power x duration, the same
-    baseline that produced runs.dynamic_energy_uj). Each phase and each real gap
-    inside [t0, t1] is a local estimate. inter_phase is the energy of the gaps.
-    The signed residual (run attributed minus all local estimates) is returned
-    and stored by the attribution ETL; it is never clamped. Unknown is NULL.
+    One rule for the task window [t0, t1), every orchestration event and every gap:
+    A(W) = sum over package readings of (time fraction of the reading inside W) x
+    (process share of busy ticks in the reading) x (reading energy minus baseline
+    power x reading length). Top level events, clipped so they do not overlap, and
+    the gaps between them partition the task, so their stored integers add up to
+    runs.attributed_energy_uj exactly (round_closed). Writes in one commit: the run
+    value, phase and gap energies, per event energies, the attempt energy of this run
+    and the method record. Unknown is NULL, never 0. Runs without events (linear)
+    get the run value only.
     """
     _own_conn = conn is None
     conn = _conn(db_path, existing=conn)
     _prev_factory = conn.row_factory
     conn.row_factory = sqlite3.Row   # restored before return (shared writer connection)
     try:
-        return _compute_v3(conn, run_id, _own_conn)
+        return _compute_v4(conn, run_id, _own_conn)
     finally:
         if not _own_conn:
             conn.row_factory = _prev_factory
 
 
-def _compute_v3(conn, run_id, _own_conn):
+def _compute_v4(conn, run_id, _own_conn):
     # type: (sqlite3.Connection, int, bool) -> dict
-    """Body of compute_phase_attribution (v3)."""
-    cpu_domain_id = _get_cpu_package_domain_id(conn)
-    use_spbm = cpu_domain_id is not None
+    """Body of compute_phase_attribution (v4)."""
+    from core.attribution import attributed_energy as AE
 
-    phases = _get_phases(conn, run_id)
-    if not phases:
+    def _done(result):
+        conn.commit()
         if _own_conn:
             conn.close()
-        return {"error": "no phases for run %d" % run_id}
+        return result
+
     run = conn.execute(
         "SELECT attributed_energy_uj, baseline_energy_uj, duration_ns, cpu_fraction, "
         "start_time_ns, pre_task_duration_ns, task_duration_ns FROM runs WHERE run_id = ?",
         (run_id,)).fetchone()
     if not run:
-        if _own_conn:
-            conn.close()
-        return {"error": "run %d not found" % run_id}
+        return _done({"error": "run %d not found" % run_id})
+    window = _task_window(run)
+    if window is None or run["baseline_energy_uj"] is None or not run["duration_ns"]:
+        return _done({"error": "run %d: task window or baseline unknown" % run_id})
+    t0, t1 = window
+    # Baseline power of the run (same baseline as runs.dynamic_energy_uj).
+    p_base_w = run["baseline_energy_uj"] / run["duration_ns"] * 1e3
+    readings = AE.load_readings(conn, run_id, _get_cpu_package_domain_id(conn))
+    if not readings:
+        AE.record_method(conn, run_id, run["attributed_energy_uj"],
+                         {"model": AE.MODEL_VERSION, "reason": "no package readings"},
+                         AE.METHOD_NO_READINGS, None)
+        return _done({"error": "run %d: no package readings; capture value kept" % run_id})
+    contribs = AE.contributions(readings, AE.load_ticks(conn, run_id), p_base_w, run["cpu_fraction"])
 
-    # Baseline power over the run's energy window (duration_ns; equals the task
-    # window for measurement_boundary_v2 runs).
-    p_base_w = (run["baseline_energy_uj"] / run["duration_ns"] * 1e3
-                if run["baseline_energy_uj"] is not None and run["duration_ns"] else None)
-    run_share = run["cpu_fraction"]
-    window = _task_window(run) or (min(p["start_time_ns"] for p in phases),
-                                   max(p["end_time_ns"] for p in phases))
+    phases = _get_phases(conn, run_id) or []
+    top_ids = _top_level_ids(phases) if phases else set()
+    top = sorted((p for p in phases if p["event_id"] in top_ids),
+                 key=lambda p: (p["start_time_ns"], p["event_id"]))
+    # Exclusive pieces of the top level events inside the task (an overlap goes to the earlier event).
+    children, cur = [], t0
+    for p in top:
+        s = max(p["start_time_ns"], cur)
+        e = min(p["end_time_ns"], t1)
+        e = max(e, s)
+        children.append(("event", p, s, e))
+        cur = max(cur, e)
+    for s, e in _gaps(window, [(p["start_time_ns"], p["end_time_ns"]) for p in top]):
+        children.append(("gap", None, s, e))
+    children.sort(key=lambda c: (c[2], c[3]))
 
-    totals = {p: 0 for p in PHASES}
-    unknown = set()
-    n_direct = n_fallback = 0
-    phase_cov_ns = 0   # sample time inside phase windows (phase_sample_coverage_pct)
-    top_ids = _top_level_ids(phases)
-    for ph in phases:
-        est = _window_estimate(conn, run_id, ph["start_time_ns"], ph["end_time_ns"],
-                               use_spbm, cpu_domain_id, p_base_w, run_share)
+    task = AE.window_energy(contribs, t0, t1)
+    est = [AE.window_energy(contribs, s, e) for _, _, s, e in children]
+    known = task["value"] is not None and all(x["value"] is not None for x in est)
+    if known:
+        run_uj, ints = AE.round_closed([x["value"] for x in est] or [task["value"]])
+        if not est:
+            ints = []
+    else:
+        run_uj, ints = None, [None] * len(est)
+
+    totals = {ph: (0 if known else None) for ph in PHASES}
+    inter = 0 if known else None
+    events_ns = 0
+    for (kind, p, s, e), x, v in zip(children, est, ints):
+        if kind == "gap":
+            if known:
+                inter += v
+            continue
+        events_ns += e - s
+        if p["phase"] in totals and known:
+            totals[p["phase"]] += v
+        elif p["phase"] not in totals:
+            logger.error("phase_attribution v4: run=%d event %s has phase %r outside %s",
+                         run_id, p["event_id"], p["phase"], PHASES)
+        _write_event(conn, p["event_id"], x, v, AE)
+    # Nested events: their own window, an inclusive view of the enclosing event.
+    for p in phases:
+        if p["event_id"] in top_ids:
+            continue
+        s = max(p["start_time_ns"], t0)
+        x = AE.window_energy(contribs, s, max(min(p["end_time_ns"], t1), s))
+        v = None if x["value"] is None else AE.round_closed([x["value"]])[0]
+        _write_event(conn, p["event_id"], x, v, AE)
+
+    conn.execute("UPDATE runs SET attributed_energy_uj = ? WHERE run_id = ?", (run_uj, run_id))
+    if phases:
         conn.execute("""
-            UPDATE orchestration_events
-            SET raw_energy_uj = ?, cpu_fraction_per_phase = ?, attributed_energy_uj = ?,
-                attribution_method = ?, quality_score = ?
-            WHERE event_id = ?
-        """, (est["raw"], est["share"], est["energy"], est["method"], est["quality"],
-              ph["event_id"]))
-        if ph["event_id"] not in top_ids:
-            continue   # nested event: its time and energy are already in the enclosing event
-        phase_cov_ns += _covered_ns(conn, run_id, ph["start_time_ns"], ph["end_time_ns"],
-                                    use_spbm, cpu_domain_id)
-        if est["energy"] is None:
-            unknown.add(ph["phase"])
-        else:
-            totals[ph["phase"]] += est["energy"]
-        n_direct += est["method"] == ATTRIBUTION_METHOD_V3
-        n_fallback += est["method"] == ATTRIBUTION_METHOD_V3_FALLBACK
-        if est["method"] == ATTRIBUTION_METHOD_V3_FALLBACK:
-            logger.info("phase_attribution v3: run=%d phase=%s no tick data, run share %.4f (INFERRED)",
-                        run_id, ph["phase"], run_share)
+            UPDATE runs SET planning_energy_uj = ?, execution_energy_uj = ?,
+                   synthesis_energy_uj = ?, inter_phase_energy_uj = ?
+            WHERE run_id = ?
+        """, (totals.get("planning"), totals.get("execution"), totals.get("synthesis"),
+              inter, run_id))
+        if _has_column(conn, "runs", "phase_sample_coverage_pct"):
+            conn.execute("UPDATE runs SET phase_sample_coverage_pct = ? WHERE run_id = ?",
+                         (round(100.0 * events_ns / (t1 - t0), 2) if t1 > t0 else None, run_id))
+    # The attempt's energy is its run's attributed energy (same value, same commit).
+    if AE._has_table(conn, "goal_attempt"):
+        conn.execute("UPDATE goal_attempt SET energy_uj = ? WHERE run_id = ?", (run_uj, run_id))
+    task_ns = max(1, t1 - t0)
+    params = {"model": AE.MODEL_VERSION, "reading_interval": "timestamp is the tick end",
+              "readings_in_task": sum(1 for c in contribs if c[1] > t0 and c[0] < t1),
+              "edge_readings_split": task["edge_readings"],
+              "share_inferred_ns": task["inferred_ns"], "unmeasured_ns": task["uncovered_ns"],
+              "run_share_capture": run["cpu_fraction"], "value_before_v4_uj": run["attributed_energy_uj"]}
+    confidence = None if run_uj is None else round(
+        (1.0 - task["uncovered_ns"] / float(task_ns)) * (1.0 - task["inferred_ns"] / float(task_ns)), 4)
+    AE.record_method(conn, run_id, run_uj, params, AE.METHOD_ID, confidence)
+    return _done({"planning": totals.get("planning"), "execution": totals.get("execution"),
+                  "synthesis": totals.get("synthesis"), "inter_phase_uj": inter,
+                  "attributed": run_uj, "known": known, "share_inferred_ns": task["inferred_ns"],
+                  "unmeasured_ns": task["uncovered_ns"], "events": len(top),
+                  "residual_uj": None if run_uj is None or not phases else
+                  run_uj - (sum(v for v in totals.values() if v is not None) + inter)})
 
-    inter, inter_ns, uncovered_ns = 0, 0, 0
-    for s, e in _gaps(window, [(p["start_time_ns"], p["end_time_ns"]) for p in phases]):
-        inter_ns += e - s
-        est = _window_estimate(conn, run_id, s, e, use_spbm, cpu_domain_id, p_base_w, run_share)
-        uncovered_ns += est["uncovered_ns"]
-        if est["energy"] is None:
-            inter = None
-            break
-        inter += est["energy"]
 
-    phase_vals = {p: (None if p in unknown else totals[p]) for p in PHASES}
-    parts = list(phase_vals.values()) + [inter, run["attributed_energy_uj"]]
-    residual = (run["attributed_energy_uj"] - sum(parts[:4])) if None not in parts else None
-
-    # v3 coverage: share of the task window sample time that lies inside phase windows
-    window_cov_ns = _covered_ns(conn, run_id, window[0], window[1], use_spbm, cpu_domain_id)
-    coverage_pct = (round(100.0 * min(phase_cov_ns, window_cov_ns) / window_cov_ns, 2)
-                    if window_cov_ns > 0 else None)   # unknown stays NULL (MIC-1)
+def _write_event(conn, event_id, x, value_uj, AE):
+    """Per event energy of one orchestration event (v4)."""
+    share = (value_uj / x["dynamic"]) if (value_uj is not None and x["dynamic"]) else None
+    quality = (round(1.0 - x["inferred_ns"] / float(x["length_ns"]), 4)
+               if x["length_ns"] and value_uj is not None else None)
     conn.execute("""
-        UPDATE runs SET planning_energy_uj = ?, execution_energy_uj = ?,
-               synthesis_energy_uj = ?, inter_phase_energy_uj = ?
-        WHERE run_id = ?
-    """, (phase_vals["planning"], phase_vals["execution"], phase_vals["synthesis"],
-          inter, run_id))
-    if _has_column(conn, "runs", "phase_sample_coverage_pct"):   # older or minimal stores lack it
-        conn.execute("UPDATE runs SET phase_sample_coverage_pct = ? WHERE run_id = ?",
-                     (coverage_pct, run_id))
-    conn.commit()
-    if _own_conn:
-        conn.close()
-    return {"planning": phase_vals["planning"], "execution": phase_vals["execution"],
-            "synthesis": phase_vals["synthesis"], "inter_phase_uj": inter,
-            "inter_phase_ns": inter_ns, "uncovered_ns": uncovered_ns, "residual_uj": residual,
-            "phase_sample_coverage_pct": coverage_pct,
-            "attributed": run["attributed_energy_uj"],
-            "n_direct": n_direct, "n_fallback": n_fallback}
+        UPDATE orchestration_events
+        SET raw_energy_uj = ?, cpu_fraction_per_phase = ?, attributed_energy_uj = ?,
+            attribution_method = ?, quality_score = ?
+        WHERE event_id = ?
+    """, (int(round(x["raw"])), share, value_uj, AE.METHOD_ID, quality, event_id))
 
 
 def phase_residual(conn, run_id):

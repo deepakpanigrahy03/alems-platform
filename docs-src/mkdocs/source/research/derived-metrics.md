@@ -427,7 +427,7 @@ $$w_i = \frac{S_i}{\sum_j S_j}, \qquad E_{phase,i} = w_i \times E_{attributed}$$
 
 ### Why Normalization
 
-Direct attribution (`cpu_fraction x raw_energy`) does not sum to run total
+Under attribution v4 the phase energies sum exactly to the run total (v3 direct attribution, `cpu_fraction x raw_energy`, did not)
 because raw phase energy and attributed energy use different baselines.
 Normalization uses phase scores as relative weights only — the absolute
 value comes from the already-correct run-level `attributed_energy_uj`.
@@ -716,7 +716,7 @@ Phase energy uses the same basis as the run's attributed energy:
 
 - **CPU share** of a window = process ticks (utime+stime) divided by user+nice+system ticks of the machine, summed per interrupt sample inside the window. This is the denominator of `runs.cpu_fraction`. Rows recorded before v129 have no nice ticks and use user+system.
 - **Dynamic energy** of a window = package energy of the samples inside it minus baseline power times the time those samples cover. Baseline power is the run baseline over its energy window.
-- **E_phase** = share × dynamic energy, for planning, execution and synthesis.
+- **E_phase** = attributed energy of the phase window by the one v4 rule (attribution-model-contract.md); phases plus gaps equal the run exactly.
 - **inter_phase** = the same estimate over the real gaps inside [t0, t1] (the complement of the union of the phase windows). A run whose phases cover the task window has zero inter_phase.
 - **attribution_residual_uj** (energy_attribution) = run attributed energy minus planning, execution, synthesis and inter_phase. It is signed and never clamped. It is non zero because each window uses its own share, and because energy in window parts without samples is not estimated locally.
 

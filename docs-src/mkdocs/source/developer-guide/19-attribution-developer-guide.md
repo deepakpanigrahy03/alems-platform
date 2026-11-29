@@ -43,7 +43,7 @@ pkg_energy_uj (RAPL measurement — ground truth)
 │   dynamic = what's above idle
 │
 ├── L2: Process isolation (heuristic)
-│   attributed_energy_uj = cpu_fraction × dynamic_energy_uj
+│   attributed_energy_uj = attribution v4 (see attribution-model-contract)
 │   other_process_energy_uj = dynamic - attributed
 │
 ├── L3: Workflow phase decomposition (time proxy)

@@ -83,7 +83,7 @@
 ```
 E_pkg   = E_core + E_uncore + E_dram          [Hardware partition]
 E_dynamic = E_pkg - E_baseline                [Idle subtraction]
-E_attributed = α_cpu × E_dynamic              [Process attribution]
+E_attributed = Σ_i f_i·s_i·d_i (attribution v4, attribution-model-contract.md)              [Process attribution]
 E_background = (1 - α_cpu) × E_dynamic        [Attribution closure]
 
 Monotonic invariant:
@@ -94,7 +94,7 @@ Monotonic invariant:
 
 ```
 Functional:  E_attributed = E_llm_window + E_orchestration
-Workflow:    E_attributed = E_planning + E_execution
+Workflow:    E_attributed = E_planning + E_execution + E_synthesis + E_inter_phase
                           + E_synthesis + E_inter_phase
 
 Cross-layer invariant:
@@ -269,7 +269,7 @@ measured via `/proc/stat` (total ticks) and `/proc/[pid]/stat`
 
 Then:
 ```
-E_attributed = α_cpu × E_dynamic        [process attribution]
+E_attributed = Σ_i f_i·s_i·d_i (attribution v4, attribution-model-contract.md)        [process attribution]
 E_background = (1 - α_cpu) × E_dynamic  [attribution closure]
 ```
 
@@ -797,7 +797,7 @@ for, excluding background system activity.
 
 **Formula:**
 ```
-E_attributed = α_cpu × E_dynamic  [µJ]
+E_attributed = Σ_i f_i·s_i·d_i (attribution v4, attribution-model-contract.md)  [µJ]
 ```
 
 **Conservation role:**

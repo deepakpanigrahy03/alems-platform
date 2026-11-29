@@ -60,7 +60,7 @@ Rounding residual (integer truncation) is added to the phase with the largest sc
 ### The problem with direct attribution
 
 ```
-E_phase = cpu_fraction x raw_phase_energy
+E_phase = attribution v4 over the phase window (attribution-model-contract.md)
 ```
 
 This fails because:
