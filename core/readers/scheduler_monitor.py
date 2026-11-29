@@ -401,11 +401,13 @@ class SchedulerMonitor(SchedulerMonitorABC):
     def reset_interrupt_samples(self):
         """Clear interrupt samples buffer for new run."""
         self._interrupt_samples = []
-        self._last_interrupt_counts = self._read_total_interrupts()
-
-        # DO NOT reset the start times here!
-        # Only update the last sample time for delta calculation
+        # One snapshot of every counter at one instant (start times kept): the first sample
+        # of the run then covers the same window for interrupts, CPU ticks and process ticks.
         self._last_sample_time_ns = time.monotonic_ns()
+        self._last_interrupt_counts = self._read_total_interrupts()
+        self._last_ticks = self._read_cpu_ticks()
+        pid = getattr(self, "_pid", None)
+        self._last_proc_ticks = self._read_proc_ticks(pid) if pid else None
 
         logger.debug("Interrupt samples reset for new run (start times preserved)")
 
@@ -481,14 +483,20 @@ class SchedulerMonitor(SchedulerMonitorABC):
                 
  
                 logger.debug("INTERRUPT RATE: %.2f IRQ/s", rate)
+                # Epoch time of the previous snapshot: the counts below are differences since then.
+                if self._start_epoch_ns is not None and self._start_monotonic_ns is not None:
+                    prev_epoch_ns = int(self._start_epoch_ns
+                                        + (self._last_sample_time_ns - self._start_monotonic_ns))
+                else:
+                    prev_epoch_ns = self._last_sample_time_ns
  
                 self._interrupt_samples.append({
-                    # Backward compat — timestamp_ns = end time
-                    "timestamp_ns":       epoch_end_ns,
-                    # Explicit start/end (Option 2 — raw layer)
-                    "sample_start_ns":    epoch_start_ns,
-                    "sample_end_ns":      epoch_end_ns,
-                    "interval_ns":        interval_ns,
+                    # The counts are differences since the previous snapshot, so the row covers
+                    # [previous snapshot, this snapshot); the 0.4 ms read itself is not the window.
+                    "timestamp_ns":       epoch_start_ns,
+                    "sample_start_ns":    prev_epoch_ns,
+                    "sample_end_ns":      epoch_start_ns,
+                    "interval_ns":        epoch_start_ns - prev_epoch_ns,
                     # Interrupt values
                     "interrupts_per_sec": rate,         # old rate — backward compat
                     "interrupts_raw":     interrupts_raw,
