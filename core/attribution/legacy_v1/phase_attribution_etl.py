@@ -672,7 +672,8 @@ def _compute_v4(conn, run_id, _own_conn):
     if AE._has_table(conn, "goal_attempt"):
         conn.execute("UPDATE goal_attempt SET energy_uj = ? WHERE run_id = ?", (run_uj, run_id))
     task_ns = max(1, t1 - t0)
-    params = {"model": AE.MODEL_VERSION, "reading_interval": "timestamp is the tick end",
+    params = {"model": AE.MODEL_VERSION, "task_ns": task_ns,
+              "reading_interval": "timestamp is the tick end",
               "readings_in_task": sum(1 for c in contribs if c[1] > t0 and c[0] < t1),
               "edge_readings_split": task["edge_readings"],
               "share_inferred_ns": task["inferred_ns"], "unmeasured_ns": task["uncovered_ns"],
