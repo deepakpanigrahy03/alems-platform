@@ -1074,16 +1074,22 @@ def check_energy_conservation(conn, exp_id: int, run_ids: list, goal_ids: list) 
     else:
         results.append(ok("D4 conservation: not applicable on this platform (a domain is unmeasured)"))
  
-    # D3b: E_dynamic = E_attributed + E_background
+    # D3b: dynamic energy of the split base (CPU meters, or the package on a machine
+    # without a CPU meter) = attributed + background, all three from the same v4 record.
+    # runs.dynamic_energy_uj is package dynamic from the counters: a different quantity.
     d3b_rows = conn.execute("""
         SELECT r.run_id,
-            ABS(r.dynamic_energy_uj
+            ABS(CAST(json_extract(m.parameters_used, '$.split_dynamic_uj') AS INTEGER)
                 - r.attributed_energy_uj
-                - COALESCE(ea.background_energy_uj, 0)) AS d3b_delta
+                - ea.background_energy_uj) AS d3b_delta
         FROM runs r
         JOIN energy_attribution ea ON ea.run_id = r.run_id
+        JOIN measurement_methodology m ON m.run_id = r.run_id
+             AND m.metric_id = 'attributed_energy_uj'
+             AND json_extract(m.parameters_used, '$.split_dynamic_uj') IS NOT NULL
         WHERE r.run_id IN ({placeholders})
-          AND r.dynamic_energy_uj > 0
+          AND r.attributed_energy_uj IS NOT NULL
+          AND ea.background_energy_uj IS NOT NULL
     """.format(placeholders=",".join("?" * len(run_ids))), run_ids).fetchall()
     d3b_violations = [r for r in d3b_rows if r["d3b_delta"] > 1000]
     if d3b_violations:
