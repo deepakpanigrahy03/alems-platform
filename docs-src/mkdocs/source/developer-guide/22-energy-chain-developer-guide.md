@@ -176,7 +176,7 @@ CPU attribution follows the tick-fraction method on all platforms:
 
 ```
 cpu_fraction = process_ticks / total_ticks  (from /proc/{pid}/stat)
-E_cpu_attributed = cpu_fraction x E_cpu_dynamic
+E_cpu_attributed = attribution v4 (research/attribution-model-contract.md)
 ```
 
 On ARM, E_cpu_dynamic uses the SPBM cpu_p + cpu_e domain sum (CPU cores only,

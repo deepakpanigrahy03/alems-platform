@@ -310,18 +310,17 @@ def _get_run(cursor: sqlite3.Cursor, run_id: int) -> dict | None:
 
 def _get_phase_energy(cursor: sqlite3.Cursor, run_id: int) -> dict:
     """
-    Fetch per-phase energy from orchestration_events.
-    Returns dict keyed by phase name → total µJ.
-    Falls back to runs.planning_energy_uj etc. if events table is empty.
+    Phase energies of the run as the phase stage wrote them (runs table, attribution v4).
+    One source: summing orchestration_events here counted nested events (a tool call
+    inside execution) twice. A phase the run has no value for is absent, never 0.
     """
-    cursor.execute("""
-        SELECT phase, SUM(attributed_energy_uj) AS energy
-        FROM orchestration_events
-        WHERE run_id = ?
-        GROUP BY phase
-    """, (run_id,))
-    phase_energy = {row[0]: row[1] or 0 for row in cursor.fetchall()}
-    return phase_energy
+    cursor.execute(
+        "SELECT planning_energy_uj, execution_energy_uj, synthesis_energy_uj FROM runs WHERE run_id = ?",
+        (run_id,))
+    row = cursor.fetchone()
+    if not row:
+        return {}
+    return {k: v for k, v in zip(("planning", "execution", "synthesis"), row) if v is not None}
 
 
 def _get_network_wait_ms(cursor: sqlite3.Cursor, run_id: int) -> float:
@@ -800,7 +799,7 @@ def _compute_attribution(run: dict, cursor: sqlite3.Cursor, conn: sqlite3.Connec
     llm_wait_uj       = llm_energy["llm_wait_uj"]
     application_uj    = llm_energy["llm_compute_uj"]
     orchestration_uj  = llm_energy["orchestration_uj"]
-    inter_phase_uj        = int(run.get("inter_phase_energy_uj") or 0)
+    inter_phase_uj        = run.get("inter_phase_energy_uj")   # copied as written; NULL stays NULL
     attribution_method_v2 = llm_energy["attribution_method"]
 
     # ── L2: Resource contention (time-fraction INFERRED) ─────────────────────
@@ -831,13 +830,10 @@ def _compute_attribution(run: dict, cursor: sqlite3.Cursor, conn: sqlite3.Connec
     # ── L3: Phase energy — from orchestration_events (Chunk 5 ETL) ───────────
     phase_energy = _get_phase_energy(cursor, run_id)
 
-    # Fall back to runs.planning_energy_uj if events table has no data
-    planning_uj   = int(phase_energy.get("planning",   0)
-                        or run.get("planning_energy_uj")   or 0)
-    execution_uj  = int(phase_energy.get("execution",  0)
-                        or run.get("execution_energy_uj")  or 0)
-    synthesis_uj  = int(phase_energy.get("synthesis",  0)
-                        or run.get("synthesis_energy_uj")  or 0)
+    # Copies of the run's phase energies (one source; a run without phases keeps NULL)
+    planning_uj   = phase_energy.get("planning")
+    execution_uj  = phase_energy.get("execution")
+    synthesis_uj  = phase_energy.get("synthesis")
 
     # ── L1: Background — idle system energy (from 2-sigma baseline protocol) ─
     # baseline_energy_uj already computed at capture time: P_idle_min × duration

@@ -1,9 +1,9 @@
 ---
-**Method IDs:** legacy_v1, conservation_residual
+**Method IDs:** legacy_v1, conservation_residual, attributed_energy_v4
 **Schema versions:** v115 (attribution_model_metadata), v116 (attribution_residual)
 **Platforms verified:** NVIDIA Grace GB10 (aarch64), Intel i7-1165G7 (x86_64)
 **Status:** PRODUCTION
-**Last updated:** 2026-09-27
+**Last updated:** 2026-11-28
 ---
 
 # A-LEMS Attribution Model Contract and Conservation Report
@@ -19,6 +19,69 @@ The attribution model contract (DESIGN_CHUNK39_v4 section 10) defines how
 attribution models are registered, versioned, and invoked.
 The conservation report verifies that attribution is internally consistent:
 attributed energy plus residual must equal measured energy within tolerance.
+
+## Attributed energy: definition (attribution v4)
+
+This section is the one definition of process attributed dynamic package energy.
+Every other page links here instead of restating the formula.
+
+**Quantity.** The package energy above idle that belongs to the measured process,
+for a time window W inside the task window [t0, t1).
+It is a model value: CPU busy share allocates package energy.
+It is always shown beside the measured gross energy, because a process that waits
+on another process (for example a local model server) uses few CPU ticks while the
+other process does the work.
+
+**Rule.**
+
+    A(W) = Σ_i  (|I_i ∩ W| / |I_i|) · s_i · d_i
+
+| Symbol | Meaning |
+|---|---|
+| I_i | one package reading. Readings written by the energy collector end at their timestamp: I_i = [timestamp_ns − interval_ns, timestamp_ns). Counter samples carry their own start and end. |
+| \|I_i ∩ W\| / \|I_i\| | the share of the reading's time inside W. Energy inside one reading is taken as flat in time; a reading carries nothing finer. |
+| d_i | dynamic energy of the reading: its energy minus baseline power × its length (the baseline of runs.dynamic_energy_uj). Never clamped: a negative value is measured energy below the estimated baseline. |
+| s_i | process share of busy CPU ticks over the reading: Σ_j w_ij Δp_j / Σ_j w_ij Δb_j, with w_ij = \|I_i ∩ J_j\| / \|J_j\| for tick samples J_j (Δp process ticks, Δb user + nice + system ticks). Counts are apportioned before dividing. |
+
+**Missing data.** A reading with no valid tick sample uses the run share (runs.cpu_fraction);
+the time this happens is recorded. With no run share either, the window is unknown.
+A window that any reading fails to cover is unknown. Unknown is stored as NULL, never 0.
+A negative counter delta (wrap) is not used.
+
+**Partition.** The task, every top level orchestration event and every gap between events
+use this one rule. Top level events are clipped so they do not overlap (an overlap goes to
+the earlier event); events and gaps then cover the task exactly, so
+
+    planning + execution + synthesis + between phases = attributed     (exact)
+
+**Integers.** Stored values are whole microjoules. The run value is rounded once (half up);
+each part is floored and the remaining microjoules go to the largest fractional remainders,
+ties in time order. The stored parts add up to the stored run value exactly, and
+attribution_residual_uj is computed from the stored values, so it is 0 when the chain is intact.
+Nested events (for example a tool call inside execution) carry their own value as an
+inclusive view and are not added again.
+
+**Where it is written.** The phase stage of every run (compute_phase_attribution) writes, in
+one commit: runs.attributed_energy_uj, the phase and gap energies, the energy of every
+orchestration event, goal_attempt.energy_uj of the run's attempt, and a
+measurement_methodology row (method attributed_energy_v4) with what the value rests on:
+readings in the task, readings split at the edges, time with an inferred share, unmeasured
+time, the run share and the value before v4. Its confidence is
+(1 − unmeasured / task) × (1 − inferred / task). A run without per interval readings keeps
+the value written at capture (run share × task dynamic) under the method
+attributed_energy_capture_run_share.
+
+**Worked example.** Two 100 ms readings of 10 J and 20 J, baseline 50 W (5 J per reading),
+shares 0.5 and 0.25: A(task) = 0.5 × 5 + 0.25 × 15 = 6.25 J. Split at 150 ms:
+4.375 J + 1.875 J = 6.25 J. A 20 ms phase inside the second reading: 0.2 × 0.25 × 15 = 0.75 J.
+A phase from 90 to 110 ms: 0.25 + 0.375 = 0.625 J.
+
+**Versions.** v3 computed the run as run share × run dynamic and every phase and gap as its own
+local estimate; the parts differed from the run (kept as a signed residual), readings that
+crossed a phase edge were dropped when a whole reading was inside, and collector readings were
+read as centred on their timestamp (about half a reading late). v4 values differ from v3 by a
+few percent; measured values (package, meters, baseline, dynamic) are unchanged. Old stores are
+recomputed from their stored readings.
 
 ## Attribution Model: legacy_v1
 

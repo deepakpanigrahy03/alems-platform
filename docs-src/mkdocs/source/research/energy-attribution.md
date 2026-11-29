@@ -25,14 +25,14 @@ researchers to answer:
 AXIS 1 — Conservation System (Ground Truth)
   E_pkg = E_core + E_uncore + E_dram          [Hardware partition]
   E_dynamic = E_pkg - E_baseline              [Idle subtraction]
-  E_attributed = α_cpu × E_dynamic            [Process attribution]
+  E_attributed = Σ_i f_i·s_i·d_i (attribution v4, attribution-model-contract.md)            [Process attribution]
   E_background = E_dynamic - E_attributed     [Attribution closure]
 
   Monotonic invariant: 0 ≤ E_attributed ≤ E_dynamic ≤ E_pkg
 
 AXIS 2 — Orthogonal Decompositions (same E_attributed, two views)
   Functional:  E_attributed = E_llm_window + E_orchestration
-  Workflow:    E_attributed = E_planning + E_execution
+  Workflow:    E_attributed = E_planning + E_execution + E_synthesis + E_inter_phase
                             + E_synthesis + E_inter_phase
 
 AXIS 3 — System Dynamics Signals (non-conserved observables)
