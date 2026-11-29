@@ -456,6 +456,12 @@ catalog:
     status: current
     last_validated: "2026-11-29"
     nav_entry: "Session Plans: research/session-plans.md"
+  - topic: "Run files: kinds (profile, plan, schedule), run settings (recording, gate, session_goals), sandbox defaults, campaigns, resume after a crash, run_executions queries"
+    file: user-guide/run-files.md
+    audience: researcher
+    status: current
+    last_validated: "2026-11-29"
+    nav_entry: "Run Files, Kinds and Campaigns: user-guide/run-files.md"
   - topic: "Sequencer: controlled experiments, plans, brackets, cycles, counterbalancing, thermal gate, dry run, run, resume, failure rules, result queries, copy benchmark (copy_rate), kernel benchmark over memory placements (kernel_rw), session kernel pass, workload conditions (request_profile: BASE, PREFILL, DECODE request profiles; matmul_load: fixed compute load), paper reporting"
     file: user-guide/09-controlled-experiments-sequencer.md
     audience: researcher

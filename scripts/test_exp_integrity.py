@@ -1373,6 +1373,65 @@ def print_energy_accounting(conn, exp_id: int, exp_type: str) -> None:
         if ftl > 0:
             print(f"  [Failure] failed_tool={_j(ftl)}")
         print(f"  {'─'*68}")
+
+def check_run_executions(conn, exp_id: int, goal_ids: list) -> list:
+    """Run loop records (EIC-4): for an experiment run as part of a campaign (its group_id has
+    rows in run_executions), every goal has an execution row, saved rows point at real goals,
+    at most one accepted result per planned goal, and crashes are visible (claims never saved,
+    sessions never closed)."""
+    # Stores older than v135 have no run_executions table: nothing to check.
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='run_executions'").fetchone():
+        return []
+    row = conn.execute("SELECT group_id FROM experiments WHERE exp_id = ?", (exp_id,)).fetchone()
+    cid = row[0] if row else None
+    # Not a campaign run (plain profiles and older schedules write no execution rows).
+    if not cid or not conn.execute("SELECT 1 FROM run_executions WHERE campaign_id = ? LIMIT 1", (cid,)).fetchone():
+        return []
+    return (_run_execution_goal_problems(conn, cid, goal_ids)
+            + _run_execution_state_problems(conn, cid))
+
+
+def _run_execution_goal_problems(conn, cid, goal_ids) -> list:
+    """Every goal of the experiment has a row; every saved row points at an existing goal."""
+    out = []
+    linked = {r[0] for r in conn.execute("SELECT goal_id FROM run_executions WHERE campaign_id = ? "
+                                         "AND goal_id IS NOT NULL", (cid,))}
+    missing = [g for g in goal_ids if g not in linked]
+    # A goal without an execution row ran outside the campaign bookkeeping: resume could repeat it.
+    if missing:
+        out.append(fail(f"run executions campaign={cid}: {len(missing)} goals without an execution row "
+                        f"(first {missing[:5]})"))
+    dangling = conn.execute("SELECT COUNT(*) FROM run_executions x WHERE x.campaign_id = ? AND x.goal_id IS NOT NULL "
+                            "AND NOT EXISTS (SELECT 1 FROM goal_execution g WHERE g.goal_id = x.goal_id)",
+                            (cid,)).fetchone()[0]
+    if dangling:
+        out.append(fail(f"run executions campaign={cid}: {dangling} rows point at missing goals"))
+    return out
+
+
+def _run_execution_state_problems(conn, cid) -> list:
+    """At most one accept per planned goal; open claims, interrupted claims and open sessions reported."""
+    out = []
+    dup = conn.execute("SELECT COUNT(*) FROM (SELECT logical_goal_id FROM run_executions WHERE campaign_id = ? "
+                       "AND row_type = 'goal' AND decision = 'accept' GROUP BY logical_goal_id, "
+                       "COALESCE(session_attempt_id, '-') HAVING COUNT(*) > 1)", (cid,)).fetchone()[0]
+    # Two accepted results for one planned goal would be counted twice in analysis.
+    if dup:
+        out.append(fail(f"run executions campaign={cid}: {dup} planned goals accepted more than once"))
+    counts = dict(conn.execute("SELECT state, COUNT(*) FROM run_executions WHERE campaign_id = ? "
+                               "GROUP BY state", (cid,)).fetchall())
+    # Claimed or saved without a decision: the campaign is running, or crashed and not yet resumed.
+    if counts.get("claimed", 0) + counts.get("saved", 0):
+        out.append(warn(f"run executions campaign={cid}: {counts.get('claimed', 0)} claimed and "
+                        f"{counts.get('saved', 0)} saved without a decision (running or crashed)"))
+    if counts.get("interrupted_unknown"):
+        out.append(warn(f"run executions campaign={cid}: {counts['interrupted_unknown']} executions "
+                        f"interrupted before saving (replayed under new keys)"))
+    if counts.get("open"):
+        out.append(warn(f"run executions campaign={cid}: {counts['open']} recording sessions never closed"))
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description="A-LEMS experiment integrity scanner")
     group = parser.add_mutually_exclusive_group(required=True)
@@ -1432,6 +1491,7 @@ def main():
         all_results += check_goal_execution(conn, exp_id, goal_ids)
         all_results += check_goal_attempt(conn, goal_ids, attempt_ids)
     all_results += check_tool_failure_events(conn, attempt_ids, exp_type)
+    all_results += check_run_executions(conn, exp_id, goal_ids)   # run loop records (v135)
     all_results += check_normalization_factors(conn, run_ids)
     all_results += check_energy_attribution(conn, run_ids)
     all_results += check_run_quality(conn, run_ids)
