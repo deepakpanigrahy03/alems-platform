@@ -1,7 +1,7 @@
 #!/bin/bash
 # Refresh the vendored controller files from the platform repository and
 # verify each sha256 against _vendor/SOURCES.json. Never edit vendored files.
-# Usage: ./vendor.sh /home/dpani/mydrive/alems-platform
+# Usage: ./vendor.sh <path to an alems-platform checkout>
 set -euo pipefail
 REPO="${1:?path to alems-platform}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
