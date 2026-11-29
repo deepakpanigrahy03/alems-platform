@@ -290,6 +290,13 @@ class AgenticExecutor:
         total_response_chars = 0
         call_counter = 0
         step_counter = 0
+        # Per run state starts empty: a retry reuses this executor, and lists kept from the
+        # previous run made its api latency, waiting time and call count belong to two runs.
+        self._call_count = 0
+        self._api_latencies = []
+        self._cpu_samples = []
+        self._effective_kbps_list = []
+        self._tool_latencies = []
 
         logger.info("agentic execution %s, task length %d chars", experiment_id, len(task))
 

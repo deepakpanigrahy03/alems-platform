@@ -150,19 +150,17 @@ class EnergyAnalyzer:
         # External idle calibration (computed above) is the secondary
         # method, used only when this run had zero idle-classified samples
         # to build a local reference from.
-        gpu_dynamic_local_uj = getattr(raw, "gpu_dynamic_local_uj", None)
-        if gpu_dynamic_local_uj is not None:
-            gpu_dynamic_uj      = gpu_dynamic_local_uj
-            gpu_dynamic_method  = "RUN_LOCAL_IDLE"
-            gpu_idle_power_used = getattr(raw, "gpu_idle_power_w_local", None)
-        else:
+        # One idle definition for every run (same as the package): the measured idle
+        # baseline. The run local "idle" samples include the GPU's loaded waiting floor
+        # (model resident), so they are not idle and never replace it.
+        if True:
             gpu_dynamic_uj = (
                 max(0, gpu_total_uj - gpu_baseline_uj)
                 if gpu_total_uj is not None else None
             )
             gpu_dynamic_method  = "EXTERNAL_IDLE_BASELINE" if gpu_dynamic_uj is not None else None
             gpu_idle_power_used = (
-                baseline.power_watts.get("GPU_DCGM") if baseline else None
+                baseline.min_power_watts.get("GPU_DCGM") if baseline else None   # the value subtracted (mean - 2 sigma)
             )
         gpu_pct = (
             round(gpu_dynamic_uj / max(1, workload_uj) * 100, 2)
