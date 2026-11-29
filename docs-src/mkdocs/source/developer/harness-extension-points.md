@@ -95,3 +95,13 @@ A profile chooses its builder with `schedule.builder: <name>`; a profile without
 recovery study design in `alems-plugin-bfcl`). `alems_sdk.schedule.check_builder(cls)` and
 `conformance_problems(builder, sched)` check a new builder against the contract (version, name,
 defaults; same queue for the same input, unique item ids, required item fields).
+
+
+## EAR decision core
+
+The EAR recovery decision logic lives once, in `alems-plugin-ear` (Python package `alems_ear`,
+installed in every environment by `alems dev install-plugins`). The `ear` and `token_rule` deciders
+of `alems-plugin-bfcl` read the failure state from the live agent run (`decider/adapter.py`,
+`decider/state.py`) and use the library's decision core: `decider/base.py`, `predict.py` and
+`beta_p.py` re-export `alems_ear._vendor.base`, `predict` and `beta_p`. Change the decision logic
+only in `alems-plugin-ear`; a test in `alems-plugin-bfcl` checks that both plugins share the same objects.

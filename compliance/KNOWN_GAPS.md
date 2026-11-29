@@ -183,3 +183,9 @@ The fixed matmul load helper used by the update-rate script runs outside the har
 
 ## KG-PLAN-05
 Generation settings are refused for non-vLLM providers by name only; whether the server accepts `n`, `min_tokens` and `ignore_eos` is not probed before the session (a probe request would fall inside the continuous recording). A rejected setting fails the request and the hold is recorded as failed. Found 2026-11-29.
+
+## KG-EAR-01
+The EAR decider (`ear`, alems-plugin-bfcl) is configured only through `ALEMS_RAF_SELECTOR` and `ALEMS_RAF_CTRL_PARAMS`; without them it makes no decision. Planned: the parameters shipped in alems-plugin-ear (`params/selector_lr_v2.json`, `params/controller_params_v2.json`) as defaults, per arm overrides in the profile (`recovery.arms.<arm>`, which needs the scheduled runner to pass arm settings to a decider), the variables kept as fallbacks for one release. Found 2026-11-29.
+
+## KG-EAR-02
+alems-plugin-ear keeps byte identical copies of the study code in `src/alems_ear/_vendor/` (checked by `vendor.sh` against `SOURCES.json` hashes); their docstrings keep study references ("RAF R6", "spec 6.3", owners R5 and R6). They are not edited so the hashes keep proving identity. `adapter.py` and `state.py` there are stubs written for the standalone library, not copies. No `ear_lib` decider is registered: the library alone cannot read a live agent run. Found 2026-11-29.
