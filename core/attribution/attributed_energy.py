@@ -6,10 +6,11 @@ Contract: docs-src/mkdocs/source/research/attribution-model-contract.md
     A(W) = sum_i |I_i n W| / |I_i| * s_i * d_i
     d_i  = E_i - P_base * |I_i|                 signed: below idle stays negative
     s_i  = sum_j w_ij dp_j / sum_j w_ij db_j    w_ij = |I_i n J_j| / |J_j|
-           dp process ticks, db busy (user + nice + system) ticks of tick sample J_j
+           dp process ticks, db busy (user + nice + system + irq + softirq) ticks of J_j
     s_i unknown -> run share (inferred, duration counted); no run share -> unknown
 
-I_i is a package reading. Readings written by EnergyCollector carry timestamp_ns = end
+I_i is a reading of the split base: the CPU meters (split_role cpu) summed,
+or the package on a machine without a CPU meter. Readings written by EnergyCollector carry timestamp_ns = end
 of the tick and interval_ns = time since the previous tick, so I_i = [ts - iv, ts).
 Counter samples (energy_samples) carry their own start and end. The task, every
 orchestration event and every gap use this one rule, so their parts add up exactly.
@@ -144,18 +145,92 @@ def load_readings(conn, run_id, package_domain_id):
     return [(r[0], r[1], r[2]) for r in rows]
 
 
-def load_ticks(conn, run_id):
-    """Tick samples of the run, each as (start_ns, end_ns, d_proc, d_busy)."""
+def busy_ticks_label(conn, run_id):
+    """Which machine tick sum was the busy denominator for this run (kept in the method record)."""
+    if not _has_table(conn, "interrupt_samples") or \
+            not _has_column(conn, "interrupt_samples", "irq_ticks_start"):
+        return "user+nice+system"
+    row = conn.execute("SELECT COUNT(*) FROM interrupt_samples "
+                       "WHERE run_id = ? AND irq_ticks_start IS NOT NULL", (run_id,)).fetchone()
+    # Rows written before irq was recorded count irq and softirq as 0 in busy.
+    return "user+nice+system+irq+softirq" if row and row[0] else "user+nice+system"
+
+
+def load_ticks(conn, run_id, numerator="proc"):
+    """
+    Tick samples of the run, each as (start_ns, end_ns, d_numerator, d_busy).
+
+    busy = user + nice + system + irq + softirq: every CPU state that executes work,
+    so the shares of all categories add up to 1 (iowait and steal are not execution).
+    numerator "proc": task process utime + stime. numerator "irq": machine irq + softirq;
+    rows without irq give no ticks, so that share stays unknown, never 0.
+    """
     if not _has_table(conn, "interrupt_samples"):
+        return []
+    has_irq = _has_column(conn, "interrupt_samples", "irq_ticks_start")
+    if numerator == "irq" and not has_irq:
         return []
     nice = ("COALESCE(nice_ticks_end - nice_ticks_start, 0)"
             if _has_column(conn, "interrupt_samples", "nice_ticks_start") else "0")
+    irq_busy = ("COALESCE(irq_ticks_end - irq_ticks_start, 0) + "
+                "COALESCE(softirq_ticks_end - softirq_ticks_start, 0)") if has_irq else "0"
+    num = ("(irq_ticks_end - irq_ticks_start) + (softirq_ticks_end - softirq_ticks_start)"
+           if numerator == "irq" else "proc_ticks_end - proc_ticks_start")
     rows = conn.execute(
-        "SELECT sample_start_ns, sample_end_ns, proc_ticks_end - proc_ticks_start, "
-        "(user_ticks_end - user_ticks_start) + (system_ticks_end - system_ticks_start) + %s "
-        "FROM interrupt_samples WHERE run_id = ? ORDER BY sample_start_ns" % nice,
+        "SELECT sample_start_ns, sample_end_ns, %s, "
+        "(user_ticks_end - user_ticks_start) + (system_ticks_end - system_ticks_start) + %s + %s "
+        "FROM interrupt_samples WHERE run_id = ? ORDER BY sample_start_ns" % (num, nice, irq_busy),
         (run_id,)).fetchall()
     return [(r[0], r[1], r[2], r[3]) for r in rows]
+
+
+def load_cpu_readings(conn, run_id):
+    """
+    Readings of the CPU meters (energy_domains.split_role = 'cpu', cumulative), summed per
+    reading, with their summed idle power. Returns (readings, idle_w, "cpu:<names>"), or
+    None when the store has no roles, the run has no CPU meter readings, or a CPU meter has
+    no idle value (the caller then splits the package and records that).
+    A reading that lacks one of the run's CPU meters is left out: its time is uncovered.
+    """
+    if not _has_table(conn, "energy_domains") or \
+            not _has_column(conn, "energy_domains", "split_role"):
+        return None
+    doms = conn.execute(
+        "SELECT DISTINCT d.domain_id, d.name FROM energy_sample_domains esd "
+        "JOIN energy_domains d ON d.domain_id = esd.domain_id "
+        "WHERE esd.run_id = ? AND d.split_role = 'cpu' AND d.is_cumulative = 1 "
+        "ORDER BY d.domain_id", (run_id,)).fetchall()
+    if not doms:
+        return None
+    ids = [d[0] for d in doms]
+    idle_w = _idle_watts(conn, run_id, ids)
+    if idle_w is None:
+        return None
+    rows = conn.execute(
+        "SELECT esv.timestamp_ns, esv.interval_ns, SUM(esd.energy_uj), COUNT(*) "
+        "FROM energy_sample_domains esd JOIN energy_samples_v2 esv ON esv.sample_id = esd.sample_id "
+        "WHERE esd.run_id = ? AND esd.domain_id IN (%s) "
+        "GROUP BY esv.sample_id ORDER BY esv.timestamp_ns" % ",".join("?" * len(ids)),
+        [run_id] + ids).fetchall()
+    readings = [reading_interval(r[0], r[1]) + (r[2],) for r in rows
+                if r[0] is not None and r[1] and r[3] == len(ids)]
+    return readings, idle_w, "cpu:" + "+".join(d[1] for d in doms)
+
+
+def _idle_watts(conn, run_id, domain_ids):
+    """Sum over domains of max(0, mean - 2 sigma) idle power from the run's own baseline; None if one is missing."""
+    if not _has_table(conn, "idle_baseline_domains"):
+        return None
+    total = 0.0
+    for dom in domain_ids:
+        r = conn.execute(
+            "SELECT b.power_watts, b.std_watts FROM idle_baseline_domains b "
+            "JOIN runs r ON r.baseline_id = b.baseline_id WHERE r.run_id = ? AND b.domain_id = ?",
+            (run_id, dom)).fetchone()
+        if r is None or r[0] is None or r[1] is None:
+            return None
+        total += max(0.0, r[0] - 2.0 * r[1])
+    return total
 
 
 def record_method(conn, run_id, value_uj, params, method_id, confidence):

@@ -547,12 +547,8 @@ def _provider_is_local(provider):
     return bool(meta["is_local"])
 
 
-def _measured_share_coverage_pct(cursor: sqlite3.Cursor, run_id: int):
-    """% of the task window whose readings have a measured process share.
-
-    Read from the attributed energy v4 method record (written by phase_attribution_etl
-    in the same commit as runs.attributed_energy_uj). NULL when the record is missing.
-    """
+def _v4_params(cursor: sqlite3.Cursor, run_id: int) -> dict:
+    """Parameters of the run's attributed energy v4 method record; {} when missing."""
     import json
     from core.attribution.attributed_energy import METHOD_ID
     try:
@@ -561,10 +557,15 @@ def _measured_share_coverage_pct(cursor: sqlite3.Cursor, run_id: int):
             "WHERE run_id = ? AND metric_id = 'attributed_energy_uj' AND method_id = ?",
             (run_id, METHOD_ID)).fetchone()
     except sqlite3.OperationalError:
-        return None
+        return {}
     if not row or not row[0]:
-        return None
-    p = json.loads(row[0])
+        return {}
+    return json.loads(row[0])
+
+
+def _measured_share_coverage_pct(cursor: sqlite3.Cursor, run_id: int):
+    """% of the task window whose readings have a measured process share (v4 method record); NULL if unknown."""
+    p = _v4_params(cursor, run_id)
     task_ns = p.get("task_ns")
     inferred, unmeasured = p.get("share_inferred_ns"), p.get("unmeasured_ns")
     if not task_ns or inferred is None or unmeasured is None:
@@ -880,13 +881,17 @@ def _compute_attribution(run: dict, cursor: sqlite3.Cursor, conn: sqlite3.Connec
     # dynamic_energy_uj = pkg - baseline (workload above idle)
     # background = dynamic energy NOT attributed to our process
     baseline_uj = _int_or_none(run.get("baseline_energy_uj"))
-    dynamic_uj  = _int_or_none(run.get("dynamic_energy_uj"))
+    # Dynamic energy of the split base (CPU meters, or package without a CPU meter) in the
+    # task window, from the v4 method record: the same energy attributed energy splits.
+    v4 = _v4_params(cursor, run_id)
+    dynamic_uj  = _int_or_none(v4.get("split_dynamic_uj"))
     # Dynamic energy not attributed to the task process (signed)
     background_uj = (None if dynamic_uj is None or attributed is None
                      else dynamic_uj - attributed)
 
-    # Interrupt and scheduler energy: no measured basis (were rates x invented constants)
-    interrupt_uj = None
+    # Host interrupt share of the split base's dynamic energy: (irq + softirq) / busy ticks,
+    # v4 rule. A machine category, not a cost caused by the task. Scheduler cost has no counter.
+    interrupt_uj = _int_or_none(v4.get("interrupt_uj"))
     scheduler_uj = None
 
     # ── Thermal penalty (time-weighted) ──────────────────────────────────────

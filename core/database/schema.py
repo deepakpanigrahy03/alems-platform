@@ -901,7 +901,9 @@ CREATE TABLE IF NOT EXISTS energy_domains (
     is_cumulative         BOOLEAN NOT NULL DEFAULT 1,
     unit                  TEXT    NOT NULL DEFAULT 'uj',
     reader_keys           TEXT,
-    legacy_column         TEXT
+    legacy_column         TEXT,
+    split_role            TEXT CHECK (split_role IS NULL OR split_role IN
+                          ('cpu', 'gpu', 'memory', 'other', 'view'))  -- v136, s025
 );
 """
  
@@ -1622,6 +1624,14 @@ CREATE TABLE IF NOT EXISTS interrupt_samples (
     sample_start_ns      INTEGER,   -- epoch ns at sample start (explicit)
     sample_end_ns        INTEGER,   -- epoch ns at sample end (= timestamp_ns)
     interval_ns          INTEGER,   -- exact elapsed ns for this sample
+    irq_ticks_start      INTEGER,   -- /proc/stat irq ticks at interval start (v136)
+    irq_ticks_end        INTEGER,   -- /proc/stat irq ticks at interval end (v136)
+    softirq_ticks_start  INTEGER,   -- /proc/stat softirq ticks at interval start (v136)
+    softirq_ticks_end    INTEGER,   -- /proc/stat softirq ticks at interval end (v136)
+    proc_stime_start     INTEGER,   -- /proc/[pid]/stat stime at interval start (v136)
+    proc_stime_end       INTEGER,   -- /proc/[pid]/stat stime at interval end (v136)
+    server_usage_usec_start INTEGER, -- serving engine cgroup cpu.stat usage_usec (v136)
+    server_usage_usec_end   INTEGER, -- NULL until the server runs in its own cgroup
     FOREIGN KEY(run_id) REFERENCES runs(run_id)
 );
 CREATE INDEX IF NOT EXISTS idx_interrupt_run_time ON interrupt_samples(run_id, timestamp_ns);
