@@ -1,0 +1,38 @@
+# Tutorial scheduled profile: 1 task x 1 class x 1 point x 2 options + 1 B0 = 3 goals.
+# Put it in <sandbox>/profiles/tutorial_profile.yaml and run: alems run tutorial_profile --smoke
+study:
+  name: tutorial_sched                 # output folder and ledger names
+  experiment_type: failure_injection
+  experiment_goal: scheduler tutorial
+  workflow_modes: [agentic]
+providers:
+- {name: vllm_local, model_id: REPLACE_WITH_SERVED_MODEL}   # the model vLLM is serving now
+execution: {save_db: true}
+quality: {enabled: true}
+recovery:
+  prepare: bfcl                        # pre attempt hook: cache reset, tool state restore
+  arms: {}                             # no deciders: fixed options only
+schedule:
+  seeds: {block_order: 1, policy_order: 2, model_seed: 0}
+  b0_repetitions: 1                    # one fault free goal per task
+  b0_scope: all
+  early_ordinal: 2                     # early failure fires at the 2nd llm call
+  expected_store_suffix: REPLACE_WITH_SANDBOX_NAME/experiments.db
+  families:
+    clean:
+      classes: {json_parse: llm}       # inject a JSON parse failure into an llm call
+      options: [FR_warm, SR_warm]      # restart vs resume, cache kept
+      points: {early: 1}               # early point, 1 repetition
+  tasks:
+    bfcl_multi_turn_base_64:
+      stratum: short
+      families: [clean]
+isolation:
+  level: exclusive
+  idle_window_s: 5
+  cpu_busy_max_pct: 5.0
+  gpu_util_max_pct: 5.0
+  retries: 3
+  retry_wait_s: 60
+validity: {classifier: bfcl_raf, reruns: 1, invalid_cell_max: 0.2}
+baseline: {duration_seconds: 10, num_samples: 10, pre_wait_seconds: 30, remeasure: true}
