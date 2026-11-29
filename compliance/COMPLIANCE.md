@@ -845,6 +845,17 @@ MSC-6: Data migrations must never use SELECT * when copying between tables.
        Always use explicit column lists.
        SELECT * assumes column count which varies per machine history.
        Violation = migration fails on machines with different column histories.
+
+MSC-7: A migration number is reserved on main before its file is written:
+       one line in migrations/schema/RESERVED.md (number, file, owner, date,
+       state), pushed to main. Git rejects a second push of the same line, so
+       two developers anywhere can never hold one number. Dev and production
+       numbers are identical; a file is never renumbered after any store has
+       applied it. The runner blocks a gap (a repo version below the store's
+       highest applied version that the store has not applied), so a store
+       never applies a number while a lower reserved number is unmerged.
+       Merge in number order. A dropped migration keeps its number, marked dropped.
+       Later: a pull request check fails on a duplicate or unreserved number.
        
 ## 16. Migration System (Database Changes)
 Any DB schema change MUST follow compliance/MIGRATION_GUIDE.md before touching any migration file.
