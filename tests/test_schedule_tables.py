@@ -2,7 +2,7 @@
 
 import pytest
 
-from core.execution.schedule import build_blocks
+from alems_plugin_bfcl.recovery_schedule import build_blocks
 
 
 def _cfg(tables):

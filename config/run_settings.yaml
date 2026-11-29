@@ -7,3 +7,7 @@ run:
   recording: null
   gate: null
   session_goals: 50
+
+# Schedule builder for scheduled profiles that name none (schedule.builder); plugins provide builders.
+schedules:
+  default_builder: recovery

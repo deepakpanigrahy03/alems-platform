@@ -38,7 +38,6 @@ from typing import Any, Callable, Dict, List, Optional
 
 import yaml
 
-from core.execution import schedule as sch
 from core.execution.run_persistence import PersistenceError
 from core.execution import campaign as cmp   # durable execution records (run_executions)
 from core.telemetry import vllm_metrics
@@ -83,16 +82,16 @@ def _timed_decide(decide):
     return timed
 
 
-def check_arms(profile, deciders):
+def check_arms(profile, deciders, builder=None):
     """
     Guard: every arm a schedule option names (policy@arm) must map to a
     decider in recovery.arms. A missing arm would otherwise run silently as a
     fixed arm with no controller decisions. Raises SystemExit before any goal.
     """
-    from core.execution import schedule as _sch
+    builder = builder or load_schedule_builder(profile)   # the design names its fixed arm
     fams = ((profile.get("schedule") or {}).get("families") or {}).values()
-    named = {_sch.parse_option(o)[1] for f in fams for o in (f.get("options") or [])}
-    missing = sorted(named - set(deciders) - {_sch.ARM_FIXED})
+    named = {builder.parse_option(o)[1] for f in fams for o in (f.get("options") or [])}
+    missing = sorted(named - set(deciders) - {builder.ARM_FIXED})
     if missing:
         raise SystemExit("profile names arms without a decider in recovery.arms: %s"
                          % ", ".join(missing))
@@ -119,6 +118,36 @@ def load_plugin(group: str, name: str) -> Callable:
 
 
 # ── provenance ───────────────────────────────────────────────────────────
+GROUP_SCHEDULES = "alems.harness.schedules"
+
+
+def _default_builder() -> str:
+    """schedules.default_builder from config/run_settings.yaml (sandbox copy first); a profile
+    without schedule.builder uses it, so older profiles keep running unchanged."""
+    from core.storage.resolver import resolve_config_file
+    try:
+        p = resolve_config_file("run_settings.yaml")
+        data = yaml.safe_load(open(p)) if p and Path(p).exists() else {}
+    except Exception as exc:          # unreadable settings: say so, never guess a design
+        raise SystemExit("cannot read config/run_settings.yaml: %s" % exc)
+    name = ((data or {}).get("schedules") or {}).get("default_builder")
+    if not name:
+        raise SystemExit("profile names no schedule.builder and config/run_settings.yaml "
+                         "has no schedules.default_builder")
+    return name
+
+
+def load_schedule_builder(profile: Dict[str, Any]) -> Any:
+    """The profile's schedule builder (plugin, group alems.harness.schedules), checked against the contract."""
+    from alems_sdk.schedule import check_builder
+    name = (profile.get("schedule") or {}).get("builder") or _default_builder()
+    cls = load_plugin(GROUP_SCHEDULES, name)
+    problems = check_builder(cls)
+    if problems:
+        raise SystemExit("schedule builder %s: %s" % (name, "; ".join(problems)))
+    return cls()
+
+
 def _git_state() -> Dict[str, Any]:
     def git(*a):
         return subprocess.run(["git", "-C", str(ENGINE)] + list(a),
@@ -237,11 +266,19 @@ class Runner:
         self.study = profile["study"]
         prov = _provider(profile)
         self.provider = prov["provider"]
-        # Same run arguments as the driver: agentic, failure injection, one retry.
-        args.save_db, args.model, args.workflow_mode = True, prov["model"], "agentic"
-        args.experiment_type = self.study.get("experiment_type", "failure_injection")
+        # Run values: the schedule builder's declared defaults, overridden by the study block
+        # (no study values in the engine); the resolved values go into every ledger line.
+        from alems_sdk.schedule import resolve_run_values
+        self.builder = load_schedule_builder(profile)
+        try:
+            self.resolved = resolve_run_values(self.builder, self.study)
+        except ValueError as exc:
+            raise SystemExit(str(exc))
+        rv = self.resolved
+        args.save_db, args.model, args.workflow_mode = True, prov["model"], rv["workflow_mode"]
+        args.experiment_type = rv["experiment_type"]
         args.experiment_goal = self.study.get("experiment_goal", self.study["name"])
-        args.quality_enabled, args.max_retries = True, 1
+        args.quality_enabled, args.max_retries = rv["quality_enabled"], rv["max_retries"]
         self.args = args
         self.harness = ExperimentHarness(ConfigLoader())
         self.runner = ExperimentRunner(getattr(self.harness, "config", None)
@@ -259,15 +296,15 @@ class Runner:
             max_retries=1, backoff_seconds=0, retry_on_timeout=True,
             retry_on_tool_error=True, retry_on_api_error=True)
         rec = profile.get("recovery") or {}
-        self.make_prepare = load_plugin(GROUP_PREPARE, rec.get("prepare", "bfcl"))
+        self.make_prepare = load_plugin(GROUP_PREPARE, rec.get("prepare", self.resolved["prepare"]))
         # recovery.learning.study_id isolates a study's evidence;
         # absent, decisions belong to the "deploy" population.
         self.learning = dict(rec.get("learning") or {})
         self.deciders = {arm: load_plugin(GROUP_DECIDER, name)
                          for arm, name in (rec.get("arms") or {}).items()}
-        check_arms(profile, self.deciders)         # no silent fixed arms
+        check_arms(profile, self.deciders, self.builder)         # no silent fixed arms
         val = profile.get("validity") or {}
-        self.classify = load_plugin(GROUP_VALIDITY, val.get("classifier", "bfcl_raf"))
+        self.classify = load_plugin(GROUP_VALIDITY, val.get("classifier", self.resolved["classifier"]))
         self.exp_ids: Dict[str, int] = {}
         self.rep = 0
 
@@ -276,7 +313,7 @@ class Runner:
         if task_id not in self.exp_ids:
             t = self.tasks[task_id]
             self.exp_ids[task_id] = self.runner.create_experiment(
-                self.db, t["id"], t["name"], self.provider, self.model_cfg, "US", 1,
+                self.db, t["id"], t["name"], self.provider, self.model_cfg, self.resolved["country"], 1,
                 self.hw_id, self.env_id, experiment_type=self.args.experiment_type,
                 experiment_goal=self.args.experiment_goal, workflow_mode="agentic")
         return self.exp_ids[task_id]
@@ -578,8 +615,10 @@ def run_scheduled(args) -> int:
     out_dir = os.path.join(os.path.dirname(store), "artifacts", study["name"])
     os.makedirs(out_dir, exist_ok=True)
     r = Runner(args, profile)
+    sch = r.builder                     # the profile's schedule builder (plugin)
     common = {"study": study["name"], "profile_sha256": _sha256(args.config),
               "engine": _git_state(), "argv": list(sys.argv), "baseline_id": None}
+    common.update({"schedule_builder": r.builder.NAME, "resolved": r.resolved})
     bcfg = profile.get("baseline") or {}
     if bcfg.get("remeasure"):
         common["baseline_id"] = remeasure_baseline(r.harness, bcfg)

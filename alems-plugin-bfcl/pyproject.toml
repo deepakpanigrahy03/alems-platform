@@ -43,6 +43,10 @@ ear = "alems_plugin_bfcl.decider.ear:ear"
 bfcl_raf = "alems_plugin_bfcl.raf_hooks:classify"
 sweep = "alems_plugin_bfcl.sweep:classify"
 
+# Schedule builder: the recovery study design (queue, defaults).
+[project.entry-points."alems.harness.schedules"]
+recovery = "alems_plugin_bfcl.recovery_schedule:RecoverySchedule"
+
 [tool.setuptools]
 packages = ["alems_plugin_bfcl", "alems_plugin_bfcl.upstream"]
 

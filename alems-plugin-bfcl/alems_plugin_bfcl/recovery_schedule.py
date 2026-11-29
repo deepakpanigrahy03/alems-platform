@@ -177,3 +177,46 @@ def count_goals(queue: List[Dict[str, Any]]) -> Dict[str, int]:
             key = "family:" + item["family"]
             out[key] = out.get(key, 0) + len(item["goals"])
     return out
+
+
+# ---------------------------------------------------------------------------
+# Schedule builder entry point (alems.harness.schedules: recovery)
+# ---------------------------------------------------------------------------
+from alems_sdk.schedule import ScheduleBuilderABC  # noqa: E402
+
+
+class RecoverySchedule(ScheduleBuilderABC):
+    """
+    Recovery study design: failure families, classes, injection points, recovery options
+    and their counterbalanced order, B0 baseline goals. The defaults are the values this
+    design ran with before it moved out of the engine; a profile's study block overrides each.
+    """
+
+    NAME = "recovery"
+    ARM_FIXED = ARM_FIXED
+    DEFAULTS = {"experiment_type": "failure_injection", "workflow_mode": "agentic",
+                "quality_enabled": True, "max_retries": 1, "country": "US",
+                "prepare": "bfcl", "classifier": "bfcl_raf"}
+
+    def build_queue(self, sched, families=None):
+        """
+        Seeded queue of blocks and B0 items (module function build_queue).
+
+        schedule.attempts, when set, is the study wide attempt budget: it is given to every
+        family without its own attempts before the goals are built (families that set their
+        own keep it; without schedule.attempts every such family keeps 2). B0 goals keep 2.
+        """
+        default = sched.get("attempts")
+        if default is not None:
+            fams = {name: (dict(spec) if "attempts" in spec else dict(spec, attempts=int(default)))
+                    for name, spec in (sched.get("families") or {}).items()}
+            sched = dict(sched, families=fams)
+        return build_queue(sched, families)
+
+    def count_goals(self, queue):
+        """Goal counts per kind (module function count_goals)."""
+        return count_goals(queue)
+
+    def parse_option(self, opt):
+        """'policy@arm' as (policy, arm) (module function parse_option)."""
+        return parse_option(opt)

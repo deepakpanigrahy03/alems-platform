@@ -70,3 +70,28 @@ A framework adapter may return, in its result's `execution` block, rows that `ex
 | `pending_state_reuse` | `state_reuse_events` |
 
 The meaning of the written rows is in [Recovery Data](recovery-data.md).
+
+
+## Schedule builders
+
+A scheduled profile's queue comes from a schedule builder: a plugin class registered under the
+entry point group `alems.harness.schedules` that subclasses `alems_sdk.schedule.ScheduleBuilderABC`.
+The engine runs every builder the same way (campaign records, resume, ledger, validity reruns,
+safety guard); the builder only builds the queue and declares its default run values.
+
+| Member | Meaning |
+| --- | --- |
+| `NAME` | entry point name; written to every ledger line as `schedule_builder` |
+| `CONTRACT_VERSION` | must equal `alems_sdk.schedule.SCHEDULE_CONTRACT_VERSION`; a mismatch stops the run with a message |
+| `DEFAULTS` | default run values for the keys in `DEFAULT_KEYS` (experiment type, workflow, quality, retry limit, country, prepare hook, validity classifier); the profile's `study` block overrides each; the resolved values are written to every ledger line as `resolved` |
+| `build_queue(sched, families)` | seeded queue of items, each with `id`, `kind`, `position`, `goals`; the same input must give the same queue |
+| `count_goals(queue)` | goal counts for the progress line |
+| `parse_option(opt)` | `policy@arm` as `(policy, arm)`; `ARM_FIXED` when no arm is named |
+
+The `recovery` builder also reads `schedule.attempts`: a study wide attempt budget given to every failure family without its own `attempts` (families that set theirs keep it; without it a family has 2 attempts, one retry). For EAR arms set it high enough (for example 4 or 5) so the decider has room to choose.
+
+A profile chooses its builder with `schedule.builder: <name>`; a profile without one uses
+`schedules.default_builder` from `config/run_settings.yaml` (the engine ships `recovery`, the
+recovery study design in `alems-plugin-bfcl`). `alems_sdk.schedule.check_builder(cls)` and
+`conformance_problems(builder, sched)` check a new builder against the contract (version, name,
+defaults; same queue for the same input, unique item ids, required item fields).
