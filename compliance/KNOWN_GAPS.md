@@ -189,3 +189,6 @@ The EAR decider (`ear`, alems-plugin-bfcl) is configured only through `ALEMS_RAF
 
 ## KG-EAR-02
 alems-plugin-ear keeps byte identical copies of the study code in `src/alems_ear/_vendor/` (checked by `vendor.sh` against `SOURCES.json` hashes); their docstrings keep study references ("RAF R6", "spec 6.3", owners R5 and R6). They are not edited so the hashes keep proving identity. `adapter.py` and `state.py` there are stubs written for the standalone library, not copies. No `ear_lib` decider is registered: the library alone cannot read a live agent run. Found 2026-11-29.
+
+## KG-LOOP-01
+Only scheduled profiles write `run_executions` campaign records (claim, save, decide) and resume from the store. Plain profiles and session plans still run without them, so a crash in a long profile or plan campaign cannot be resumed goal by goal. Continuous-recording sessions (`run.session_goals`, whole-block sessions, `single_session`, replay of an interrupted session) are designed but not built, and schedules refuse `run.recording: continuous`. Thermal plans do not yet declare required run settings, and `alems thermal run` does not yet require the thermal gate. Open design question: observe-only defaults for profiles of other papers. Found 2026-11-29.
