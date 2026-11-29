@@ -3944,6 +3944,28 @@ CREATE TABLE IF NOT EXISTS energy_validation_dcgm_coverage (
 );
 """
 
+# run_boundary_reads
+# Core table (migration v134_run_boundary_reads.sql, same DDL there, SC-2).
+# Every cumulative energy counter
+# of the machine read at the four run boundaries (before, t0, t1, after); domain_id
+# from energy_domains when the native key maps to exactly one cumulative domain.
+# Rails (power, not counters) are not stored here. Method boundary_counter_reads_v1.
+CREATE_RUN_BOUNDARY_READS = """
+CREATE TABLE IF NOT EXISTS run_boundary_reads (
+    run_id        INTEGER NOT NULL REFERENCES runs(run_id),
+    mark          TEXT    NOT NULL CHECK(mark IN ('before', 't0', 't1', 'after')),
+    source        TEXT    NOT NULL CHECK(source IN ('energy_reader', 'gpu_counter')),
+    native_key    TEXT    NOT NULL,
+    domain_id     INTEGER,
+    value_uj      INTEGER NOT NULL,
+    mark_wall_ns  INTEGER,
+    method_id     TEXT    NOT NULL DEFAULT 'boundary_counter_reads_v1',
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (run_id, mark, source, native_key)
+);
+CREATE INDEX IF NOT EXISTS idx_run_boundary_reads_run ON run_boundary_reads(run_id);
+"""
+
 CREATE_SCHEMA_NAMESPACE_TABLES = """
 CREATE TABLE IF NOT EXISTS schema_namespace_tables (
     namespace    TEXT NOT NULL,

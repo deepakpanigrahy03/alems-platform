@@ -696,6 +696,7 @@ class ExperimentHarness:
                 "rapl_before_pretask":    _rapl_before_pretask,   # Dict or None
                 "rapl_at_t0":             _bounds["reads"].get("t0"),   # C(t0)
                 "rapl_at_t1":             _bounds["reads"].get("t1"),   # C(t1)
+                "boundary_gpu_uj":        _bounds.get("gpu_reads"),   # GPU counter at before, t0, t1, after
                 "rapl_after_task":        _rapl_after_task,        # Dict or None
                 "gpu_before_pretask":     _gpu_before_pretask,    # µJ or None
                 "gpu_after_task":         _gpu_after_task,         # µJ or None
@@ -1326,6 +1327,7 @@ class ExperimentHarness:
                 "rapl_before_pretask":     _rapl_before_pretask,   # Dict or None
                 "rapl_at_t0":              _bounds["reads"].get("t0"),  # C(t0)
                 "rapl_at_t1":              _bounds["reads"].get("t1"),  # C(t1)
+                "boundary_gpu_uj":        _bounds.get("gpu_reads"),   # GPU counter at before, t0, t1, after
                 "rapl_after_task":         _rapl_after_task,        # Dict or None
                 "gpu_before_pretask":      _gpu_before_pretask,    # µJ or None
                 "gpu_after_task":          _gpu_after_task,         # µJ or None

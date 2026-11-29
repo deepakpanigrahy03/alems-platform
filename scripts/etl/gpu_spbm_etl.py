@@ -38,12 +38,18 @@ DOMAIN_GPU_DCGM = 24  # confirmed real, energy_domains table, name='GPU_DCGM'
 
 def _get_gpu_spbm_total_uj(conn, run_id: int) -> Optional[int]:
     """
-    SUM(energy_uj) for domain_id=7, this run. None if zero rows
-    (non-SPBM platform, or no GPU activity sampled — both legitimate).
+    Task energy of the SPBM GPU counter: its read at t1 minus its read at t0
+    (run_boundary_reads). A sum of readings has its own window rule and added one
+    edge reading on some runs. None when the run has no boundary reads for this
+    domain (non SPBM platform, or a run before v134): unknown, never 0.
     """
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                        "AND name='run_boundary_reads'").fetchone():
+        return None
     row = conn.execute(
-        "SELECT SUM(energy_uj) FROM energy_sample_domains "
-        "WHERE run_id = ? AND domain_id = ?",
+        "SELECT MAX(CASE WHEN mark = 't1' THEN value_uj END) - "
+        "       MAX(CASE WHEN mark = 't0' THEN value_uj END) "
+        "FROM run_boundary_reads WHERE run_id = ? AND domain_id = ? AND source = 'energy_reader'",
         (run_id, DOMAIN_GPU_SPBM),
     ).fetchone()
     total = row[0] if row else None
@@ -61,11 +67,13 @@ def _get_gpu_spbm_baseline_uj(conn, run_id: int, duration_ns: Optional[int]) -> 
     """
     if not duration_ns or duration_ns <= 0:
         return None
+    # The run's own baseline (runs.baseline_id), and the same idle definition as the
+    # package and the DCGM GPU: max(0, mean - 2 sigma) of the idle measurement.
     row = conn.execute(
-        """SELECT power_watts FROM idle_baseline_domains
-           WHERE domain_id = ?
-           ORDER BY id DESC LIMIT 1""",
-        (DOMAIN_GPU_SPBM,),
+        """SELECT d.power_watts, d.std_watts FROM idle_baseline_domains d
+           JOIN runs r ON r.baseline_id = d.baseline_id
+           WHERE r.run_id = ? AND d.domain_id = ?""",
+        (run_id, DOMAIN_GPU_SPBM),
     ).fetchone()
     if row is None or row[0] is None:
         logger.warning(
@@ -73,7 +81,7 @@ def _get_gpu_spbm_baseline_uj(conn, run_id: int, duration_ns: Optional[int]) -> 
             DOMAIN_GPU_SPBM, run_id,
         )
         return None
-    power_watts = row[0]
+    power_watts = max(0.0, row[0] - 2.0 * (row[1] or 0.0))
     duration_s = duration_ns / 1_000_000_000
     baseline_uj = power_watts * duration_s * 1_000_000
     return int(baseline_uj)
@@ -118,7 +126,7 @@ def process_one(run_id: int, conn=None) -> None:
         gpu_spbm_baseline_uj = _get_gpu_spbm_baseline_uj(conn, run_id, duration_ns)
 
         if gpu_spbm_baseline_uj is not None:
-            gpu_spbm_dynamic_uj = max(0, gpu_spbm_total_uj - gpu_spbm_baseline_uj)
+            gpu_spbm_dynamic_uj = gpu_spbm_total_uj - gpu_spbm_baseline_uj   # signed, never clamped
         else:
             gpu_spbm_dynamic_uj = None
 
