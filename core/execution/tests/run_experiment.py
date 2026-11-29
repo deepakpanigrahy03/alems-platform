@@ -114,6 +114,8 @@ def parse_arguments():
                         help="scheduled profile: comma list of families to run")
     parser.add_argument("--items", default="",
                         help="scheduled profile: file of queue items to run (item id, optional tab policy)")
+    parser.add_argument("--new-campaign", action="store_true",
+                        help="scheduled profile: start a new campaign instead of resuming the last one")
     return parser.parse_args()
 
 

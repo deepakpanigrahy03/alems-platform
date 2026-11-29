@@ -91,20 +91,30 @@ class ExecutionStore(object):
 
     def __init__(self, writer, read_conn):
         # type: (Any, Any) -> None
+        """writer: an open writer with execute(), or a factory returning a writer to use in a with block."""
         self.writer, self.conn = writer, read_conn
+
+    def _exec(self, sql, params):
+        # type: (str, tuple) -> None
+        """One auto-committed statement; a factory writer is opened and closed per statement."""
+        if hasattr(self.writer, "execute"):
+            self.writer.execute(sql, params)
+            return
+        with self.writer() as w:          # e.g. core.storage.open_writer(store): same rule as the safety guard
+            w.execute(sql, params)
 
     def insert(self, row):
         # type: (Dict[str, Any]) -> None
         """INSERT OR IGNORE with an explicit column list; a retried claim never duplicates."""
         sql = "INSERT OR IGNORE INTO run_executions (%s) VALUES (%s)" % (", ".join(COLS), ", ".join("?" * len(COLS)))
-        self.writer.execute(sql, tuple(row.get(c) for c in COLS))
+        self._exec(sql, tuple(row.get(c) for c in COLS))
 
     def update(self, key, **values):
         # type: (str, Any) -> None
         """Set columns of one row by its key."""
         cols = sorted(values)
         sql = "UPDATE run_executions SET %s WHERE execution_key = ?" % ", ".join("%s = ?" % c for c in cols)
-        self.writer.execute(sql, tuple(values[c] for c in cols) + (key,))
+        self._exec(sql, tuple(values[c] for c in cols) + (key,))
 
     def rows(self, campaign_id):
         # type: (str) -> List[Dict[str, Any]]

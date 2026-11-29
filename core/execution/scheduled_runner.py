@@ -40,6 +40,7 @@ import yaml
 
 from core.execution import schedule as sch
 from core.execution.run_persistence import PersistenceError
+from core.execution import campaign as cmp   # durable execution records (run_executions)
 from core.telemetry import vllm_metrics
 
 ATTEMPT_NUMBER_COL = "attempt_number"   # goal_attempt column holding 1, 2, 3
@@ -453,14 +454,27 @@ def _append(path: str, rec: Dict[str, Any]) -> None:
         fh.write(json.dumps(rec, default=str) + "\n")
 
 
-def run_item(r: Runner, item: Dict[str, Any], ledger: str, common: Dict[str, Any]) -> list:
-    """One block or B0 item: idle check, goals, validity, reruns."""
+def run_item(r: Runner, item: Dict[str, Any], ledger: str, common: Dict[str, Any],
+             camp: Optional[Any] = None, summary: Optional[Dict[str, Any]] = None) -> list:
+    """
+    One block or B0 item: idle check, goals, validity, reruns.
+
+    With a campaign (camp), every goal execution is claimed in run_executions before it
+    runs, marked saved when its goal row exists, and decided (accept, rerun, stop) after
+    validity; goals already decided in the store are skipped and a rerun continues at
+    the next rerun index. All of it happens between goal executions, outside windows.
+    """
     iso = r.profile["isolation"]
     reruns = int((r.profile.get("validity") or {}).get("reruns", 1))
     idle = idle_check(iso)
     walls = []
+    summary = summary or {"done": set(), "rerun_next": {}}
     for idx, g in enumerate(item["goals"]):
-        for rerun in range(reruns + 1):
+        lid = "%s#%d" % (item["id"], idx)            # logical goal id: item plus position in the block
+        if camp is not None and lid in summary["done"]:
+            continue
+        for rerun in range(summary["rerun_next"].get(lid, 0), reruns + 1):
+            key = camp.claim(lid, rerun) if camp is not None else None
             try:
                 res = r.run_goal(g)
                 r.persist_failures_in_a_row = 0
@@ -469,11 +483,17 @@ def run_item(r: Runner, item: Dict[str, Any], ledger: str, common: Dict[str, Any
                 # record it, rerun once, never end the study for a single goal.
                 r.persist_failures_in_a_row = getattr(r, "persist_failures_in_a_row", 0) + 1
                 m = re.search(r"goal=(\d+)", str(exc))
+                gid = int(m.group(1)) if m else None
+                decision = "rerun" if rerun < reruns else "stop"
+                if key is not None:
+                    if gid is not None:
+                        camp.saved(key, gid)
+                    camp.decide(key, decision, ["INCOMPLETE_PERSISTENCE"])
                 rec = {"item_id": item["id"], "position": item["position"], "goal_index": idx,
-                       "plan": g, "seeds": r.sched["seeds"], "rerun": rerun,
-                       "goal_id": int(m.group(1)) if m else None,
+                       "plan": g, "seeds": r.sched["seeds"], "rerun": rerun, "goal_id": gid,
                        "validity": ["INCOMPLETE_PERSISTENCE"], "detail": {"error": str(exc)},
-                       "family": g.get("family"), "arm": g.get("arm")}
+                       "family": g.get("family"), "arm": g.get("arm"),
+                       "execution_key": key, "logical_goal_id": lid, "decision": decision}
                 rec.update(common)
                 _append(ledger, rec)
                 print("%s %s %s goal=%s valid=['INCOMPLETE_PERSISTENCE']" % (
@@ -481,6 +501,8 @@ def run_item(r: Runner, item: Dict[str, Any], ledger: str, common: Dict[str, Any
                 if r.persist_failures_in_a_row >= MAX_PERSIST_FAILURES_IN_A_ROW:
                     raise
                 continue
+            if key is not None:
+                camp.saved(key, res["goal_id"])       # the goal row exists: a crash from here is recovered
             if not r.energy_ok(res["goal_id"]):
                 raise SystemExit("goal %s has zero or NULL energy: stop (fallback reader?)"
                                  % res["goal_id"])
@@ -488,6 +510,7 @@ def run_item(r: Runner, item: Dict[str, Any], ledger: str, common: Dict[str, Any
                 raise SystemExit("goal %s runs used baseline %s, run measured %s: stop"
                                  % (res["goal_id"], res["baseline_runs"], common["baseline_id"]))
             val = r.classify(r.conn, res["goal_id"], g, res["prepare"], res["attempt_meta"])
+            decision = "accept" if not val["codes"] else ("rerun" if rerun < reruns else "stop")
             walls.append((r.sched["tasks"][g["task"]]["stratum"], res["wall_s"]))
             rec = {"item_id": item["id"], "position": item["position"], "goal_index": idx,
                    "plan": g, "seeds": r.sched["seeds"],
@@ -499,8 +522,11 @@ def run_item(r: Runner, item: Dict[str, Any], ledger: str, common: Dict[str, Any
                    "attempt_meta": res["attempt_meta"], "decisions": res["decisions"],
                    "cache_metrics_after": res["cache_metrics_after"],
                    "baseline_runs": res["baseline_runs"],
-                   "prepare": res["prepare"], "wall_s": round(res["wall_s"], 2)}
+                   "prepare": res["prepare"], "wall_s": round(res["wall_s"], 2),
+                   "execution_key": key, "logical_goal_id": lid, "decision": decision}
             rec.update(common)
+            if key is not None:
+                camp.decide(key, decision, val["codes"])   # the store first; the ledger is repaired from it
             _append(ledger, rec)
             print("%s %s %s goal=%s valid=%s %.1fs" % (
                 item["id"], g["policy"], "rerun" if rerun else "", res["goal_id"],
@@ -575,20 +601,79 @@ def run_scheduled(args) -> int:
     tag = "%s_%s" % (study["name"], kind)
     state_path = os.path.join(out_dir, "%s_state.json" % tag)
     ledger = os.path.join(out_dir, "%s_ledger.jsonl" % tag)
-    done = set(json.load(open(state_path))) if os.path.exists(state_path) else set()
-    print("store %s queue %d items %s done %d" % (store, len(queue), sch.count_goals(queue), len(done)))
+    camp = _open_campaign(args, r, out_dir, tag, common)
+    common["campaign_id"] = camp.campaign_id
+    with cmp.CampaignLock(out_dir, camp.campaign_id):      # one runner per campaign
+        camp.check_resume()                                 # same file and settings as when it started
+        # A goal saved but undecided before a crash is measured again (its check inputs were in memory).
+        summary = cmp.reconcile(camp, classify=lambda row: ("rerun", ["RECOVERED_UNDECIDED"]))
+        cmp.repair_ledger(ledger, summary["decided_rows"], lambda row: _recovered_line(row, common))
+        done = _done_items(queue, summary, state_path, camp)
+        print("store %s campaign %s queue %d items %s done %d"
+              % (store, camp.campaign_id, len(queue), sch.count_goals(queue), len(done)))
+        walls = _run_queue(r, queue, done, summary, ledger, common, state_path, camp, args)
+    if walls:
+        project(walls, r, full)
+    return 0
+
+
+def _open_campaign(args, r: Runner, out_dir: str, tag: str, common: Dict[str, Any]) -> Any:
+    """
+    The campaign of this study run: resumed from the pointer file next to the ledger, or new
+    (--new-campaign, or no pointer yet). Its id becomes experiments.group_id of every experiment
+    row the runner creates.
+    """
+    from core.storage import open_writer
+    pointer = os.path.join(out_dir, "%s_campaign.txt" % tag)
+    if getattr(args, "new_campaign", False) or not os.path.exists(pointer):
+        cid = cmp.new_campaign_id(tag)
+        with open(pointer, "w") as fh:
+            fh.write(cid + "\n")
+    else:
+        with open(pointer) as fh:
+            cid = fh.read().strip()
+    settings = dict(getattr(args, "run_settings", None) or {})
+    if settings.get("recording") == "continuous":
+        raise SystemExit("scheduled profile: run.recording continuous is not supported for schedules yet "
+                         "(sessions come with the shared run loop); set recording: off")
+    r.runner.group_id = cid                       # every experiment row of the campaign carries it
+    store = _store_path()
+    exec_store = cmp.ExecutionStore(lambda: open_writer(store), r.conn)   # writes through the store writer
+    return cmp.Campaign(exec_store, cid, getattr(args, "run_kind", None), common["profile_sha256"], settings)
+
+
+def _done_items(queue: List[Dict[str, Any]], summary: Dict[str, Any], state_path: str, camp: Any) -> set:
+    """
+    Items whose every goal is decided (accept or stop) in the store. A study started before
+    campaign records (no rows yet) resumes from its old state file instead.
+    """
+    if not camp.store.rows(camp.campaign_id) and os.path.exists(state_path):
+        return set(json.load(open(state_path)))
+    return {it["id"] for it in queue
+            if all("%s#%d" % (it["id"], i) in summary["done"] for i in range(len(it["goals"])))}
+
+
+def _run_queue(r: Runner, queue, done: set, summary, ledger: str, common, state_path: str, camp, args) -> list:
+    """Run every item not done; the old state file is still written for existing tools."""
     max_items = int(getattr(args, "max_items", 0) or 0)
     walls, ran = [], 0
     for item in queue:
         if item["id"] in done:
             continue
-        walls += run_item(r, item, ledger, common)
+        walls += run_item(r, item, ledger, common, camp, summary)
         done.add(item["id"])
         with open(state_path, "w") as fh:
             json.dump(sorted(done), fh)
         ran += 1
         if max_items and ran >= max_items:
             break
-    if walls:
-        project(walls, r, full)
-    return 0
+    return walls
+
+
+def _recovered_line(row: Dict[str, Any], common: Dict[str, Any]) -> Dict[str, Any]:
+    """Ledger line rebuilt from a run_executions row (the original line was lost in a crash)."""
+    return {"execution_key": row["execution_key"], "campaign_id": row["campaign_id"],
+            "logical_goal_id": row["logical_goal_id"], "rerun": row["rerun_index"],
+            "goal_id": row["goal_id"], "decision": row["decision"],
+            "validity": json.loads(row["validity_json"] or "null"), "study": common.get("study"),
+            "recovered_from_store": True}
