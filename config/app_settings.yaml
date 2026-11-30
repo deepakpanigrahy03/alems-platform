@@ -98,6 +98,13 @@ webui:
   timeout_ms: 1  
   
 
+# Tool stub: local HTTP server behind the web_search and api_query tools. The one place for
+# its address; the tools start it once per run process when it is not answering.
+tools:
+  stub:
+    host: 127.0.0.1
+    port: 8765
+
 # Extension system (35D) — research extensions active on this machine.
 # Remove this section entirely to return to legacy mode (all extensions run as before).
 extensions:

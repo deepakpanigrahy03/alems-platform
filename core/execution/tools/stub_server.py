@@ -4,7 +4,8 @@ Local FastAPI stub server for web_search and api_query tools.
 
 Returns deterministic responses keyed by query hash so repeated runs
 produce identical data — required for energy measurement reproducibility.
-Runs on localhost:8765. Started by experiment_runner before tool experiments.
+Address from app_settings tools.stub; started on demand by the web_search and api_query
+tools (ensure_stub). Replies come from the run's own store, read only.
 
 NOT a real web search. Documented as controlled retrieval endpoint in
 methodology doc 24. Real HTTP/TCP — real loopback I/O timing.
@@ -22,8 +23,13 @@ from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 
-# Path to live experiments DB — stubs serve real experiment metrics
-DB_PATH = "data/experiments.db"
+def _connect():
+    """The run's own store (store resolver), read only. Raises when it cannot be opened."""
+    from scripts.tools.path_loader import get_alems_db_path
+    path = str(get_alems_db_path())
+    if not Path(path).exists():
+        raise FileNotFoundError("store not found: %s" % path)
+    return sqlite3.connect("file:%s?mode=ro" % path, uri=True, timeout=3.0)
 
 app = FastAPI(title="A-LEMS Tool Stub Server", version="1.0.0")
 
@@ -94,11 +100,8 @@ def _query_experiments(keyword: str) -> list:
     Read experiment rows where name matches keyword.
     Returns at most 10 rows — sufficient for tool response content.
     """
-    if not Path(DB_PATH).exists():
-        return [{"title": "No DB", "snippet": "experiments.db not found"}]
-
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=3.0)
+        conn = _connect()
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             "SELECT exp_id, name, experiment_type, workflow_type "
@@ -112,16 +115,13 @@ def _query_experiments(keyword: str) -> list:
         ]
     except Exception as exc:
         logger.warning("stub_server _query_experiments error: %s", exc)
-        return [{"title": "DB error", "snippet": str(exc)}]
+        raise                      # FastAPI answers 500: the tool records a failure
 
 
 def _get_metrics() -> dict:
     """Returns basic run counts and energy stats from live DB."""
-    if not Path(DB_PATH).exists():
-        return {"error": "experiments.db not found"}
-
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=3.0)
+        conn = _connect()
         row = conn.execute(
             "SELECT COUNT(*) as run_count, "
             "AVG(pkg_energy_uj) as avg_pkg_uj, "
@@ -137,16 +137,13 @@ def _get_metrics() -> dict:
         }
     except Exception as exc:
         logger.warning("stub_server _get_metrics error: %s", exc)
-        return {"error": str(exc)}
+        raise
 
 
 def _get_energy_summary() -> dict:
     """Returns energy attribution summary — workflow_type breakdown."""
-    if not Path(DB_PATH).exists():
-        return {"error": "experiments.db not found"}
-
     try:
-        conn = sqlite3.connect(DB_PATH, timeout=3.0)
+        conn = _connect()
         rows = conn.execute(
             "SELECT workflow_type, "
             "COUNT(*) as goals, "
@@ -165,7 +162,7 @@ def _get_energy_summary() -> dict:
         }
     except Exception as exc:
         logger.warning("stub_server _get_energy_summary error: %s", exc)
-        return {"error": str(exc)}
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +172,7 @@ def _get_energy_summary() -> dict:
 _server_thread: threading.Thread = None
 
 
-def start_stub_server(port: int = 8765) -> bool:
+def start_stub_server(port: int, host: str) -> bool:
     """
     Start stub server in background daemon thread.
     Returns True if started, False if already running or failed.
@@ -187,7 +184,7 @@ def start_stub_server(port: int = 8765) -> bool:
     # Check if already running via health endpoint
     try:
         import requests
-        resp = requests.get(f"http://localhost:{port}/health", timeout=1.0)
+        resp = requests.get(f"http://{host}:{port}/health", timeout=1.0)
         if resp.status_code == 200:
             logger.info("Stub server already running on port %d", port)
             return True
@@ -196,7 +193,7 @@ def start_stub_server(port: int = 8765) -> bool:
 
     def _run():
         config = uvicorn.Config(
-            app, host="127.0.0.1", port=port,
+            app, host=host, port=port,
             log_level="warning",  # suppress uvicorn request logs in experiment output
         )
         server = uvicorn.Server(config)
@@ -208,8 +205,41 @@ def start_stub_server(port: int = 8765) -> bool:
         # Wait briefly for startup — 1s is sufficient for local loopback
         import time
         time.sleep(1.0)
-        logger.info("Stub server started on port %d", port)
-        return True
+        import requests
+        ok = requests.get(f"http://{host}:{port}/health", timeout=1.0).status_code == 200
+        logger.info("Stub server on %s:%d %s", host, port, "started" if ok else "did not answer")
+        return ok
     except Exception as exc:
         logger.warning("Could not start stub server: %s", exc)
         return False
+
+
+_STUB_URL = None   # base URL once this process has a running stub
+
+
+def stub_address():
+    """(host, port) of the tool stub from app_settings tools.stub; None when not configured."""
+    try:
+        from core.config_loader import ConfigLoader
+        stub = (ConfigLoader().get_settings().get("tools") or {}).get("stub") or {}
+    except Exception as exc:
+        logger.warning("tools.stub settings unreadable: %s", exc)
+        return None
+    if not stub.get("host") or not stub.get("port"):
+        return None
+    return str(stub["host"]), int(stub["port"])
+
+
+def ensure_stub():
+    """Base URL of a running stub, started once per process if down; None if not configured or not answering."""
+    global _STUB_URL
+    if _STUB_URL:
+        return _STUB_URL
+    addr = stub_address()
+    if addr is None:
+        logger.warning("tool stub not configured: app_settings tools.stub.host and tools.stub.port")
+        return None
+    host, port = addr
+    if start_stub_server(port, host):
+        _STUB_URL = "http://%s:%d" % (host, port)
+    return _STUB_URL

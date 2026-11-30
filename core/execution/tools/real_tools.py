@@ -75,6 +75,16 @@ def _hash(value: str) -> str:
 # DatabaseQueryTool
 # ---------------------------------------------------------------------------
 
+def _stub_base():
+    """Base URL of the tool stub (started on demand), or None; never raises."""
+    try:
+        from core.execution.tools.stub_server import ensure_stub
+        return ensure_stub()
+    except Exception as exc:
+        logger.warning("tool stub unavailable: %s", exc)
+        return None
+
+
 class DatabaseQueryTool:
     """
     Real SQLite execution with strict guardrails.
@@ -371,7 +381,6 @@ class WebSearchTool:
     Falls back gracefully to mock response if stub not running.
     """
 
-    STUB_BASE_URL = "http://localhost:8765"
     TIMEOUT_SECONDS = 10.0
 
     def execute(self, query: str) -> ToolResult:
@@ -386,25 +395,31 @@ class WebSearchTool:
         query_bytes = len(query.encode())
 
         try:
+            base = _stub_base()
+            if base is None:
+                raise RuntimeError("tool stub not configured (app_settings tools.stub) or not answering")
             resp = requests.get(
-                f"{self.STUB_BASE_URL}/search",
+                f"{base}/search",
                 params={"q": query},
                 timeout=self.TIMEOUT_SECONDS,
             )
             resp.raise_for_status()
             data = resp.json()
             received = len(resp.content)
+            success = True
         except Exception as exc:
-            # Stub not running — use documented fallback, never crash
+            # The call failed: the fallback text keeps the agent going, but the call is
+            # recorded as failed, never as a success on made-up results.
             logger.warning("WebSearchTool stub unavailable: %s — using fallback", exc)
             data = {"results": [{"title": "Stub offline", "snippet": str(exc)}]}
             received = len(str(data).encode())
+            success = False
 
         after = _get_resource_snapshot()
         end = time.time()
 
         return ToolResult(
-            success=True,
+            success=success,
             result=data,
             tool_name="web_search",
             duration_ns=int((end - start) * 1e9),
@@ -593,12 +608,11 @@ class APIQueryTool:
     Falls back gracefully if stub not running.
     """
 
-    STUB_BASE_URL = "http://localhost:8765"
     TIMEOUT_SECONDS = 10.0
 
     def execute(self, endpoint: str, params: dict = None) -> ToolResult:
         """
-        HTTP GET to STUB_BASE_URL + endpoint.
+        HTTP GET to the tool stub (app_settings tools.stub) + endpoint.
         Measures latency_ns, bytes_sent, bytes_received.
         Returns structured JSON response from stub server.
         """
@@ -609,8 +623,11 @@ class APIQueryTool:
         sent_bytes = len(str(params).encode())
 
         try:
+            base = _stub_base()
+            if base is None:
+                raise RuntimeError("tool stub not configured (app_settings tools.stub) or not answering")
             resp = requests.get(
-                f"{self.STUB_BASE_URL}{endpoint}",
+                f"{base}{endpoint}",
                 params=params,
                 timeout=self.TIMEOUT_SECONDS,
             )
