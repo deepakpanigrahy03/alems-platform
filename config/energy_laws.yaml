@@ -1,10 +1,13 @@
 # Energy law catalog (config/energy_laws.yaml). Read by core/validation/energy_laws.py and `alems validate energy`.
 # Plan: PLAN_energy_laws_validation_display.md. Each law: id, group, rule (short formula), name, scope, op (= or <=),
 # tolerance (uJ or ns), unit, and one read only SQL returning (key, left, right) for the selected runs sel(run_id).
+# Ids: group letter + number (R run, P parts, T time, G attempt and goal); permanent, never renumbered or reused;
+# a retired law keeps its id with retired: true. plan: the law number in CATALOG_checks_plain_v1 (new: not in it).
 # A NULL on either side means "not measured" for that row, never a failure.
-version: energy_laws_v1.0
+version: energy_laws_v1.1
 laws:
-  - id: L03
+  - id: R1
+    plan: 3
     group: run
     rule: "package = idle + dynamic"
     name: Package splits into idle and dynamic
@@ -15,7 +18,8 @@ laws:
     sql: |
       SELECT r.run_id, r.pkg_energy_uj, r.baseline_energy_uj + r.dynamic_energy_uj
       FROM runs r JOIN sel USING (run_id)
-  - id: L06
+  - id: R2
+    plan: 6
     group: run
     rule: "GPU = GPU idle + GPU dynamic"
     name: GPU splits into idle and dynamic
@@ -26,7 +30,8 @@ laws:
     sql: |
       SELECT r.run_id, r.gpu_total_energy_uj, r.gpu_baseline_energy_uj + r.gpu_dynamic_energy_uj
       FROM runs r JOIN sel USING (run_id)
-  - id: L08
+  - id: R3
+    plan: 8
     group: run
     rule: "attributed = sum of phases"
     name: Phases make up the measured process
@@ -38,7 +43,8 @@ laws:
       SELECT r.run_id, r.attributed_energy_uj,
              r.planning_energy_uj + r.execution_energy_uj + r.synthesis_energy_uj + r.inter_phase_energy_uj
       FROM runs r JOIN sel USING (run_id)
-  - id: L06c
+  - id: R4
+    plan: 8
     group: run
     rule: "attribution table = run phases"
     name: Attribution table copies the run's phases
@@ -51,7 +57,8 @@ laws:
              r.planning_energy_uj + r.execution_energy_uj + r.synthesis_energy_uj + r.inter_phase_energy_uj,
              a.planning_energy_uj + a.execution_energy_uj + a.synthesis_energy_uj + a.inter_phase_energy_uj
       FROM runs r JOIN sel USING (run_id) JOIN energy_attribution a USING (run_id)
-  - id: L07
+  - id: R5
+    plan: 7
     group: run
     rule: "attributed ≤ dynamic"
     name: Measured process within dynamic
@@ -62,7 +69,8 @@ laws:
     sql: |
       SELECT r.run_id, r.attributed_energy_uj, r.dynamic_energy_uj
       FROM runs r JOIN sel USING (run_id)
-  - id: P01
+  - id: P1
+    plan: new
     group: parts
     rule: "package = sum of parts"
     name: Task parts add up to the package
@@ -74,7 +82,8 @@ laws:
       SELECT p.run_id, SUM(CASE WHEN p.part = 'package' THEN p.gross_uj END),
              SUM(CASE WHEN p.part != 'package' THEN p.gross_uj END)
       FROM run_energy_parts p JOIN sel USING (run_id) WHERE p.window_name = 'task' GROUP BY p.run_id
-  - id: P02
+  - id: P2
+    plan: new
     group: parts
     rule: "package dynamic = sum of part dynamics"
     name: Task dynamic parts add up to package dynamic
@@ -86,7 +95,8 @@ laws:
       SELECT p.run_id, SUM(CASE WHEN p.part = 'package' THEN p.dynamic_uj END),
              SUM(CASE WHEN p.part != 'package' THEN p.dynamic_uj END)
       FROM run_energy_parts p JOIN sel USING (run_id) WHERE p.window_name = 'task' GROUP BY p.run_id
-  - id: P03
+  - id: P3
+    plan: new
     group: parts
     rule: "task package part = run package"
     name: Package part of the task is the run's package energy
@@ -98,7 +108,8 @@ laws:
       SELECT p.run_id, p.gross_uj, r.pkg_energy_uj
       FROM run_energy_parts p JOIN sel USING (run_id) JOIN runs r USING (run_id)
       WHERE p.window_name = 'task' AND p.part = 'package'
-  - id: P04
+  - id: P4
+    plan: new
     group: parts
     rule: "pre package part = run pre task"
     name: Package part before the task is the run's pre task energy
@@ -110,7 +121,8 @@ laws:
       SELECT p.run_id, p.gross_uj, r.pre_task_energy_uj
       FROM run_energy_parts p JOIN sel USING (run_id) JOIN runs r USING (run_id)
       WHERE p.window_name = 'pre' AND p.part = 'package'
-  - id: P05
+  - id: P5
+    plan: new
     group: parts
     rule: "post package part = run post task"
     name: Package part after the task is the run's post task energy
@@ -122,7 +134,8 @@ laws:
       SELECT p.run_id, p.gross_uj, r.post_task_energy_uj
       FROM run_energy_parts p JOIN sel USING (run_id) JOIN runs r USING (run_id)
       WHERE p.window_name = 'post' AND p.part = 'package'
-  - id: L21
+  - id: T1
+    plan: 21
     group: time
     rule: "phase times ≤ task"
     name: Phase times inside the task
@@ -134,7 +147,8 @@ laws:
       SELECT r.run_id, CAST((r.planning_time_ms + r.execution_time_ms + r.synthesis_time_ms) * 1e6 AS INTEGER),
              r.task_duration_ns
       FROM runs r JOIN sel USING (run_id)
-  - id: L21b
+  - id: T2
+    plan: 21
     group: time
     rule: "LLM latency ≤ task"
     name: LLM latency inside the task
@@ -145,7 +159,8 @@ laws:
     sql: |
       SELECT r.run_id, CAST(r.api_latency_ms * 1e6 AS INTEGER), r.task_duration_ns
       FROM runs r JOIN sel USING (run_id)
-  - id: L17
+  - id: G1
+    plan: 17
     group: goal
     rule: "attempt energy = run attributed"
     name: Attempt energy is its run's
@@ -156,7 +171,8 @@ laws:
     sql: |
       SELECT g.attempt_id, g.energy_uj, r.attributed_energy_uj
       FROM goal_attempt g JOIN sel ON sel.run_id = g.run_id JOIN runs r ON r.run_id = g.run_id
-  - id: L17g
+  - id: G2
+    plan: 17
     group: goal
     rule: "attempt GPU = run GPU dynamic"
     name: Attempt GPU energy is its run's GPU dynamic (schema.py goal_attempt.gpu_energy_uj)
@@ -167,7 +183,8 @@ laws:
     sql: |
       SELECT g.attempt_id, g.gpu_energy_uj, r.gpu_dynamic_energy_uj
       FROM goal_attempt g JOIN sel ON sel.run_id = g.run_id JOIN runs r ON r.run_id = g.run_id
-  - id: L18
+  - id: G3
+    plan: 18
     group: goal
     rule: "goal energy = sum of attempts"
     name: Goal energy is its attempts'
@@ -181,7 +198,8 @@ laws:
                                             WHERE goal_id = e.goal_id AND run_id > 0) g)
       FROM goal_execution e
       WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
-  - id: L18g
+  - id: G4
+    plan: 18
     group: goal
     rule: "goal GPU = sum of run GPU"
     name: Goal GPU energy is its runs'
