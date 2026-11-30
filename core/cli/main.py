@@ -101,6 +101,7 @@ def _load_builtin_commands() -> None:
     from core.cli.cmd_profile import handle_profile
     from core.cli.cmd_thermal import handle_thermal
     from core.cli.cmd_validate import handle_validate
+    from core.cli.cmd_show import handle_show
     _COMMANDS["lock"] = handle_lock
     _COMMANDS["dev"] = handle_dev
     _COMMANDS["sandbox"] = handle_sandbox
