@@ -110,6 +110,8 @@ def _rows_for_window(conn, run_id, meters, vals, wall, window):
 
 def compute_energy_parts(run_id, conn):
     """Write the run's energy parts for every window (idempotent: the run's rows are replaced)."""
+    if conn is None:
+        return 0                     # no store connection (test fakes, dry paths): nothing to write
     if not _has(conn, "run_energy_parts") or not _has(conn, "run_boundary_reads"):
         return 0
     meters = _meters(conn, run_id)
