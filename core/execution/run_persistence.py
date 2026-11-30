@@ -922,6 +922,11 @@ class RunPersistenceService:
             from core.attribution.energy_parts import compute_energy_parts
             compute_energy_parts(run_id, conn=db.db.conn)           # step 4b: energy per part and window
             populate_ttft_tpot(run_id, conn=db.db.conn)              # step 5: token timing metrics
+            # step 4c: attempt and goal follow this run's final attributed energy (laws L17, L18)
+            from core.attribution.legacy_v1 import goal_execution_etl as _gee
+            for (_gid,) in db.db.conn.execute(
+                    "SELECT DISTINCT goal_id FROM goal_attempt WHERE run_id = ?", (run_id,)).fetchall():
+                _gee.process_one(_gid, db.db.conn)
 
 
     def _apply_duration_fix(self, run_id: int, result: dict) -> None:
