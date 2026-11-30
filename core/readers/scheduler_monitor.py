@@ -339,7 +339,8 @@ class SchedulerMonitor(SchedulerMonitorABC):
         self._last_sample_time_ns = start_mono
         self._pid = pid
         self._last_ticks = self._read_cpu_ticks()
-        self._last_proc_ticks = self._read_proc_ticks(pid) if pid else None
+        self._last_proc_ticks, self._last_proc_stime = (
+            self._read_proc_times(pid) if pid else (None, None))
 
         logger.debug(
             f"Interrupt sampling started - epoch: {start_epoch}, mono: {start_mono}"
@@ -380,12 +381,26 @@ class SchedulerMonitor(SchedulerMonitorABC):
                             "system": int(fields[3]),
                             "nice":   int(fields[2]),
                             "idle":   int(fields[4]),
+                            # irq and softirq from the same read (fields 6, 7); None on a short line, never 0
+                            "irq":     int(fields[6]) if len(fields) > 7 else None,
+                            "softirq": int(fields[7]) if len(fields) > 7 else None,
                             "total":  sum(int(x) for x in fields[1:]),
                         }
         except Exception as e:
             logger.debug("Failed to read CPU ticks from /proc/stat: %s", e)
  
         return {"user": 0, "system": 0, "idle": 0, "total": 0}
+
+    def _read_proc_times(self, pid):
+        """(utime + stime, stime) from one /proc/[pid]/stat read; (None, None) when unknown (MIC-1)."""
+        if not pid:
+            return None, None
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                parts = f.read().split()
+            return int(parts[13]) + int(parts[14]), int(parts[14])
+        except Exception:
+            return None, None
 
     def _read_proc_ticks(self, pid: int) -> int:
         """Read utime+stime from /proc/[pid]/stat. Returns None when unknown (MIC-1)."""
@@ -407,7 +422,8 @@ class SchedulerMonitor(SchedulerMonitorABC):
         self._last_interrupt_counts = self._read_total_interrupts()
         self._last_ticks = self._read_cpu_ticks()
         pid = getattr(self, "_pid", None)
-        self._last_proc_ticks = self._read_proc_ticks(pid) if pid else None
+        self._last_proc_ticks, self._last_proc_stime = (
+            self._read_proc_times(pid) if pid else (None, None))
 
         logger.debug("Interrupt samples reset for new run (start times preserved)")
 
@@ -470,7 +486,8 @@ class SchedulerMonitor(SchedulerMonitorABC):
             # --------------------------------------------------------
             time_delta_s   = (sample_start_ns - self._last_sample_time_ns) / 1e9
 
-            current_proc_ticks = self._read_proc_ticks(self._pid) if self._pid else None
+            current_proc_ticks, current_proc_stime = (
+                self._read_proc_times(self._pid) if self._pid else (None, None))
             if time_delta_s > 0:
                 interrupts_raw = current_interrupts - self._last_interrupt_counts
                 rate           = interrupts_raw / time_delta_s
@@ -511,6 +528,12 @@ class SchedulerMonitor(SchedulerMonitorABC):
                     "total_ticks_end":    current_ticks.get("total", 0),
                     "proc_ticks_start":   self._last_proc_ticks,
                     "proc_ticks_end":     current_proc_ticks,
+                    "irq_ticks_start":     self._last_ticks.get("irq"),
+                    "irq_ticks_end":       current_ticks.get("irq"),
+                    "softirq_ticks_start": self._last_ticks.get("softirq"),
+                    "softirq_ticks_end":   current_ticks.get("softirq"),
+                    "proc_stime_start":    getattr(self, "_last_proc_stime", None),
+                    "proc_stime_end":      current_proc_stime,
                 })
  
         # --------------------------------------------------------
@@ -520,6 +543,7 @@ class SchedulerMonitor(SchedulerMonitorABC):
         self._last_sample_time_ns   = sample_start_ns   # use start for consistency
         self._last_ticks            = current_ticks
         self._last_proc_ticks       = current_proc_ticks
+        self._last_proc_stime       = current_proc_stime
 
     def stop_interrupt_sampling(self) -> list:
         """Stop and return interrupt samples."""

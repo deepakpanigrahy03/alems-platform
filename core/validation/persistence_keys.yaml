@@ -37,6 +37,7 @@ tables:
   # validation records (one per run and source, reader or check)
   energy_validation_dcgm_coverage:          {link: run, key: [run_id, source]}
   run_boundary_reads:                       {link: run, key: unique_index}
+  run_energy_parts:                         {link: run, key: unique_index}
   energy_validation_gpu_mem_traffic_runs:   {link: run, key: unique_index}
   energy_validation_gpu_mem_traffic_samples: {link: run, key: [run_id, reader, t_start_ns]}
   energy_validation_kernel_traffic_passes:  {link: run, run_columns: [matched_run_id], key: [matched_run_id, config_sha256, started_utc_ns], allow_null_link: true}

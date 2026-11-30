@@ -597,9 +597,15 @@ def _compute_v4(conn, run_id, _own_conn):
     if window is None or run["baseline_energy_uj"] is None or not run["duration_ns"]:
         return _done({"error": "run %d: task window or baseline unknown" % run_id})
     t0, t1 = window
-    # Baseline power of the run (same baseline as runs.dynamic_energy_uj).
-    p_base_w = run["baseline_energy_uj"] / run["duration_ns"] * 1e3
-    readings = AE.load_readings(conn, run_id, _get_cpu_package_domain_id(conn))
+    # Split base: the CPU meters with their own idle (mean - 2 sigma each). A machine
+    # without a CPU meter splits the package with the run baseline, as before.
+    cpu = AE.load_cpu_readings(conn, run_id)
+    if cpu is not None:
+        readings, p_base_w, split_base = cpu
+    else:
+        p_base_w = run["baseline_energy_uj"] / run["duration_ns"] * 1e3
+        readings = AE.load_readings(conn, run_id, _get_cpu_package_domain_id(conn))
+        split_base = "package"
     if not readings:
         AE.record_method(conn, run_id, run["attributed_energy_uj"],
                          {"model": AE.MODEL_VERSION, "reason": "no package readings"},
@@ -672,7 +678,14 @@ def _compute_v4(conn, run_id, _own_conn):
     if AE._has_table(conn, "goal_attempt"):
         conn.execute("UPDATE goal_attempt SET energy_uj = ? WHERE run_id = ?", (run_uj, run_id))
     task_ns = max(1, t1 - t0)
-    params = {"model": AE.MODEL_VERSION, "reading_interval": "timestamp is the tick end",
+    # Host interrupt share of the split base (irq + softirq / busy), same rule, no fallback share.
+    irq = AE.window_energy(AE.contributions(readings, AE.load_ticks(conn, run_id, "irq"),
+                                            p_base_w, None), t0, t1)
+    params = {"model": AE.MODEL_VERSION, "task_ns": task_ns, "split_base": split_base,
+              "split_idle_w": p_base_w, "split_dynamic_uj": int(round(task["dynamic"])),
+              "busy_ticks": AE.busy_ticks_label(conn, run_id),
+              "interrupt_uj": None if irq["value"] is None else int(round(irq["value"])),
+              "reading_interval": "timestamp is the tick end",
               "readings_in_task": sum(1 for c in contribs if c[1] > t0 and c[0] < t1),
               "edge_readings_split": task["edge_readings"],
               "share_inferred_ns": task["inferred_ns"], "unmeasured_ns": task["uncovered_ns"],

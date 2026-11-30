@@ -901,7 +901,9 @@ CREATE TABLE IF NOT EXISTS energy_domains (
     is_cumulative         BOOLEAN NOT NULL DEFAULT 1,
     unit                  TEXT    NOT NULL DEFAULT 'uj',
     reader_keys           TEXT,
-    legacy_column         TEXT
+    legacy_column         TEXT,
+    split_role            TEXT CHECK (split_role IS NULL OR split_role IN
+                          ('cpu', 'gpu', 'memory', 'other', 'view'))  -- v136, s025
 );
 """
  
@@ -1622,6 +1624,14 @@ CREATE TABLE IF NOT EXISTS interrupt_samples (
     sample_start_ns      INTEGER,   -- epoch ns at sample start (explicit)
     sample_end_ns        INTEGER,   -- epoch ns at sample end (= timestamp_ns)
     interval_ns          INTEGER,   -- exact elapsed ns for this sample
+    irq_ticks_start      INTEGER,   -- /proc/stat irq ticks at interval start (v136)
+    irq_ticks_end        INTEGER,   -- /proc/stat irq ticks at interval end (v136)
+    softirq_ticks_start  INTEGER,   -- /proc/stat softirq ticks at interval start (v136)
+    softirq_ticks_end    INTEGER,   -- /proc/stat softirq ticks at interval end (v136)
+    proc_stime_start     INTEGER,   -- /proc/[pid]/stat stime at interval start (v136)
+    proc_stime_end       INTEGER,   -- /proc/[pid]/stat stime at interval end (v136)
+    server_usage_usec_start INTEGER, -- serving engine cgroup cpu.stat usage_usec (v136)
+    server_usage_usec_end   INTEGER, -- NULL until the server runs in its own cgroup
     FOREIGN KEY(run_id) REFERENCES runs(run_id)
 );
 CREATE INDEX IF NOT EXISTS idx_interrupt_run_time ON interrupt_samples(run_id, timestamp_ns);
@@ -3964,6 +3974,29 @@ CREATE TABLE IF NOT EXISTS run_boundary_reads (
     PRIMARY KEY (run_id, mark, source, native_key)
 );
 CREATE INDEX IF NOT EXISTS idx_run_boundary_reads_run ON run_boundary_reads(run_id);
+"""
+
+
+# =============================================================================
+# run_energy_parts
+# Core table (migration v137_run_energy_parts.sql, same DDL there, SC-2).
+# Energy per part and window from the boundary reads; written by core/attribution/energy_parts.py.
+# =============================================================================
+CREATE_RUN_ENERGY_PARTS = """
+CREATE TABLE IF NOT EXISTS run_energy_parts (
+    run_id        INTEGER NOT NULL REFERENCES runs(run_id),
+    window_name   TEXT    NOT NULL CHECK(window_name IN ('pre', 'task', 'post')),
+    part          TEXT    NOT NULL CHECK(part IN ('package', 'cpu', 'gpu', 'memory', 'other', 'soc_rest')),
+    gross_uj      INTEGER,          -- counter at window end - counter at window start, summed over meters
+    idle_uj       INTEGER,          -- sum of max(0, mean - 2 sigma) x window length; NULL if a meter has no idle
+    dynamic_uj    INTEGER,          -- gross - idle, signed; NULL when idle is NULL
+    window_ns     INTEGER NOT NULL, -- window length from the mark wall stamps
+    meters        TEXT,             -- energy_domains names used, joined by '+'
+    method_id     TEXT    NOT NULL DEFAULT 'energy_parts_v1',
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (run_id, window_name, part)
+);
+CREATE INDEX IF NOT EXISTS idx_run_energy_parts_run ON run_energy_parts(run_id);
 """
 
 CREATE_SCHEMA_NAMESPACE_TABLES = """

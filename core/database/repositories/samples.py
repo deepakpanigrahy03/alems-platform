@@ -545,9 +545,19 @@ class SamplesRepository:
                 system_ticks_start, system_ticks_end,
                 total_ticks_start,  total_ticks_end,
                 proc_ticks_start,   proc_ticks_end,
-                nice_ticks_start,   nice_ticks_end
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                nice_ticks_start,   nice_ticks_end%s
+            ) VALUES (%s)
         """
+        # Columns added by v136 are written only where the store has them, so a store
+        # migrated later keeps working today (before v136 they are simply not written).
+        rows = self.db.execute("PRAGMA table_info(interrupt_samples)")
+        rows = rows.fetchall() if hasattr(rows, "fetchall") else rows
+        have = {(r["name"] if isinstance(r, dict) else r[1]) for r in rows}
+        extra = [c for c in ("irq_ticks_start", "irq_ticks_end", "softirq_ticks_start",
+                             "softirq_ticks_end", "proc_stime_start", "proc_stime_end",
+                             "server_usage_usec_start", "server_usage_usec_end") if c in have]
+        query = query % ("".join(",\n                " + c for c in extra),
+                         ", ".join("?" * (17 + len(extra))))
 
         for s in samples:
             self.db.execute(
@@ -570,7 +580,7 @@ class SamplesRepository:
                     s.get("proc_ticks_end"),
                     s.get("nice_ticks_start"),
                     s.get("nice_ticks_end"),
-                ),
+                ) + tuple(s.get(c) for c in extra),
             )
 
     # =========================================================================

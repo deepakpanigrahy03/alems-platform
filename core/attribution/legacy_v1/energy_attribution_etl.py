@@ -536,6 +536,43 @@ def _get_thermal_penalty(
     return penalty_uj, throttled_ms
 
 
+def _provider_is_local(provider):
+    """is_local of the run's provider from models.yaml: True, False, or None when unknown."""
+    if not provider:
+        return None
+    from core.models_loader import get_provider
+    meta = (get_provider(provider) or {}).get("provider_meta")
+    if not meta or meta.get("is_local") is None:
+        return None
+    return bool(meta["is_local"])
+
+
+def _v4_params(cursor: sqlite3.Cursor, run_id: int) -> dict:
+    """Parameters of the run's attributed energy v4 method record; {} when missing."""
+    import json
+    from core.attribution.attributed_energy import METHOD_ID
+    try:
+        row = cursor.execute(
+            "SELECT parameters_used FROM measurement_methodology "
+            "WHERE run_id = ? AND metric_id = 'attributed_energy_uj' AND method_id = ?",
+            (run_id, METHOD_ID)).fetchone()
+    except sqlite3.OperationalError:
+        return {}
+    if not row or not row[0]:
+        return {}
+    return json.loads(row[0])
+
+
+def _measured_share_coverage_pct(cursor: sqlite3.Cursor, run_id: int):
+    """% of the task window whose readings have a measured process share (v4 method record); NULL if unknown."""
+    p = _v4_params(cursor, run_id)
+    task_ns = p.get("task_ns")
+    inferred, unmeasured = p.get("share_inferred_ns"), p.get("unmeasured_ns")
+    if not task_ns or inferred is None or unmeasured is None:
+        return None
+    return round(100.0 * (1.0 - (inferred + unmeasured) / float(task_ns)), 2)
+
+
 def _int_or_none(value):
     """Return int(value), or None when the value was not measured."""
     return None if value is None else int(value)
@@ -769,9 +806,9 @@ def _compute_attribution(run: dict, cursor: sqlite3.Cursor, conn: sqlite3.Connec
     # ── cpu_fraction: workload share of total CPU ticks (from Chunk 3) ───────
     cpu_fraction = float(run.get("cpu_fraction") or 0.0)
  
-    # ── attributed energy: fraction of dynamic energy belonging to workload ──
-    # Already computed at capture time: cpu_fraction × dynamic_energy_uj
-    attributed = int(run.get("attributed_energy_uj") or pkg)
+    # ── attributed energy: v4, written by phase_attribution_etl first ──────
+    # Unknown stays NULL; every field built from it is NULL then too.
+    attributed = _int_or_none(run.get("attributed_energy_uj"))
     
  
     # ── LLM API wait energy (novel finding) ──────────────────────────────────
@@ -786,16 +823,21 @@ def _compute_attribution(run: dict, cursor: sqlite3.Cursor, conn: sqlite3.Connec
     # Fallback to time-fraction when timestamps NULL (older runs).
     api_latency_ms = _get_api_latency_ms(cursor, run_id)
     provider       = run.get("provider")
-    llm_energy = get_llm_energy_from_samples(
-        cursor         = cursor,
-        run_id         = run_id,
-        attributed     = attributed,
-        cpu_fraction   = cpu_fraction,
-        duration_ms    = duration_ms,
-        api_latency_ms = api_latency_ms,
-        compute_ms     = compute_ms,
-        provider       = provider,
-    )
+    if attributed is None:
+        llm_energy = {"llm_wait_uj": None, "llm_compute_uj": None,
+                      "orchestration_uj": None,
+                      "attribution_method": "no_attributed_energy"}
+    else:
+        llm_energy = get_llm_energy_from_samples(
+            cursor         = cursor,
+            run_id         = run_id,
+            attributed     = attributed,
+            cpu_fraction   = cpu_fraction,
+            duration_ms    = duration_ms,
+            api_latency_ms = api_latency_ms,
+            compute_ms     = compute_ms,
+            provider       = provider,
+        )
     llm_wait_uj       = llm_energy["llm_wait_uj"]
     application_uj    = llm_energy["llm_compute_uj"]
     orchestration_uj  = llm_energy["orchestration_uj"]
@@ -808,24 +850,23 @@ def _compute_attribution(run: dict, cursor: sqlite3.Cursor, conn: sqlite3.Connec
 
     # network_wait: RAPL slice over [request_start_ns → first_token_time_ns]
     # Falls back to time-fraction if timestamps unavailable (pre-migration-038)
-    network_wait_uj = _get_network_wait_energy_uj(cursor, run_id, cpu_fraction)
+    # Local endpoint: no network, so NULL. Unknown provider: NULL.
+    # Remote endpoint: batch 2 replaces this with A(W) over the LLM call windows.
+    network_wait_uj = (_get_network_wait_energy_uj(cursor, run_id, cpu_fraction)
+                       if _provider_is_local(provider) is False else None)
  
     # io_wait: time-fraction against attributed (not pkg — BUG-E2 fix)
-    io_wait_uj = _get_io_wait_energy_uj(cursor, run_id, attributed, duration_ms)
+    io_wait_uj = (None if attributed is None else
+                  _get_io_wait_energy_uj(cursor, run_id, attributed, duration_ms))
 
-    # Memory pressure: page_faults × 10µJ constant (INFERRED heuristic)
-    # 10µJ = empirical cost of TLB miss + page fill on x86 at 3GHz
-    page_faults        = int(run.get("minor_page_faults") or 0)
-    memory_pressure_uj = page_faults * 10  # µJ per fault
+    # Memory pressure: no measured basis (was page faults x an invented 10 uJ)
+    memory_pressure_uj = None
 
     # Cache/DRAM attributable energy
     cache_dram_uj = _get_cache_dram_energy(cursor, run_id, dram)
 
-    # Disk energy: proportional to bytes transferred vs capacity proxy
-    # Simple estimate: disk_read+write bytes × 0.1 µJ/KB (INFERRED)
-    disk_read  = int(run.get("disk_read_bytes_total")  or 0)
-    disk_write = int(run.get("disk_write_bytes_total") or 0)
-    disk_uj    = int((disk_read + disk_write) / 1024 * 0.1)
+    # Disk energy: no measured basis (was bytes x an invented 0.1 uJ per KB)
+    disk_uj = None
 
     # ── L3: Phase energy — from orchestration_events (Chunk 5 ETL) ───────────
     phase_energy = _get_phase_energy(cursor, run_id)
@@ -839,20 +880,19 @@ def _compute_attribution(run: dict, cursor: sqlite3.Cursor, conn: sqlite3.Connec
     # baseline_energy_uj already computed at capture time: P_idle_min × duration
     # dynamic_energy_uj = pkg - baseline (workload above idle)
     # background = dynamic energy NOT attributed to our process
-    baseline_uj   = int(run.get("baseline_energy_uj")  or 0)
-    dynamic_uj    = int(run.get("dynamic_energy_uj")   or 0)
-    attributed_uj = int(run.get("attributed_energy_uj") or 0)
-    background_uj = max(0, dynamic_uj - attributed_uj)
+    baseline_uj = _int_or_none(run.get("baseline_energy_uj"))
+    # Dynamic energy of the split base (CPU meters, or package without a CPU meter) in the
+    # task window, from the v4 method record: the same energy attributed energy splits.
+    v4 = _v4_params(cursor, run_id)
+    dynamic_uj  = _int_or_none(v4.get("split_dynamic_uj"))
+    # Dynamic energy not attributed to the task process (signed)
+    background_uj = (None if dynamic_uj is None or attributed is None
+                     else dynamic_uj - attributed)
 
-    # Interrupt and scheduler energy — INFERRED from rates
-    # interrupt_energy ≈ interrupt_rate × 0.5µJ/interrupt × duration_s
-    duration_s     = duration_ms / 1000.0
-    interrupt_rate = float(run.get("interrupt_rate") or 0)
-    interrupt_uj   = int(interrupt_rate * 0.5 * duration_s)
-
-    ctx_switches   = int(run.get("total_context_switches") or 0)
-    # Context switch cost ≈ 1µJ each (INFERRED — kernel + TLB flush)
-    scheduler_uj   = ctx_switches * 1
+    # Host interrupt share of the split base's dynamic energy: (irq + softirq) / busy ticks,
+    # v4 rule. A machine category, not a cost caused by the task. Scheduler cost has no counter.
+    interrupt_uj = _int_or_none(v4.get("interrupt_uj"))
+    scheduler_uj = None
 
     # ── Thermal penalty (time-weighted) ──────────────────────────────────────
     thermal_penalty_uj, thermal_ms = _get_thermal_penalty(cursor, run_id, pkg)
@@ -870,26 +910,15 @@ def _compute_attribution(run: dict, cursor: sqlite3.Cursor, conn: sqlite3.Connec
     )
 
     # ── Residual: unattributed energy ────────────────────────────────────────
-    # Sum of all explicitly attributed energy
-    total_attributed = (
-        core + dram + uncore
-        + background_uj
-        + network_wait_uj + io_wait_uj + disk_uj + memory_pressure_uj
-        + llm_wait_uj
-        + orchestration_uj
-        + application_uj
-        + thermal_penalty_uj
-    )
-    unattributed_uj = max(0, pkg - total_attributed)
+    # Dynamic energy above idle that no measured share gives to the task (signed).
+    unattributed_uj = (None if dynamic_uj is None or attributed is None
+                       else dynamic_uj - attributed)
     # v3 (chunk 45): signed residual between run attribution and phase estimates
     from core.attribution.legacy_v1.phase_attribution_etl import phase_residual
     attribution_residual_uj = phase_residual(conn, run["run_id"])
 
-    # Attribution coverage: % of pkg energy we can explain
-    coverage_pct = (
-        round((pkg - unattributed_uj) / pkg * 100, 2)
-        if pkg > 0 else None
-    )
+    # Coverage: % of the task window whose readings have a measured process share
+    coverage_pct = _measured_share_coverage_pct(cursor, run_id)
 
     return {
         "run_id":                          run_id,
