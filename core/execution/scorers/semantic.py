@@ -37,7 +37,8 @@ def _try_load_shared_model():
     global _SHARED_MODEL, _SHARED_UTIL, _USE_EMBEDDINGS
     try:
         from sentence_transformers import SentenceTransformer, util
-        _SHARED_MODEL = SentenceTransformer("all-MiniLM-L6-v2")
+        # Model and device from config: a scorer on the GPU being measured held its counters (pravaha busy, B4)
+        _SHARED_MODEL = SentenceTransformer(*_model_and_device())
         _SHARED_UTIL = util
         _USE_EMBEDDINGS = True
         logger.debug("SemanticScorer: sentence-transformers loaded (singleton)")
@@ -143,3 +144,14 @@ class SemanticScorer(ScorerABC):
             f"(intersection={len(intersection)} union={len(union)})"
         )
         return (score, _TOKEN_OVERLAP_CONFIDENCE, reasoning)
+
+
+def _model_and_device():
+    """(model name, device) for the semantic scorer from config/scorers.yaml; cpu unless the config says otherwise."""
+    from pathlib import Path
+    import yaml
+    path = Path(__file__).resolve().parents[3] / "config" / "scorers.yaml"
+    with open(path, encoding="utf-8") as fh:
+        cfg = (yaml.safe_load(fh) or {}).get("semantic") or {}
+    # Never the measured GPU by default: device must be set explicitly to use one
+    return cfg["model"], cfg.get("device", "cpu")

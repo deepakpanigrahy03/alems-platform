@@ -1,0 +1,5 @@
+# Scorer settings (read by core/execution/scorers). A scorer runs inside the measured process, so it must not
+# load anything onto the GPU being measured: a semantic model on CUDA held the GPU counters for the rest of a batch.
+semantic:
+  model: all-MiniLM-L6-v2
+  device: cpu
