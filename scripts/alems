@@ -398,7 +398,7 @@ print(resolve_store())
         ;;
 
     # ── PYTHON CLI COMMANDS (delegated to core/cli) ───────────────────
-    lock|sandbox|engine|plugins|sequence|profile|thermal)
+    lock|sandbox|engine|plugins|sequence|profile|thermal|show)
         _python_cli "$CMD" "$@"
         exit $?
         ;;
@@ -429,6 +429,11 @@ print(resolve_store())
                 python3 scripts/tools/validate_error_codes.py "$@"
                 ;;
             energy)
+                # Energy law catalog (config/energy_laws.yaml): every law over the selected runs
+                _python_cli validate energy "$@"
+                ;;
+            chain)
+                # Older chain validator (JSON facts per experiment), kept until its checks are mapped to the laws
                 python3 scripts/validate_energy_chain_v2.py "$@"
                 ;;
             phase)
