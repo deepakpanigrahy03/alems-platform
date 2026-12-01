@@ -10,7 +10,7 @@ energy_show_console.py and energy_show_html.py; render_console and render_html b
 
 Author: Deepak Panigrahy
 Date: 2026-11-30
-Version: 3.0.1
+Version: 3.0.2
 """
 import sqlite3
 
@@ -118,7 +118,8 @@ def _law_mark(law, rows, err, exclusions):
     if any(r[3] == el.EXCLUDED for r in rows):
         reason = next((rs for _, laws, rs in exclusions if law["id"] in laws), "")
         return law, "·", "excluded: %s" % reason, ""
-    return law, (mark if ok else "·"), ("" if ok else "not measured"), ""
+    # A law that cannot hold for some runs says why in the catalog (not_applicable); otherwise data is missing
+    return law, (mark if ok else "·"), ("" if ok else law.get("not_applicable") or "not measured"), ""
 
 
 def _law_marks(laws, exclusions=()):
