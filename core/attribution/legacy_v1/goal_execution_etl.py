@@ -64,6 +64,9 @@ def process_one(goal_id: int, conn) -> None:
              AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = goal_attempt.run_id)""",
         (goal_id,),
     )
+    # Task energy by the A-LEMS standard (task_energy_v1): attempts and goal, from the same runs.
+    from core.attribution.task_energy import refresh_goal as _refresh_task_energy
+    _refresh_task_energy(goal_id, conn)
 
     # Load all attempts for energy summation
     attempts = conn.execute(

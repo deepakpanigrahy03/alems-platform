@@ -98,6 +98,7 @@ nav:
     - Experiment Classification: research/experiment-classification.md
     - Goal Execution: research/goal-execution.md
     - Energy Accounting: research/energy-accounting.md
+    - Task Energy Standard: research/task-energy-standard.md
     - Invariant Catalog: research/invariants.md
     - Output Quality: research/output-quality.md
     - Tool Failure: research/tool-failure.md
@@ -121,6 +122,7 @@ nav:
     - Provider Registry: reference/provider-registry.md
     - Task Registry: reference/task-registry.md
     - CLI Reference: reference/cli-reference.md
+    - Energy Laws: reference/energy-laws.md
     - DB Path Resolution: reference/db-path-resolution.md
     - Provider Debugging: reference/provider-debugging.md
     - Data Dictionary: reference/data-dictionary.md

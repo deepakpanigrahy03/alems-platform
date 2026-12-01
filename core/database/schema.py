@@ -395,6 +395,13 @@ CREATE TABLE IF NOT EXISTS goal_execution (
     updated_at              TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     created_at              TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     winning_attempt_id      INTEGER,  -- direct FK to winning attempt; backfilled by v099
+    -- task energy by the A-LEMS standard task_energy_v1 (v138); total_energy_uj above stays attributed (agent CPU)
+    task_energy_uj            INTEGER,  -- SoC: sum over distinct runs of package gross over the task window
+    task_dynamic_uj           INTEGER,  -- marginal: sum of package dynamic (above measured idle)
+    task_energy_successful_uj INTEGER,  -- the winning attempt's task energy; 0 when no attempt succeeded
+    task_energy_overhead_uj   INTEGER,  -- failed attempts: task_energy_uj - task_energy_successful_uj
+    wall_energy_uj            INTEGER,  -- wall (DC input) gross over the task windows
+    wall_dynamic_uj           INTEGER,  -- wall above measured idle
     FOREIGN KEY (exp_id)              REFERENCES experiments(exp_id),
     FOREIGN KEY (winning_run_id)      REFERENCES runs(run_id),
     FOREIGN KEY (winning_attempt_id)  REFERENCES goal_attempt(attempt_id)
@@ -461,6 +468,11 @@ CREATE TABLE IF NOT EXISTS goal_attempt (
     failure_type            TEXT,     -- fine-grained failure classification
     -- GPU PP1 energy for this attempt — NULL on non-Tiger-Lake platforms
     gpu_energy_uj           INTEGER,  -- gpu_dynamic_energy_uj from runs for this attempt
+    -- task energy by the A-LEMS standard task_energy_v1 (v138), copied from the attempt's run
+    task_energy_uj          INTEGER,  -- runs.pkg_energy_uj (SoC gross over the task window)
+    task_dynamic_uj         INTEGER,  -- runs.dynamic_energy_uj
+    wall_energy_uj          INTEGER,  -- runs.wall_energy_uj
+    wall_dynamic_uj         INTEGER,  -- runs.wall_dynamic_uj
     UNIQUE(goal_id, attempt_number),
     FOREIGN KEY (goal_id) REFERENCES goal_execution(goal_id),
     FOREIGN KEY (run_id)  REFERENCES runs(run_id)
@@ -1373,6 +1385,10 @@ CREATE TABLE IF NOT EXISTS runs (
     gpu_total_energy_uj           INTEGER,  -- SUM(gpu_energy_uj) over all energy_samples for run
     gpu_baseline_energy_uj        INTEGER,  -- baseline_rate_gpu_uj_per_ns * run_duration_ns
     gpu_dynamic_energy_uj         INTEGER,  -- gpu_total_energy_uj - gpu_baseline_energy_uj
+    wall_energy_uj                INTEGER,  -- v138: wall meter (DC_INPUT) readings summed over the task window
+    wall_idle_uj                  INTEGER,  -- v138: max(0, mean - 2 sigma) of the wall meter's idle x task window
+    wall_dynamic_uj               INTEGER,  -- v138: wall_energy_uj - wall_idle_uj
+    wall_method                   TEXT,     -- v138: task_energy_v1:<meter name>
     gpu_pct_of_pkg                REAL,     -- gpu_dynamic_energy_uj / dynamic_energy_uj * 100
     gpu_attribution_method        TEXT,     -- ETL populated: exclusive|utilization|none (15-C)
     gpu_count                     INTEGER DEFAULT 0,  -- GPUs detected at run time

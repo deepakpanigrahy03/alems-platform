@@ -1,10 +1,10 @@
 # Energy law catalog (config/energy_laws.yaml). Read by core/validation/energy_laws.py and `alems validate energy`.
 # Plan: PLAN_energy_laws_validation_display.md. Each law: id, group, rule (short formula), name, scope, op (= or <=),
-# tolerance (uJ or ns), unit, and one read only SQL returning (key, left, right) for the selected runs sel(run_id).
-# Ids: group letter + number (R run, P parts, T time, G attempt and goal); permanent, never renumbered or reused;
+# tolerance (uJ or ns; tolerance_pct: percent of |right| when larger), unit, and one read only SQL returning (key, left, right[, row tolerance]) for the selected runs sel(run_id).
+# Ids: group letter + number (R run, P parts, W wall, T time, G attempt and goal); permanent, never renumbered or reused;
 # a retired law keeps its id with retired: true. plan: the law number in CATALOG_checks_plain_v1 (new: not in it).
 # A NULL on either side means "not measured" for that row, never a failure.
-version: energy_laws_v1.1
+version: energy_laws_v1.4
 laws:
   - id: R1
     plan: 3
@@ -69,6 +69,21 @@ laws:
     sql: |
       SELECT r.run_id, r.attributed_energy_uj, r.dynamic_energy_uj
       FROM runs r JOIN sel USING (run_id)
+  - id: R6
+    plan: new
+    group: run
+    rule: "CPU split base = CPU dynamic"
+    name: The CPU split shares the CPU meters' dynamic energy, not the package's (catches the old package split). The split sums readings, the part uses counters, so they may differ by up to one reading at each edge of the task (per row tolerance = 2 reading intervals x CPU power)
+    scope: run
+    op: "="
+    tolerance: 1000
+    tolerance_pct: 1
+    unit: uJ
+    sql: |
+      SELECT r.run_id, r.attributed_energy_uj + a.unattributed_energy_uj, p.dynamic_uj,
+             2.0 * (SELECT MAX(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id) * p.gross_uj / p.window_ns
+      FROM runs r JOIN sel USING (run_id) JOIN energy_attribution a USING (run_id)
+      JOIN run_energy_parts p ON p.run_id = r.run_id AND p.window_name = 'task' AND p.part = 'cpu'
   - id: P1
     plan: new
     group: parts
@@ -80,7 +95,7 @@ laws:
     unit: uJ
     sql: |
       SELECT p.run_id, SUM(CASE WHEN p.part = 'package' THEN p.gross_uj END),
-             SUM(CASE WHEN p.part != 'package' THEN p.gross_uj END)
+             SUM(CASE WHEN p.part IN ('cpu', 'gpu', 'memory', 'other', 'soc_rest') THEN p.gross_uj END)
       FROM run_energy_parts p JOIN sel USING (run_id) WHERE p.window_name = 'task' GROUP BY p.run_id
   - id: P2
     plan: new
@@ -93,7 +108,7 @@ laws:
     unit: uJ
     sql: |
       SELECT p.run_id, SUM(CASE WHEN p.part = 'package' THEN p.dynamic_uj END),
-             SUM(CASE WHEN p.part != 'package' THEN p.dynamic_uj END)
+             SUM(CASE WHEN p.part IN ('cpu', 'gpu', 'memory', 'other', 'soc_rest') THEN p.dynamic_uj END)
       FROM run_energy_parts p JOIN sel USING (run_id) WHERE p.window_name = 'task' GROUP BY p.run_id
   - id: P3
     plan: new
@@ -134,6 +149,71 @@ laws:
       SELECT p.run_id, p.gross_uj, r.post_task_energy_uj
       FROM run_energy_parts p JOIN sel USING (run_id) JOIN runs r USING (run_id)
       WHERE p.window_name = 'post' AND p.part = 'package'
+  - id: P6
+    plan: new
+    group: parts
+    rule: "CPU_GPU rail ≈ CPU + GPU counters"
+    name: The sampled CPU_GPU rail agrees with the CPU and GPU counters over the task (two independent meters); readings at the task edges may fall outside, so per row tolerance = 2 reading intervals x power
+    scope: run
+    op: "="
+    tolerance: 1000
+    tolerance_pct: 2
+    unit: uJ
+    sql: |
+      SELECT r.run_id,
+        (SELECT SUM(d.energy_uj) FROM energy_samples_v2 s JOIN energy_sample_domains d ON d.sample_id = s.sample_id
+          WHERE s.run_id = r.run_id AND d.domain_id = (SELECT domain_id FROM energy_domains WHERE name = 'CPU_GPU')
+            AND s.timestamp_ns > (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't0' LIMIT 1)
+            AND s.timestamp_ns <= (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't1' LIMIT 1)),
+        (SELECT SUM(gross_uj) FROM run_energy_parts WHERE run_id = r.run_id AND window_name = 'task' AND part IN ('cpu', 'gpu')),
+        2.0 * (SELECT MAX(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id) * (SELECT SUM(gross_uj) FROM run_energy_parts WHERE run_id = r.run_id AND window_name = 'task' AND part IN ('cpu', 'gpu'))
+          / ((SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't1' LIMIT 1)
+             - (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't0' LIMIT 1))
+      FROM runs r JOIN sel USING (run_id)
+  - id: P7
+    plan: new
+    group: parts
+    rule: "SOC_PKG rail ≈ package counter"
+    name: The sampled SOC_PKG rail agrees with the package counter over the task (two independent meters); per row tolerance = 2 reading intervals x power
+    scope: run
+    op: "="
+    tolerance: 1000
+    tolerance_pct: 2
+    unit: uJ
+    sql: |
+      SELECT r.run_id,
+        (SELECT SUM(d.energy_uj) FROM energy_samples_v2 s JOIN energy_sample_domains d ON d.sample_id = s.sample_id
+          WHERE s.run_id = r.run_id AND d.domain_id = (SELECT domain_id FROM energy_domains WHERE name = 'SOC_PKG')
+            AND s.timestamp_ns > (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't0' LIMIT 1)
+            AND s.timestamp_ns <= (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't1' LIMIT 1)),
+        r.pkg_energy_uj,
+        2.0 * (SELECT MAX(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id) * r.pkg_energy_uj
+          / ((SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't1' LIMIT 1)
+             - (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't0' LIMIT 1))
+      FROM runs r JOIN sel USING (run_id)
+  - id: W1
+    plan: new
+    group: wall
+    rule: "wall = wall idle + wall dynamic"
+    name: Wall energy of the task splits into idle and dynamic (standard task_energy_v1)
+    scope: run
+    op: "="
+    tolerance: 1
+    unit: uJ
+    sql: |
+      SELECT r.run_id, r.wall_energy_uj, r.wall_idle_uj + r.wall_dynamic_uj FROM runs r JOIN sel USING (run_id)
+  - id: W2
+    plan: new
+    group: wall
+    rule: "SoC ≤ wall"
+    name: The SoC (package) energy of the task is at most the energy entering the machine
+    scope: run
+    op: "<="
+    tolerance: 1000
+    tolerance_pct: 2
+    unit: uJ
+    sql: |
+      SELECT r.run_id, r.pkg_energy_uj, r.wall_energy_uj FROM runs r JOIN sel USING (run_id)
   - id: T1
     plan: 21
     group: time
@@ -211,5 +291,45 @@ laws:
       SELECT e.goal_id, e.gpu_total_energy_uj,
              (SELECT SUM(r.gpu_total_energy_uj) FROM runs r
               WHERE r.run_id IN (SELECT DISTINCT run_id FROM goal_attempt WHERE goal_id = e.goal_id AND run_id > 0))
+      FROM goal_execution e
+      WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+  - id: G5
+    plan: new
+    group: goal
+    rule: "attempt task energy = run SoC energy"
+    name: Each attempt carries its run's task energy (package gross over the task window)
+    scope: attempt
+    op: "="
+    tolerance: 1
+    unit: uJ
+    sql: |
+      SELECT g.attempt_id, g.task_energy_uj, r.pkg_energy_uj
+      FROM goal_attempt g JOIN sel ON sel.run_id = g.run_id JOIN runs r ON r.run_id = g.run_id
+  - id: G6
+    plan: new
+    group: goal
+    rule: "goal task energy = sum of its runs"
+    name: A goal's task energy is the sum over its distinct runs
+    scope: goal
+    op: "="
+    tolerance: 1
+    unit: uJ
+    sql: |
+      SELECT e.goal_id, e.task_energy_uj,
+             (SELECT SUM(r.pkg_energy_uj) FROM runs r
+              WHERE r.run_id IN (SELECT DISTINCT run_id FROM goal_attempt WHERE goal_id = e.goal_id AND run_id > 0))
+      FROM goal_execution e
+      WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+  - id: G7
+    plan: new
+    group: goal
+    rule: "goal task energy = successful + overhead"
+    name: A goal's task energy splits into the winning attempt and the failed attempts
+    scope: goal
+    op: "="
+    tolerance: 1
+    unit: uJ
+    sql: |
+      SELECT e.goal_id, e.task_energy_uj, e.task_energy_successful_uj + e.task_energy_overhead_uj
       FROM goal_execution e
       WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))

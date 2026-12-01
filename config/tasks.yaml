@@ -216,6 +216,7 @@ tasks:
     category: extraction
     name: "Named Entity Extraction"
     description: "Extract entities from text"
+    prompt: "List the named entities in this sentence, each labelled Person or Organization: \"Elon Musk said Tesla will open a new factory next year.\""
     level: 1
     tool_calls: 0
     expectation:

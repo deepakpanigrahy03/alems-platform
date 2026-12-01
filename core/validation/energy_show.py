@@ -1,278 +1,136 @@
 """
-core/validation/energy_show.py: the energy of one goal (all its attempts and runs) as a tree, with law verdicts.
+core/validation/energy_show.py: the energy of one goal (all its attempts and runs), with law verdicts.
 
-Every value is read from the store (goal_execution, goal_attempt, runs, run_boundary_reads, run_energy_parts,
-energy_domains, idle_baselines, idle_baseline_domains, energy_attribution, orchestration_events,
-tool_failure_events); the view only subtracts counter reads at two marks and multiplies idle power by a window.
-A value that is not there says why. Meters come from energy_domains, so every platform shows its own tree.
-Rendered as a console tree (default) or one self contained HTML page (themes: dark default, white). Read only.
+Model only: every value is read from the store (goal_execution, goal_attempt, runs, run_boundary_reads,
+run_energy_parts, energy_domains, idle_baselines, idle_baseline_domains, energy_attribution,
+orchestration_events, tool_failure_events). The view only subtracts counter reads at two marks, sums rail
+readings inside a window, and multiplies idle power by a window. A missing value carries the reason.
+Meters come from energy_domains, so every platform shows its own meters. Rendering lives in
+energy_show_console.py and energy_show_html.py; render_console and render_html below delegate to them.
 
 Author: Deepak Panigrahy
 Date: 2026-11-30
-Version: 2.0.0
+Version: 3.0.0
 """
-import html
 import sqlite3
 
 from core.validation import energy_laws as el
 
+# Run windows by the marks that bound them (boundary reads are taken at before, t0, t1, after)
 WINDOWS = (("pre", "before", "t0"), ("task", "t0", "t1"), ("post", "t1", "after"))
+# Phases: (label, energy column, time column); "between phases" has no time column of its own
 PHASES = (("planning", "planning_energy_uj", "planning_time_ms"), ("execution", "execution_energy_uj", "execution_time_ms"),
           ("synthesis", "synthesis_energy_uj", "synthesis_time_ms"), ("between phases", "inter_phase_energy_uj", None))
+GPU_PHASES = (("planning", "gpu_phase_planning_uj"), ("execution", "gpu_phase_execution_uj"),
+              ("synthesis", "gpu_phase_synthesis_uj"), ("between phases", "gpu_phase_inter_uj"))
+# Meter order in tables: the package first, summed parts next, views (never summed) last
 ROLE_ORDER = (None, "cpu", "gpu", "memory", "other", "view")
+SUMMED_ROLES = ("cpu", "gpu", "memory", "other")
+# Reasons shown instead of an empty cell
 WHY_PARTS = "not recorded (run before energy_parts_v1)"
 WHY_READS = "not recorded (run before boundary reads)"
 WHY_BATCH2 = "not yet measured (batch 2)"
+# Goal table rows: (label, kind, key); kind "run" reads a runs column, "part" a task window part
+BASIS = (("package total", "run", "pkg_energy_uj"), ("package dynamic", "run", "dynamic_energy_uj"),
+         ("CPU total", "part", ("cpu", "gross_uj")), ("CPU dynamic", "part", ("cpu", "dynamic_uj")),
+         ("  this process (attributed)", "run", "attributed_energy_uj"),
+         ("GPU total", "part", ("gpu", "gross_uj")), ("GPU dynamic", "part", ("gpu", "dynamic_uj")),
+         ("rest of SoC total", "part", ("soc_rest", "gross_uj")), ("rest of SoC dynamic", "part", ("soc_rest", "dynamic_uj")),
+         ("GPU total, driver view (DCGM)", "run", "gpu_total_energy_uj"))
 
+
+def _wall_names():
+    """Wall meter names from the standard config; DC_INPUT when the config cannot be read."""
+    try:
+        from core.attribution.task_energy import wall_names
+        return set(wall_names()) or {"DC_INPUT"}
+    except (ImportError, OSError, ValueError) as exc:     # DC-3: a missing config is reported, not hidden
+        import logging
+        logging.getLogger(__name__).debug("energy_show: wall names default (%s)", exc)
+        return {"DC_INPUT"}
+
+
+WALL_NAMES = _wall_names()
+
+
+# ---------------------------------------------------------------- small helpers shared by both renderers
 
 def _rows(conn, sql, args=()):
+    """Rows as dicts; a store without the table gives [] (older stores lack newer tables)."""
     conn.row_factory = sqlite3.Row
     try:
         return [dict(r) for r in conn.execute(sql, args)]
     except sqlite3.Error:
         return []
     finally:
-        conn.row_factory = None
+        conn.row_factory = None               # the law evaluator expects plain tuples on the same connection
 
 
 def _one(conn, sql, args=()):
+    """The first row as a dict, {} when there is none."""
     r = _rows(conn, sql, args)
     return r[0] if r else {}
 
 
 def J(v, d=2):
-    return "–" if v is None else "%.*f J" % (d, v / 1e6)
+    """Microjoules in the unit that keeps the digits: J, mJ or µJ (never a misleading 0.00 J); '–' when unknown."""
+    if v is None:
+        return "–"
+    a = abs(v)
+    if a == 0:
+        return "0 J"
+    if a >= 1e6:
+        return "%.*f J" % (d, v / 1e6)
+    return ("%.*f mJ" % (d, v / 1e3)) if a >= 1e3 else ("%.0f µJ" % v)
 
 
-# ---------------------------------------------------------------- model
-
-def _meters(conn, run, domains):
-    """Per meter: role, gross per window from counter reads, idle W used, idle and dynamic in the task window."""
-    reads = {}
-    for x in _rows(conn, "SELECT mark, domain_id, value_uj, mark_wall_ns FROM run_boundary_reads WHERE run_id = ?",
-                   (run["run_id"],)):
-        reads.setdefault(x["domain_id"], {})[x["mark"]] = (x["value_uj"], x["mark_wall_ns"])
-    idle = {x["domain_id"]: x for x in _rows(conn, "SELECT domain_id, power_watts, std_watts FROM idle_baseline_domains "
-                                                   "WHERE baseline_id = ?", (run.get("baseline_id"),))}
-    marks = {}
-    for d in reads.values():
-        for mk, (_, ns) in d.items():
-            if ns:
-                marks[mk] = ns
-    win_ns = {w: (marks[b2] - marks[a]) if a in marks and b2 in marks else None for w, a, b2 in WINDOWS}
-    out = []
-    for dom in domains:
-        did = dom["domain_id"]
-        if did not in reads and did not in idle:
-            continue
-        gross = {}
-        for w, a, b2 in WINDOWS:
-            r = reads.get(did, {})
-            gross[w] = (r[b2][0] - r[a][0]) if a in r and b2 in r else None
-        i = idle.get(did)
-        idle_w = max(0.0, i["power_watts"] - 2 * (i["std_watts"] or 0)) if i else None
-        task_ns = win_ns.get("task") or run.get("task_duration_ns")
-        idle_task = idle_w * task_ns / 1e3 if idle_w is not None and task_ns else None
-        dyn = gross["task"] - idle_task if gross["task"] is not None and idle_task is not None else None
-        out.append({"id": did, "name": dom["name"], "role": dom["split_role"], "cumulative": dom["is_cumulative"],
-                    "gross": gross, "idle_w": idle_w, "idle_mean_w": i and i["power_watts"], "idle_std_w": i and i["std_watts"],
-                    "idle_task": idle_task, "dynamic": dyn})
-    out.sort(key=lambda m: (ROLE_ORDER.index(m["role"]) if m["role"] in ROLE_ORDER else 5, m["id"]))
-    return out, win_ns
+def _ms(v):
+    """Milliseconds in ms or s for phase labels."""
+    if v is None:
+        return ""
+    if v < 10:
+        return "%.2f ms" % v
+    return ("%.0f ms" % v) if v < 1000 else ("%.1f s" % (v / 1000))
 
 
-def _run(conn, run_id, catalog, domains):
-    r = _one(conn, "SELECT * FROM runs WHERE run_id = ?", (run_id,))
-    if not r:
-        return None
-    meters, win_ns = _meters(conn, r, domains)
-    parts = {(x["window_name"], x["part"]): x for x in _rows(
-        conn, "SELECT window_name, part, gross_uj, idle_uj, dynamic_uj FROM run_energy_parts WHERE run_id = ?", (run_id,))}
-    ea = _one(conn, "SELECT * FROM energy_attribution WHERE run_id = ?", (run_id,))
-    att, un = r.get("attributed_energy_uj"), ea.get("unattributed_energy_uj")
-    split = att + un if att is not None and un is not None else None
-    base = "unknown"
-    if split is not None and r.get("dynamic_energy_uj") is not None:
-        base = "package (run before the CPU split)" if abs(split - r["dynamic_energy_uj"]) <= 1 else "CPU meters"
-    tools = _one(conn, "SELECT COUNT(*) calls, SUM(tool_success = 1) ok, SUM(tool_success = 0) failed FROM orchestration_events "
-                       "WHERE run_id = ? AND event_type = 'tool_call'", (run_id,))
-    tfe = _one(conn, "SELECT COUNT(*) n FROM tool_failure_events WHERE run_id = ?", (run_id,)).get("n")
-    bl = _one(conn, "SELECT baseline_id, timestamp FROM idle_baselines WHERE baseline_id = ?", (r.get("baseline_id"),))
-    laws = [x for x in el.evaluate_all(conn, catalog, [run_id]) if x[0]["id"][0] in "RPT"]
-    return {"run": r, "meters": meters, "win_ns": win_ns, "parts": parts, "ea": ea, "split": split, "split_base": base,
-            "tools": tools, "tool_failures_recorded": tfe, "baseline": bl, "laws": laws}
+def _per(v, n):
+    """Per unit value (per token); unknown when either side is unknown or zero."""
+    return None if v is None or not n else v / n
 
 
-def build(conn, catalog, goal_id=None, run_id=None):
-    """The goal tree; with run_id only that run's goal is shown (a run outside any goal stands alone)."""
-    domains = _rows(conn, "SELECT domain_id, name, split_role, is_cumulative FROM energy_domains ORDER BY domain_id")
-    if goal_id is None and run_id is not None:
-        goal_id = _one(conn, "SELECT goal_id FROM goal_attempt WHERE run_id = ?", (run_id,)).get("goal_id")
-    if goal_id is None and run_id is None:
-        goal_id = _one(conn, "SELECT MAX(goal_id) g FROM goal_execution").get("g")
-    goal = _one(conn, "SELECT * FROM goal_execution WHERE goal_id = ?", (goal_id,)) if goal_id is not None else {}
-    attempts = _rows(conn, "SELECT * FROM goal_attempt WHERE goal_id = ? ORDER BY attempt_number", (goal_id,)) if goal else []
-    if not attempts and run_id is not None:
-        attempts = [{"attempt_number": None, "run_id": run_id, "outcome": "", "is_winning": None, "energy_uj": None}]
-    runs = {}
-    for a in attempts:
-        if a.get("run_id") and a["run_id"] > 0 and a["run_id"] not in runs:
-            runs[a["run_id"]] = _run(conn, a["run_id"], catalog, domains)
-    ids = sorted(runs)
-    glaws = [x for x in el.evaluate_all(conn, catalog, ids) if x[0]["id"][0] == "G"] if goal else []
-    return {"goal": goal, "attempts": attempts, "runs": runs, "goal_laws": glaws, "catalog": catalog["version"]}
+def _sum_vals(vals):
+    """Sum, unknown when any part is unknown (an unknown attempt makes the goal unknown)."""
+    return None if not vals or any(v is None for v in vals) else sum(vals)
 
 
-def _law_marks(laws):
-    out, bad = [], 0
-    for law, rows, err in laws:
-        if err or not rows:
-            out.append((law, "·", "not applicable here", ""))
-            continue
-        mark, ok, nb, un, note = el.summary(law, rows)
-        bad += nb
-        out.append((law, mark if ok or nb else "·", note if nb else ("not measured" if not ok else ""), "bad" if nb else ""))
-    return out, bad
+def _phase_items(r):
+    """Phase bars labelled with the phase's time, so energy reads against duration."""
+    return [("%s %s" % (n, _ms(r.get(t)) if t else ""), r.get(c), False) for n, c, t in PHASES]
 
 
-# ---------------------------------------------------------------- console
-
-MARK_STYLE = {"✓": "green", "✗": "red", "·": "yellow"}
-
-
-def _c_bars(rows, total):
-    from rich.table import Table
-    t = Table.grid(padding=(0, 1))
-    t.add_column(style="dim")
-    t.add_column()
-    t.add_column(justify="right")
-    for lab, v, idle in rows:
-        n = 0 if not v or not total else max(0, min(16, int(round(16.0 * v / total))))
-        t.add_row(lab, "[%s]%s[/][grey23]%s[/]" % ("grey50" if idle else "red", "█" * n, "█" * (16 - n)), J(v))
-    return t
+def _law_mark(law, rows, err, exclusions):
+    """(law, mark, note, css class) of one law: ✓ holds, ✗ fails, · not checked here (with why)."""
+    if err or not rows:
+        return law, "·", "not applicable here", ""
+    mark, ok, nb, un, note = el.summary(law, rows)
+    if nb:
+        return law, mark, note, "bad"
+    if any(r[3] == el.EXCLUDED for r in rows):
+        reason = next((rs for _, laws, rs in exclusions if law["id"] in laws), "")
+        return law, "·", "excluded: %s" % reason, ""
+    return law, (mark if ok else "·"), ("" if ok else "not measured"), ""
 
 
-def _c_laws(laws):
-    from rich.text import Text
-    marks, _ = _law_marks(laws)
-    t = Text()
-    for law, mark, note, cls in marks:
-        t.append("%s %s " % (mark, law["id"]), style=MARK_STYLE.get(mark, ""))
-        t.append("%s" % law.get("rule", ""), style="dim" if mark == "·" else "")
-        if note and mark == "✗":
-            t.append(" (%s)" % note, style="red")
-        t.append("   ")
-    return t
+def _law_marks(laws, exclusions=()):
+    """([(law, mark, note, css class)], failing rows) of a set of laws."""
+    marks = [_law_mark(law, rows, err, exclusions) for law, rows, err in laws]
+    bad = sum(el.summary(law, rows)[2] for law, rows, err in laws if rows and not err)
+    return marks, bad
 
 
-def _c_verdict(laws):
-    cls, text = _verdict(laws)
-    return "[%s]%s[/]" % ({"ok": "green", "bad": "red", "warn": "yellow"}[cls], text)
-
-
-def render_console(m):
-    from rich.columns import Columns
-    from rich.console import Console, Group
-    from rich.panel import Panel
-    from rich.table import Table
-    con = Console()
-    g = m["goal"]
-    if g:
-        head = "[bold]Goal %s[/] · %s · %s · %s · %d attempts · laws %s" % (
-            g["goal_id"], g.get("goal_type") or g.get("task_id") or "", g.get("workflow_type") or "",
-            "[green]success[/]" if g.get("success") else "[red]failed[/]", len(m["attempts"]), _c_verdict(m["goal_laws"]))
-        tot = max(v for v in (g.get("total_energy_uj"), g.get("gpu_total_energy_uj"), 1) if v)
-        con.print(Panel(Group(_c_bars([("all attempts", g.get("total_energy_uj"), False), ("winning", g.get("successful_energy_uj"), False),
-                                       ("overhead", g.get("overhead_energy_uj"), True), ("GPU total", g.get("gpu_total_energy_uj"), True)], tot),
-                              _c_laws(m["goal_laws"])), title=head, title_align="left", border_style="grey35"))
-    for a in m["attempts"]:
-        R = m["runs"].get(a.get("run_id"))
-        title = "[bold]Attempt %s[/] · %s%s → run %s" % (a.get("attempt_number"), a.get("outcome"),
-                                                         " · [green]winning[/]" if a.get("is_winning") else "", a.get("run_id"))
-        if not R:
-            con.print(Panel("[red]run not in this store[/]", title=title, title_align="left"))
-            continue
-        r, w = R["run"], R["win_ns"]
-        pk = next((x for x in R["meters"] if x["name"] == "PACKAGE"), None)
-        win = (_c_bars([("%s %s" % (k, ("%.2fs" % (w[k] / 1e9)) if w.get(k) else ""), pk["gross"][k], False) for k, _, _ in WINDOWS],
-                       sum(v for v in pk["gross"].values() if v)) if pk and pk["gross"]["task"] is not None else "[dim italic]%s[/]" % WHY_READS)
-        flow = Columns([
-            Panel(win, title="run windows", border_style="grey35"),
-            Panel(_c_bars([("idle", r.get("baseline_energy_uj"), True), ("dynamic", r.get("dynamic_energy_uj"), False)], r.get("pkg_energy_uj")),
-                  title="task package %s" % J(r.get("pkg_energy_uj")), border_style="grey35"),
-            Panel(_c_bars([("this task", r.get("attributed_energy_uj"), False), ("other procs", R["ea"].get("unattributed_energy_uj"), True)], R["split"]),
-                  title="CPU split %s · base %s" % (J(R["split"]), R["split_base"]), border_style="red"),
-            Panel(_c_bars([(n, r.get(c), False) for n, c, _ in PHASES], r.get("attributed_energy_uj"))
-                  if any(r.get(c) is not None for _, c, _ in PHASES) else "[dim italic]linear run: no phases[/]",
-                  title="this task %s" % J(r.get("attributed_energy_uj")), border_style="grey35")])
-        mt = Table(box=None, header_style="dim", pad_edge=False)
-        for c, j in (("meter", "left"), ("role", "left"), ("pre", "right"), ("task", "right"), ("post", "right"),
-                     ("idle power", "right"), ("task idle", "right"), ("task dynamic", "right")):
-            mt.add_column(c, justify=j, no_wrap=True)
-        for x in R["meters"]:
-            st = "dim" if x["role"] == "view" else ""
-            mt.add_row(x["name"], x["role"] or "", J(x["gross"]["pre"]), J(x["gross"]["task"]), J(x["gross"]["post"]),
-                       ("%.2f ± %.2f W" % (x["idle_mean_w"], x["idle_std_w"] or 0)) if x["idle_mean_w"] is not None else "–",
-                       J(x["idle_task"]), J(x["dynamic"]), style=st)
-        sr = R["parts"].get(("task", "soc_rest"))
-        if sr:
-            mt.add_row("rest of SoC", "package − parts", "–", J(sr["gross_uj"]), "–", "–", J(sr["idle_uj"]), J(sr["dynamic_uj"]))
-        t = R["tools"]
-        facts = "[dim]tools[/] %s calls · %s ok · %s failed · reasons %s   [dim]heat[/] start %s · peak %s   [dim]baseline[/] %s" % (
-            t.get("calls") or 0, t.get("ok") or 0, t.get("failed") or 0,
-            "recorded" if R["tool_failures_recorded"] else ("[yellow]not recorded[/]" if t.get("failed") else "none"),
-            ("%.1f C" % r["start_temp_c"]) if r.get("start_temp_c") is not None else "–",
-            ("%.1f C" % r["max_temp_c"]) if r.get("max_temp_c") is not None else "–", R["baseline"].get("baseline_id") or "–")
-        notes = []
-        if not R["parts"]:
-            notes.append("parts: " + WHY_PARTS)
-        notes.append("LLM window / orchestration: " + WHY_BATCH2)
-        con.print(Panel(Group(flow, mt, "[dim italic]%s[/]" % " · ".join(notes), facts,
-                              "[bold]run laws[/] %s" % _c_verdict(R["laws"]), _c_laws(R["laws"])),
-                        title=title, title_align="left", border_style="red"))
-
-
-# ---------------------------------------------------------------- html
-
-THEMES = {
-    "dark": ":root{--bg:#0b0d10;--panel:#14171c;--line:#2a2f37;--text:#e8e8ea;--dim:#8a909a;--red:#e5484d;--redbg:#3a1416;--ok:#3fb950;--amber:#d29922;--bar:#1d2128;--idle:#4a505a}",
-    "white": ":root{--bg:#ffffff;--panel:#ffffff;--line:#d0d4da;--text:#111;--dim:#5b616b;--red:#c62828;--redbg:#fde7e7;--ok:#1b7f3b;--amber:#b7791f;--bar:#eceef1;--idle:#9aa0a8}",
-}
-CSS = """*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 Inter,system-ui,sans-serif;padding:26px}
-h1{font-size:24px;margin:0 0 4px}h1 em{font-style:normal;background:var(--redbg);padding:0 8px;border-radius:4px}
-h2{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline}
-small,.mono,td.v,th{font-family:ui-monospace,Menlo,monospace}small{font-size:11px;color:var(--dim);letter-spacing:.05em}
-.sub{color:var(--dim);font:12px ui-monospace,monospace;margin-bottom:16px}
-.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:16px;break-inside:avoid}
-.box.hot{border-color:var(--red)}.num{font:600 20px ui-monospace,monospace;margin:2px 0 8px}
-.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}.flow .box{margin:0;position:relative}
-.flow .box+.box:before{content:"";position:absolute;left:-18px;top:30px;width:18px;height:2px;background:var(--red)}
-.row{display:grid;grid-template-columns:100px 1fr 80px;gap:8px;align-items:center;margin:4px 0}
-.row .lab{color:var(--dim)}.row .val{font-family:ui-monospace,monospace;text-align:right}
-.bar{height:7px;background:var(--bar);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--red)}.bar i.idle{background:var(--idle)}
-table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left}
-th{color:var(--dim);font-size:10.5px;letter-spacing:.05em;font-weight:400;text-align:right}th:nth-child(-n+2){text-align:left}td.v{text-align:right}tr.view td{color:var(--dim)}
-.why{color:var(--dim);font-style:italic}.tag{font:10.5px ui-monospace,monospace;border:1px solid var(--dim);color:var(--dim);border-radius:4px;padding:0 6px}.tag.ok{border-color:var(--ok);color:var(--ok)}.tag.bad{border-color:var(--red);color:var(--red)}.tag.warn{border-color:var(--amber);color:var(--amber)}.tag.win{border-color:var(--ok);color:var(--ok)}
-.laws{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.law{border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12px}
-.law b{font-family:ui-monospace,monospace;color:var(--ok);margin-right:6px}.law.bad{border-color:var(--red)}.law.bad b{color:var(--red)}.law.na b{color:var(--amber)}.law.na{border-color:var(--amber)}.law.na .n{color:var(--amber)}
-.law .n{display:block;font:10.5px ui-monospace,monospace;color:var(--dim)}.law.bad .n{color:var(--red)}
-.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 18px;font-size:12px}.facts span{color:var(--dim)}
-.attempt{border-left:3px solid var(--red);padding-left:16px;margin:22px 0}.foot{color:var(--dim);font:10.5px ui-monospace,monospace;margin-top:12px}
-@media print{body{padding:0}.attempt{break-inside:auto}}"""
-
-
-def _bars(items, total):
-    out = []
-    for lab, v, cls in items:
-        pct = 0 if not v or not total else max(0, min(100, 100.0 * v / total))
-        out.append('<div class="row"><span class="lab">%s</span><span class="bar"><i class="%s" style="width:%.1f%%"></i></span>'
-                   '<span class="val">%s</span></div>' % (html.escape(lab), cls, pct, J(v)))
-    return "".join(out)
-
-
-def _verdict(laws):
-    """(css class, text) of a law set: red when any row fails, amber when some law could not be checked, green otherwise."""
-    marks, bad = _law_marks(laws)
+def _verdict(laws, exclusions=()):
+    """(css class, text): red when any row fails, amber when some law could not be checked, green otherwise."""
+    marks, bad = _law_marks(laws, exclusions)
     na = sum(1 for _, mark, _, _ in marks if mark == "·")
     if bad:
         return "bad", "%d FAIL" % bad
@@ -281,92 +139,303 @@ def _verdict(laws):
     return "ok", "ALL HOLD"
 
 
-def _chips(laws):
-    marks, bad = _law_marks(laws)
-    return "".join('<div class="law %s"><b>%s %s</b>%s<span class="n">%s</span></div>' % (
-        cls or ("na" if mark == "·" else ""), mark, law["id"], html.escape(law.get("rule", "")), html.escape(note))
-        for law, mark, note, cls in marks), bad
+# ---------------------------------------------------------------- meters of one run
+
+def _boundary_reads(conn, run_id):
+    """({domain: {mark: value}}, {mark: wall ns}) from the run's counter reads."""
+    reads, marks = {}, {}
+    for x in _rows(conn, "SELECT mark, domain_id, value_uj, mark_wall_ns FROM run_boundary_reads WHERE run_id = ?", (run_id,)):
+        reads.setdefault(x["domain_id"], {})[x["mark"]] = x["value_uj"]
+        marks[x["mark"]] = x["mark_wall_ns"] or marks.get(x["mark"])     # one stamp per mark: all meters read together
+    return reads, {k: v for k, v in marks.items() if v}
 
 
-def _html_run(a, R):
-    r, w = R["run"], R["win_ns"]
-    head = '<h2><span>Attempt %s · %s%s → run %s</span><small>%s</small></h2>' % (
-        a.get("attempt_number"), html.escape(str(a.get("outcome") or "")),
-        ' <span class="tag win">winning</span>' if a.get("is_winning") else "", r["run_id"],
-        html.escape(str(r.get("workflow_type") or "")))
-    pkg_rows = [("pre", w.get("pre")), ("task", w.get("task")), ("post", w.get("post"))]
-    pk = next((x for x in R["meters"] if x["name"] == "PACKAGE"), None)
-    whole = ('<div class="box"><h2>Run windows<small>PACKAGE</small></h2>%s</div>' % (
-        _bars([("%s %s" % (k, ("%.2f s" % (ns / 1e9)) if ns else ""), pk["gross"][k] if pk else None, "") for k, ns in pkg_rows],
-              sum(v for v in (pk["gross"].values() if pk else []) if v)) if pk and pk["gross"]["task"] is not None
-        else '<div class="why">%s</div>' % WHY_READS))
-    task = '<div class="box"><h2>Task package<small>IDLE + DYNAMIC</small></h2><div class="num">%s</div>%s</div>' % (
-        J(r.get("pkg_energy_uj")), _bars([("idle", r.get("baseline_energy_uj"), "idle"), ("dynamic", r.get("dynamic_energy_uj"), "")],
-                                         r.get("pkg_energy_uj")))
-    cpu = ('<div class="box hot"><h2><span>CPU split</span><small>BASE: %s</small></h2><div class="num">%s</div>%s</div>' % (
-        html.escape(R["split_base"].upper()), J(R["split"]), _bars(
-            [("this task", r.get("attributed_energy_uj"), ""), ("other processes", R["ea"].get("unattributed_energy_uj"), "idle")],
-            R["split"])))
-    ph = [(n, r.get(c), "") for n, c, _ in PHASES]
-    phases = '<div class="box"><h2>This task<small>PHASES</small></h2><div class="num">%s</div>%s<div class="why">LLM window / orchestration: %s</div></div>' % (
-        J(r.get("attributed_energy_uj")), _bars(ph, r.get("attributed_energy_uj")) if any(v for _, v, _ in ph)
-        else '<div class="why">linear run: no phases</div>', WHY_BATCH2)
-    rows = []
-    for x in R["meters"]:
-        rows.append('<tr class="%s"><td>%s</td><td>%s</td><td class="v">%s</td><td class="v">%s</td><td class="v">%s</td>'
-                    '<td class="v">%s</td><td class="v">%s</td><td class="v">%s</td></tr>' % (
-                        "view" if x["role"] == "view" else "", x["name"], x["role"] or "", J(x["gross"]["pre"]), J(x["gross"]["task"]),
-                        J(x["gross"]["post"]), ("%.2f ± %.2f W" % (x["idle_mean_w"], x["idle_std_w"] or 0)) if x["idle_mean_w"] is not None else "–",
-                        J(x["idle_task"]), J(x["dynamic"])))
-    sr = R["parts"].get(("task", "soc_rest"))
-    if sr:
-        rows.append('<tr><td>rest of SoC</td><td>package − parts</td><td class="v">–</td><td class="v">%s</td><td class="v">–</td>'
-                    '<td class="v">–</td><td class="v">%s</td><td class="v">%s</td></tr>' % (J(sr["gross_uj"]), J(sr["idle_uj"]), J(sr["dynamic_uj"])))
-    meters = ('<div class="box"><h2>Meters<small>COUNTER READS AT BEFORE, t0, t1, AFTER · IDLE = (MEAN − 2σ) × TASK</small></h2>'
-              '<table><tr><th>METER</th><th>ROLE</th><th>PRE</th><th>TASK</th><th>POST</th><th>IDLE POWER</th><th>TASK IDLE</th>'
-              '<th>TASK DYNAMIC</th></tr>%s</table>%s</div>' % (
-                  "".join(rows) or '<tr><td colspan="8" class="why">%s</td></tr>' % WHY_READS,
-                  "" if R["parts"] else '<div class="why">parts: %s</div>' % WHY_PARTS))
-    t = R["tools"]
-    facts = ('<div class="box"><div class="facts"><div><span>tools</span> %s calls · %s ok · %s failed · reasons %s</div>'
-             '<div><span>heat</span> start %s · peak %s</div><div><span>baseline</span> %s</div></div></div>' % (
-                 t.get("calls") or 0, t.get("ok") or 0, t.get("failed") or 0,
-                 "recorded" if R["tool_failures_recorded"] else ("not recorded" if t.get("failed") else "none"),
-                 ("%.1f C" % r["start_temp_c"]) if r.get("start_temp_c") is not None else "–",
-                 ("%.1f C" % r["max_temp_c"]) if r.get("max_temp_c") is not None else "–",
-                 html.escape(str(R["baseline"].get("baseline_id") or "–"))))
-    chips, bad = _chips(R["laws"])
-    vc, vt = _verdict(R["laws"])
-    laws = '<div class="box"><h2>Run laws<small><span class="tag %s">%s</span></small></h2><div class="laws">%s</div></div>' % (
-        vc, vt, chips)
-    return '<section class="attempt">%s<div class="flow">%s%s%s%s</div><div style="height:16px"></div>%s%s%s</section>' % (
-        head, whole, task, cpu, phases, meters, facts, laws)
+def _window_of(stamp, marks):
+    """The window ('pre', 'task', 'post') a reading ending at stamp belongs to, or None."""
+    # a reading's timestamp marks the END of its interval, hence (start, end]
+    return next((w for w, a, b in WINDOWS if a in marks and b in marks and marks[a] < stamp <= marks[b]), None)
+
+
+def _rail_sums(conn, run_id, marks):
+    """{domain: {window: energy}} for sampled meters (rails): readings summed per window."""
+    sums = {}
+    if not marks:
+        return sums                           # without marks there is no window to sum into
+    rows = _rows(conn, "SELECT d.domain_id, s.timestamp_ns, d.energy_uj FROM energy_samples_v2 s "
+                       "JOIN energy_sample_domains d ON d.sample_id = s.sample_id WHERE s.run_id = ? AND d.domain_id IN "
+                       "(SELECT domain_id FROM energy_domains WHERE is_cumulative = 0)", (run_id,))
+    hits = [(x["domain_id"], _window_of(x["timestamp_ns"], marks), x["energy_uj"]) for x in rows if x["energy_uj"] is not None]
+    for dom, w, e in (h for h in hits if h[1]):   # readings outside every window are not part of the run
+        per = sums.setdefault(dom, {})
+        per[w] = per.get(w, 0) + e
+    return sums
+
+
+def _gross(dom, reads, rails):
+    """{window: gross} of one meter: counter difference when read at both marks, else its summed readings."""
+    r = reads.get(dom, {})
+    return {w: (r[b] - r[a]) if a in r and b in r else rails.get(dom, {}).get(w) for w, a, b in WINDOWS}
+
+
+def _idle_values(baseline, task_ns):
+    """(idle W used, idle energy over the task) from one meter's baseline row: max(0, mean − 2σ)."""
+    if not baseline:
+        return None, None
+    w = max(0.0, baseline["power_watts"] - 2 * (baseline["std_watts"] or 0))
+    return w, (w * task_ns / 1e3 if task_ns else None)          # W × ns / 1e3 = µJ
+
+
+def _source(dom, reads, rails):
+    """Where a meter's numbers come from, shown beside it."""
+    if dom in reads:
+        return "counter reads"
+    return "sum of readings" if dom in rails else "idle only"
+
+
+def _meter(dom, run, ctx):
+    """One meter's row: role, meaning, gross per window, idle power, task idle, task dynamic, source."""
+    did = dom["domain_id"]
+    gross = _gross(did, ctx["reads"], ctx["rails"])
+    source = _source(did, ctx["reads"], ctx["rails"])
+    if dom["name"] == "GPU_DCGM" and gross["task"] is None and run.get("gpu_total_energy_uj") is not None:
+        gross["task"], source = run["gpu_total_energy_uj"], "run columns (sampled)"     # DCGM is sampled, stored per run
+    base = ctx["idle"].get(did)
+    idle_w, idle_task = _idle_values(base, ctx["task_ns"])
+    dyn = gross["task"] - idle_task if gross["task"] is not None and idle_task is not None else None
+    return {"id": did, "name": dom["name"], "role": dom["split_role"], "cumulative": dom["is_cumulative"],
+            "meaning": dom.get("description") or "", "source": source, "gross": gross, "idle_w": idle_w,
+            "idle_mean_w": base and base["power_watts"], "idle_std_w": base and base["std_watts"],
+            "idle_task": idle_task, "dynamic": dyn}
+
+
+def _meters(conn, run, domains):
+    """(meters of this machine sorted package, parts, views; {window: ns})."""
+    reads, marks = _boundary_reads(conn, run["run_id"])
+    idle = {x["domain_id"]: x for x in _rows(conn, "SELECT domain_id, power_watts, std_watts FROM idle_baseline_domains "
+                                                   "WHERE baseline_id = ?", (run.get("baseline_id"),))}
+    win_ns = {w: (marks[b] - marks[a]) if a in marks and b in marks else None for w, a, b in WINDOWS}
+    ctx = {"reads": reads, "idle": idle, "rails": _rail_sums(conn, run["run_id"], marks),
+           "task_ns": win_ns.get("task") or run.get("task_duration_ns")}
+    present = [d for d in domains if d["domain_id"] in reads or d["domain_id"] in idle or d["domain_id"] in ctx["rails"]]
+    out = [_meter(d, run, ctx) for d in present]
+    out.sort(key=lambda m: (ROLE_ORDER.index(m["role"]) if m["role"] in ROLE_ORDER else 5, m["id"]))
+    return out, win_ns
+
+
+def _part_from_meters(R, part, field):
+    """A task window part from the meters' counter reads (runs older than run_energy_parts), as energy_parts_v1:
+    a role's summed meters; rest of SoC = package − every summed part."""
+    pick = (lambda x: x["gross"]["task"]) if field == "gross_uj" else (lambda x: x["dynamic"])
+    summed = [x for x in R["meters"] if x["role"] in SUMMED_ROLES and x["cumulative"]]
+    if part != "soc_rest":
+        return _sum_vals([pick(x) for x in summed if x["role"] == part])
+    pkg = next((x for x in R["meters"] if x["name"] == "PACKAGE"), None)
+    vals = [pick(x) for x in summed]
+    if pkg is None or pick(pkg) is None or any(v is None for v in vals):
+        return None
+    return pick(pkg) - sum(vals)
+
+
+def _part(R, part, field):
+    """A task window part: the stored row (energy_parts_v1) when present, else derived from counter reads."""
+    row = R["parts"].get(("task", part))
+    return row[field] if row is not None else _part_from_meters(R, part, field)
+
+
+# ---------------------------------------------------------------- one run
+
+def _split(r, ea):
+    """(split dynamic, base): attributed + unattributed, and whether it shared the CPU meters or the package."""
+    att, un = r.get("attributed_energy_uj"), ea.get("unattributed_energy_uj")
+    split = att + un if att is not None and un is not None else None
+    if split is None or r.get("dynamic_energy_uj") is None:
+        return split, "unknown"
+    # a split equal to package dynamic can only come from the old rule (it charged GPU energy to processes)
+    return split, ("package (run before the CPU split)" if abs(split - r["dynamic_energy_uj"]) <= 1 else "CPU meters")
+
+
+def _gpu(R, ea):
+    """GPU of the task window: total, dynamic, idle, and per phase when batch 2 has stored it."""
+    gpu = {"total": _part(R, "gpu", "gross_uj"), "dynamic": _part(R, "gpu", "dynamic_uj"),
+           "phases": [(n, ea.get(c)) for n, c in GPU_PHASES]}
+    gpu["idle"] = gpu["total"] - gpu["dynamic"] if gpu["total"] is not None and gpu["dynamic"] is not None else None
+    return gpu
+
+
+def _cost(r, meters):
+    """What this run cost: SoC and wall, gross and marginal, tokens; wall from the stored fields or its readings."""
+    wall_g, wall_d, src = r.get("wall_energy_uj"), r.get("wall_dynamic_uj"), "stored (task_energy_v1)"
+    wm = next((x for x in meters if x["name"] in WALL_NAMES), None)
+    if wall_g is None and wm is not None:
+        wall_g, wall_d, src = wm["gross"]["task"], wm["dynamic"], "%s readings" % wm["name"]
+    return {"soc": r.get("pkg_energy_uj"), "soc_dyn": r.get("dynamic_energy_uj"), "wall": wall_g, "wall_dyn": wall_d,
+            "wall_src": src if wall_g is not None else "no wall readings stored for this run",
+            "tokens": r.get("completion_tokens")}
+
+
+def _run_facts(conn, run_id, r):
+    """Tools, recorded tool failure reasons and the baseline row of one run."""
+    tools = _one(conn, "SELECT COUNT(*) calls, SUM(tool_success = 1) ok, SUM(tool_success = 0) failed "
+                       "FROM orchestration_events WHERE run_id = ? AND event_type = 'tool_call'", (run_id,))
+    tfe = _one(conn, "SELECT COUNT(*) n FROM tool_failure_events WHERE run_id = ?", (run_id,)).get("n")
+    bl = _one(conn, "SELECT baseline_id, timestamp FROM idle_baselines WHERE baseline_id = ?", (r.get("baseline_id"),))
+    return tools, tfe, bl
+
+
+def _run(conn, run_id, catalog, domains, exclusions):
+    """Everything shown for one run, or None when the run is not in this store."""
+    r = _one(conn, "SELECT * FROM runs WHERE run_id = ?", (run_id,))
+    if not r:
+        return None
+    meters, win_ns = _meters(conn, r, domains)
+    parts = {(x["window_name"], x["part"]): x for x in _rows(
+        conn, "SELECT window_name, part, gross_uj, idle_uj, dynamic_uj FROM run_energy_parts WHERE run_id = ?", (run_id,))}
+    ea = _one(conn, "SELECT * FROM energy_attribution WHERE run_id = ?", (run_id,))
+    split, base = _split(r, ea)
+    tools, tfe, bl = _run_facts(conn, run_id, r)
+    # run scope laws only (R run, P parts, T time, W wall); goal laws are evaluated once per goal
+    laws = [x for x in el.evaluate_all(conn, catalog, [run_id], exclusions=exclusions) if x[0]["id"][0] in "RPTW"]
+    R = {"run": r, "meters": meters, "win_ns": win_ns, "parts": parts, "ea": ea, "split": split, "split_base": base,
+         "tools": tools, "tool_failures_recorded": tfe, "baseline": bl, "laws": laws, "cost": _cost(r, meters)}
+    R["gpu"] = _gpu(R, ea)
+    return R
+
+
+# ---------------------------------------------------------------- machine events (stale baselines)
+
+def load_events(store, path=None):
+    """Machine events (config/machine_events.yaml) for the machine of this store; a baseline before one is flagged."""
+    import os
+    from pathlib import Path
+    import yaml
+    path = path or Path(__file__).resolve().parents[2] / "config" / "machine_events.yaml"
+    if not os.path.isfile(str(path)):
+        return []
+    with open(path, encoding="utf-8") as fh:
+        ev = (yaml.safe_load(fh) or {}).get("events") or []
+    # the machine is the folder in the store path: /mnt/alems-data/<host>/...
+    return [e for e in ev if not e.get("host") or ("/%s/" % e["host"]) in str(store)]
+
+
+def _parse_local(text, fmt):
+    """Seconds since 1970 of local time text in one format; None when it does not match."""
+    import datetime
+    import time as _t
+    try:
+        return _t.mktime(datetime.datetime.strptime(str(text)[:19], fmt).timetuple())
+    except ValueError:
+        return None                           # not this format: the caller tries the next one
+
+
+def _epoch_from_text(text):
+    """Seconds since 1970 from local time text in one of the store's formats; None when unreadable."""
+    tried = (_parse_local(text, f) for f in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S"))
+    return next((t for t in tried if t is not None), None)
+
+
+def _epoch(text):
+    """Seconds since 1970 from an epoch number or local time text; None when unknown."""
+    if text is None:
+        return None
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return _epoch_from_text(text)
+
+
+def _baseline_time(bl):
+    """When the baseline was measured: its timestamp, else the epoch inside its id (baseline_<epoch>_<n>)."""
+    t = _epoch(bl.get("timestamp"))
+    if t is not None or not bl.get("baseline_id"):
+        return t
+    digits = [x for x in str(bl["baseline_id"]).split("_") if x.isdigit() and len(x) >= 9]
+    return float(digits[0]) if digits else None
+
+
+def _baseline_flag(bl, events):
+    """Text when the baseline was measured before a machine event that changes idle power, else ''."""
+    t = _baseline_time(bl)
+    if t is None:
+        return ""
+    late = [e for e in events if (_epoch(e.get("at")) or 0) > t]
+    return ("measured before: %s (%s); idle may be wrong" % (late[-1]["what"], late[-1]["at"])) if late else ""
+
+
+# ---------------------------------------------------------------- the goal
+
+def _select(conn, goal_id, run_id):
+    """(goal row, attempts): the given goal, the goal of the given run, or the newest goal."""
+    if goal_id is None and run_id is not None:
+        goal_id = _one(conn, "SELECT goal_id FROM goal_attempt WHERE run_id = ?", (run_id,)).get("goal_id")
+    if goal_id is None and run_id is None:
+        goal_id = _one(conn, "SELECT MAX(goal_id) g FROM goal_execution").get("g")
+    goal = _one(conn, "SELECT * FROM goal_execution WHERE goal_id = ?", (goal_id,)) if goal_id is not None else {}
+    attempts = _rows(conn, "SELECT * FROM goal_attempt WHERE goal_id = ? ORDER BY attempt_number", (goal_id,)) if goal else []
+    if not attempts and run_id is not None:  # a run outside any goal is shown alone
+        attempts = [{"attempt_number": None, "run_id": run_id, "outcome": "", "is_winning": None, "energy_uj": None}]
+    return goal, attempts
+
+
+def _value(R, kind, key):
+    """One run's value for a goal table row: a runs column, or a task window part."""
+    if R is None:
+        return None
+    return R["run"].get(key) if kind == "run" else _part(R, key[0], key[1])
+
+
+def _basis(runs, win_run):
+    """Goal table rows: (label, all attempts, winning attempt, failed attempts) by meter."""
+    def total(kind, key, only=None):
+        return _sum_vals([_value(runs[k], kind, key) for k in runs if only is None or k == only])
+    old = [str(k) for k in sorted(runs) if runs[k] and runs[k]["split_base"].startswith("package")]
+    out = []
+    for label, kind, key in BASIS:
+        tot, win = total(kind, key), (total(kind, key, win_run) if win_run in runs else None)
+        note = " · run %s split the package, not the CPU" % ", ".join(old) if key == "attributed_energy_uj" and old else ""
+        out.append((label + note, tot, win, tot - win if tot is not None and win is not None else None))
+    return out
+
+
+def _goal_cost(runs, win_run):
+    """What the goal cost: per run costs summed over distinct runs; the winning run's SoC energy as successful."""
+    def total(key, only=None):
+        return _sum_vals([runs[k]["cost"][key] for k in runs if runs[k] and (only is None or k == only)])
+    cost = {k: total(k) for k in ("soc", "soc_dyn", "wall", "wall_dyn", "tokens")}
+    cost["soc_win"] = total("soc", win_run) if win_run in runs else None
+    cost["n_runs"] = len(runs)
+    return cost
+
+
+def _runs_of(conn, attempts, catalog, domains, ctx):
+    """{run_id: run model} for the attempts' distinct stored runs, each with its stale baseline flag."""
+    ids = sorted({a["run_id"] for a in attempts if a.get("run_id") and a["run_id"] > 0})
+    runs = {rid: _run(conn, rid, catalog, domains, ctx["exclusions"]) for rid in ids}
+    for R in (R for R in runs.values() if R):
+        R["baseline_flag"] = _baseline_flag(R["baseline"], ctx["events"])
+    return runs
+
+
+def build(conn, catalog, goal_id=None, run_id=None, events=(), exclusions=()):
+    """The goal model; with run_id the goal of that run (a run outside any goal stands alone)."""
+    domains = _rows(conn, "SELECT domain_id, name, description, split_role, is_cumulative FROM energy_domains ORDER BY domain_id")
+    goal, attempts = _select(conn, goal_id, run_id)
+    ctx = {"events": events, "exclusions": list(exclusions)}
+    runs = _runs_of(conn, attempts, catalog, domains, ctx)
+    glaws = [x for x in el.evaluate_all(conn, catalog, sorted(runs)) if x[0]["id"][0] == "G"] if goal else []
+    win_run = next((a["run_id"] for a in attempts if a.get("is_winning")), None)
+    shown = {x["id"] for R in runs.values() if R for x in R["meters"]}
+    return {"goal": goal, "attempts": attempts, "runs": runs, "goal_laws": glaws, "catalog": catalog["version"],
+            "absent": [d["name"] for d in domains if d["domain_id"] not in shown], "basis": _basis(runs, win_run),
+            "cost": _goal_cost(runs, win_run), "exclusions": ctx["exclusions"]}
+
+
+def render_console(m):
+    """Print the goal to the terminal (energy_show_console.py)."""
+    from core.validation import energy_show_console
+    energy_show_console.render(m)
 
 
 def render_html(m, theme="dark"):
-    g = m["goal"]
-    body = []
-    if g:
-        title = "goal %s" % g["goal_id"]
-        chips, bad = _chips(m["goal_laws"])
-        vc, vt = _verdict(m["goal_laws"])
-        body.append('<div class="box"><h2><span>Goal %s · %s · %s</span><small><span class="tag %s">%s</span> · %s · %d ATTEMPTS</small></h2><div class="num">%s</div>%s'
-                    '<div class="laws" style="margin-top:10px">%s</div></div>' % (
-                        g["goal_id"], html.escape(str(g.get("goal_type") or g.get("task_id") or "")),
-                        html.escape(str(g.get("workflow_type") or "")), vc, vt, "SUCCESS" if g.get("success") else "FAILED",
-                        len(m["attempts"]), J(g.get("total_energy_uj")), _bars(
-                            [("winning", g.get("successful_energy_uj"), ""), ("overhead", g.get("overhead_energy_uj"), "idle"),
-                             ("GPU total", g.get("gpu_total_energy_uj"), "idle")],
-                            max(v for v in (g.get("total_energy_uj"), g.get("gpu_total_energy_uj"), 1) if v)), chips))
-    else:
-        title = "run %s" % (m["attempts"][0]["run_id"] if m["attempts"] else "")
-    for a in m["attempts"]:
-        R = m["runs"].get(a.get("run_id"))
-        body.append(_html_run(a, R) if R else '<section class="attempt"><div class="why">attempt %s: run not in this store</div></section>'
-                    % a.get("attempt_number"))
-    return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Energy of %s</title><style>%s%s</style></head><body>"
-            "<h1>Where the energy of <em>%s</em> went</h1><div class='sub'>laws %s · stored values only</div>%s"
-            "<div class='foot'>Gross = counter read at the window end − read at its start. Idle = (mean − 2σ) of the run's idle "
-            "baseline × window. Dynamic = gross − idle. CPU split: CPU dynamic shared by this task's busy CPU time (base shown). "
-            "View meters (rails, second GPU meter) are shown, never summed. A dash or an italic note means not stored, with the reason.</div>"
-            "</body></html>" % (html.escape(title), THEMES.get(theme, THEMES["dark"]), CSS, html.escape(title), m["catalog"], "".join(body)))
+    """The goal as one self contained HTML page (energy_show_html.py)."""
+    from core.validation import energy_show_html
+    return energy_show_html.render(m, theme)

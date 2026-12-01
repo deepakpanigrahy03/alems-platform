@@ -1,5 +1,13 @@
 # Energy Chain Validator: Developer Guide
 
+!!! warning "Updated rules (2026-11-30)"
+    Task energy now follows the [Task Energy Standard](../research/task-energy-standard.md) (task_energy_v1): SoC and wall energy over the task
+    window, gross and marginal, split into CPU, GPU and rest of SoC. Attributed energy is the agent&#39;s CPU
+    overhead and splits the CPU meters&#39; dynamic energy, not the package&#39;s. Goal and attempt energy are
+    refreshed from their runs after attribution. Checks: [Energy Laws](../reference/energy-laws.md). Statements below that differ are
+    superseded until this page is rewritten.
+
+
 The energy chain validator is the component that answers a question no prior
 AI energy measurement tool could answer: given a set of reported numbers, can
 we prove from the measurement artifacts themselves that those numbers are
