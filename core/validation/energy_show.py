@@ -10,7 +10,7 @@ energy_show_console.py and energy_show_html.py; render_console and render_html b
 
 Author: Deepak Panigrahy
 Date: 2026-11-30
-Version: 3.0.0
+Version: 3.0.1
 """
 import sqlite3
 
@@ -150,24 +150,32 @@ def _boundary_reads(conn, run_id):
     return reads, {k: v for k, v in marks.items() if v}
 
 
-def _window_of(stamp, marks):
-    """The window ('pre', 'task', 'post') a reading ending at stamp belongs to, or None."""
-    # a reading's timestamp marks the END of its interval, hence (start, end]
-    return next((w for w, a, b in WINDOWS if a in marks and b in marks and marks[a] < stamp <= marks[b]), None)
+def _overlap_share(end, interval, a, b):
+    """Share (0 to 1) of a reading's interval (end - interval, end] that falls inside the window [a, b)."""
+    inside = min(end, b) - max(end - interval, a)
+    return max(0.0, inside / interval)
+
+
+def _add(sums, dom, window, energy):
+    """Add energy to sums[dom][window]; a zero share adds nothing (no empty window appears)."""
+    if energy:
+        per = sums.setdefault(dom, {})
+        per[window] = per.get(window, 0) + energy
 
 
 def _rail_sums(conn, run_id, marks):
-    """{domain: {window: energy}} for sampled meters (rails): readings summed per window."""
+    """{domain: {window: energy}} for sampled meters (rails): each reading shared by interval overlap."""
     sums = {}
     if not marks:
         return sums                           # without marks there is no window to sum into
-    rows = _rows(conn, "SELECT d.domain_id, s.timestamp_ns, d.energy_uj FROM energy_samples_v2 s "
-                       "JOIN energy_sample_domains d ON d.sample_id = s.sample_id WHERE s.run_id = ? AND d.domain_id IN "
+    rows = _rows(conn, "SELECT d.domain_id, s.timestamp_ns, s.interval_ns, d.energy_uj FROM energy_samples_v2 s "
+                       "JOIN energy_sample_domains d ON d.sample_id = s.sample_id WHERE s.run_id = ? AND s.interval_ns > 0 "
+                       "AND d.energy_uj IS NOT NULL AND d.domain_id IN "
                        "(SELECT domain_id FROM energy_domains WHERE is_cumulative = 0)", (run_id,))
-    hits = [(x["domain_id"], _window_of(x["timestamp_ns"], marks), x["energy_uj"]) for x in rows if x["energy_uj"] is not None]
-    for dom, w, e in (h for h in hits if h[1]):   # readings outside every window are not part of the run
-        per = sums.setdefault(dom, {})
-        per[w] = per.get(w, 0) + e
+    spans = [(w, marks[a], marks[b]) for w, a, b in WINDOWS if a in marks and b in marks]
+    # A reader stall gives one reading a long interval; sharing it by overlap keeps task energy in the task window
+    for x, (w, a, b) in ((x, sp) for x in rows for sp in spans):
+        _add(sums, x["domain_id"], w, x["energy_uj"] * _overlap_share(x["timestamp_ns"], x["interval_ns"], a, b))
     return sums
 
 

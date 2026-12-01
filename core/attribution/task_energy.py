@@ -11,7 +11,7 @@ successful energy and the rest as overhead. Unknown stays NULL (MIC-1). Every fu
 
 Author: Deepak Panigrahy
 Date: 2026-11-30
-Version: 1.0.1
+Version: 1.0.2
 """
 import logging
 from pathlib import Path
@@ -59,14 +59,17 @@ def _domain_id(conn, name):
 
 
 def _wall_gross(conn, run_id, dom, window):
-    """Sum of the wall meter's readings that end inside (t0, t1]; None when the run has no such reading."""
-    # A reading's timestamp marks the END of its interval, so readings ending after t0 and at or before t1
-    # belong to the task. Edge readings that straddle a mark are the known error (laws use 2 intervals).
+    """The wall meter's energy over [t0, t1): each reading shares its energy by how much of its interval
+    falls inside the window. None when no reading overlaps the window."""
+    # A reading covers (timestamp - interval, timestamp]. Giving a whole reading to the window holding its end
+    # stamp booked a 6.5 s reader stall at t1 to the post window (run 396, 1130c): overlap shares avoid that.
+    a, b = window
     total, count = conn.execute(
-        "SELECT SUM(d.energy_uj), COUNT(*) FROM energy_samples_v2 s "
-        "JOIN energy_sample_domains d ON d.sample_id = s.sample_id "
-        "WHERE s.run_id = ? AND d.domain_id = ? AND s.timestamp_ns > ? AND s.timestamp_ns <= ?",
-        (run_id, dom, window[0], window[1])).fetchone()
+        "SELECT SUM(d.energy_uj * (MIN(s.timestamp_ns, ?) - MAX(s.timestamp_ns - s.interval_ns, ?)) * 1.0 / s.interval_ns), "
+        "COUNT(*) FROM energy_samples_v2 s JOIN energy_sample_domains d ON d.sample_id = s.sample_id "
+        "WHERE s.run_id = ? AND d.domain_id = ? AND s.interval_ns > 0 "
+        "AND s.timestamp_ns > ? AND s.timestamp_ns - s.interval_ns < ?",
+        (b, a, run_id, dom, a, b)).fetchone()
     return total if count else None
 
 
@@ -81,25 +84,36 @@ def _wall_idle(conn, run_id, dom, window):
     return max(0.0, row[0] - 2.0 * row[1]) * (window[1] - window[0]) / 1e3
 
 
+def _meter_gross(conn, run_id, name, window):
+    """(domain id, gross) of one named wall meter over the window; gross None when absent or unread."""
+    dom = _domain_id(conn, name)
+    # A name the catalog lacks is simply not this machine's wall meter: no reading, no error.
+    return dom, (_wall_gross(conn, run_id, dom, window) if dom is not None else None)
+
+
 def _wall_values(conn, run_id, names):
     """(gross, idle, meter name) of the first configured wall meter with readings in the task window."""
     window = _task_window(conn, run_id)
     if window is None:
-        return None, None, None
-    for name in names:
-        dom = _domain_id(conn, name)
-        gross = _wall_gross(conn, run_id, dom, window) if dom is not None else None
-        if gross is not None:
-            return gross, _wall_idle(conn, run_id, dom, window), name
-    return None, None, None
+        return None, None, None               # run without task marks (before boundary reads)
+    # Names are tried in config order; the first one with readings in the window is the wall boundary.
+    tried = ((name,) + _meter_gross(conn, run_id, name, window) for name in names)
+    hit = next((t for t in tried if t[2] is not None), None)
+    if hit is None:
+        return None, None, None               # no wall meter on this machine, or no readings in the window
+    name, dom, gross = hit
+    return gross, _wall_idle(conn, run_id, dom, window), name
 
 
 def compute_wall(run_id, conn, names=None):
     """Write runs.wall_energy_uj, wall_idle_uj, wall_dynamic_uj, wall_method for the task window; returns gross."""
     if not _has(conn, "runs", "wall_energy_uj") or not _has(conn, "run_boundary_reads"):
         return None                               # store before v138: nothing to write, not an error
+    # names may be passed by tests; normally they come from the standard config
     gross, idle, used = _wall_values(conn, run_id, wall_names() if names is None else names)
+    # dynamic is signed and never clamped: a reading below idle is information, not an error
     dyn = gross - idle if gross is not None and idle is not None else None
+    # the store keeps integer microjoules; rounding happens once, here
     as_int = lambda x: None if x is None else int(round(x))
     conn.execute("UPDATE runs SET wall_energy_uj = ?, wall_idle_uj = ?, wall_dynamic_uj = ?, wall_method = ? "
                  "WHERE run_id = ?", (as_int(gross), as_int(idle), as_int(dyn),
@@ -115,6 +129,8 @@ def _sum(values):
 
 def _copy_to_attempts(conn, goal_id):
     """Each attempt of the goal takes its run's task energy (final values, after attribution and parts)."""
+    # Copying from runs, never from the in memory result, is what keeps attempts in step with recomputes
+    # (law G5); an attempt whose run is not stored keeps its old values rather than becoming NULL.
     conn.execute(
         """UPDATE goal_attempt SET
              task_energy_uj  = (SELECT r.pkg_energy_uj     FROM runs r WHERE r.run_id = goal_attempt.run_id),
@@ -140,6 +156,7 @@ def _successful_and_overhead(rows, total):
 
 def refresh_goal(goal_id, conn):
     """Attempts take their run's task energy; the goal sums its distinct runs. Returns the number of runs."""
+    # Called from step 4c and from goal_execution_etl.process_one, so every write path stays consistent.
     if not _has(conn, "goal_attempt", "task_energy_uj") or not _has(conn, "goal_execution", "task_energy_uj"):
         return 0                                  # store before v138
     _copy_to_attempts(conn, goal_id)
@@ -149,8 +166,10 @@ def refresh_goal(goal_id, conn):
         "MAX(wall_dynamic_uj) FROM goal_attempt WHERE goal_id = ? AND run_id > 0 GROUP BY run_id", (goal_id,)).fetchall()
     if not rows:
         return 0
+    # row fields: run_id, is_winning, task, task dynamic, wall, wall dynamic
     total = _sum(r[2] for r in rows)
     succ, over = _successful_and_overhead(rows, total)
+    # wall values stay unknown for the goal if any of its runs predates wall readings
     conn.execute("UPDATE goal_execution SET task_energy_uj = ?, task_dynamic_uj = ?, task_energy_successful_uj = ?, "
                  "task_energy_overhead_uj = ?, wall_energy_uj = ?, wall_dynamic_uj = ? WHERE goal_id = ?",
                  (total, _sum(r[3] for r in rows), succ, over, _sum(r[4] for r in rows), _sum(r[5] for r in rows), goal_id))
