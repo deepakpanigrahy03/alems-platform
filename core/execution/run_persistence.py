@@ -37,6 +37,7 @@ def refresh_task_energy(run_id, conn):
     from core.attribution import task_energy
     from core.attribution.legacy_v1 import goal_execution_etl
     task_energy.compute_wall(run_id, conn)
+    task_energy.count_llm_calls(run_id, conn)   # one source: the recorded interactions, failed and retried included
     goal_ids = conn.execute("SELECT DISTINCT goal_id FROM goal_attempt WHERE run_id = ?", (run_id,)).fetchall()
     # A run belongs to at most a few goals; each goal is refreshed once, attempts first, then task energy
     for (goal_id,) in goal_ids:

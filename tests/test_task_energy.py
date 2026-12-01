@@ -64,3 +64,12 @@ def test_goal_sums_runs_and_splits_successful_and_overhead():
                                   "wall_energy_uj, wall_dynamic_uj FROM goal_execution").fetchone()
     assert (t, d, s, o) == (500000000, 360000000, 400000000, 100000000)
     assert w is None and wd is None                                       # run 2 has no wall reading: goal wall unknown
+
+
+def test_llm_calls_counted_from_interactions():
+    """Every recorded call counts (a failed or retried call cost energy); a run without calls gets 0."""
+    c = _store()
+    c.executescript("ALTER TABLE runs ADD COLUMN llm_calls INT; CREATE TABLE llm_interactions (interaction_id INT, run_id INT);"
+                    "INSERT INTO llm_interactions VALUES (1, 1), (2, 1), (3, 1);")
+    assert te.count_llm_calls(1, c) == 3 and te.count_llm_calls(2, c) == 0
+    assert c.execute("SELECT llm_calls FROM runs ORDER BY run_id").fetchall() == [(3,), (0,), (None,)]

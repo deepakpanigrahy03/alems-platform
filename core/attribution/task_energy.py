@@ -11,7 +11,7 @@ successful energy and the rest as overhead. Unknown stays NULL (MIC-1). Every fu
 
 Author: Deepak Panigrahy
 Date: 2026-11-30
-Version: 1.0.2
+Version: 1.1.0
 """
 import logging
 from pathlib import Path
@@ -119,6 +119,17 @@ def compute_wall(run_id, conn, names=None):
                  "WHERE run_id = ?", (as_int(gross), as_int(idle), as_int(dyn),
                                       ("%s:%s" % (METHOD_ID, used)) if used else None, run_id))
     return gross
+
+
+def count_llm_calls(run_id, conn):
+    """runs.llm_calls = the run's recorded LLM interactions (failed and retried calls included: each one cost energy).
+    Returns the count, or None when the store has no interaction table."""
+    # One source: the executors' own counts were a formula (agentic) or never written (linear)
+    if not _has(conn, "llm_interactions"):
+        return None
+    n = conn.execute("SELECT COUNT(*) FROM llm_interactions WHERE run_id = ?", (run_id,)).fetchone()[0]
+    conn.execute("UPDATE runs SET llm_calls = ? WHERE run_id = ?", (n, run_id))
+    return n
 
 
 def _sum(values):

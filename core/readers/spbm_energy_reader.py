@@ -482,8 +482,14 @@ class SPBMSampler:
         while self._running:
             try:
                 ts_ns    = time.time_ns()
+                t_read   = time.monotonic()
                 readings = self._reader.read_energy_raw()
+                t_mid    = time.monotonic()
                 power    = self._reader.read_power()
+                t_end    = time.monotonic()
+                # Reader stalls (1.8 s to 52 s in 1130c) stretch one reading over the stall: name the read that blocked
+                if t_end - t_read > 0.5:
+                    logger.warning("SPBMSampler: slow read: energy %.2f s, power %.2f s", t_mid - t_read, t_end - t_mid)
 
                 if self._prev is not None and self._prev_ts_ns is not None:
                     interval_ns = ts_ns - self._prev_ts_ns
