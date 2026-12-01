@@ -111,6 +111,8 @@ def _load_builtin_commands() -> None:
     _COMMANDS["sequence"] = handle_sequence
     _COMMANDS["thermal"] = handle_thermal
     _COMMANDS["profile"] = handle_profile
+    _COMMANDS["validate"] = handle_validate
+    _COMMANDS["show"] = handle_show
 
 
 def _print_help() -> None:
