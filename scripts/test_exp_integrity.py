@@ -1096,11 +1096,14 @@ def check_energy_conservation(conn, exp_id: int, run_ids: list, goal_ids: list) 
         results.append(ok("D4 conservation: not applicable on this platform (a domain is unmeasured)"))
  
     # D3b: dynamic energy of the split base (CPU meters, or the package on a machine
-    # without a CPU meter) = attributed + background, all three from the same v4 record.
+    # without a CPU meter) = attributed + background. The base is the CPU part's counter difference over the
+    # task when the part exists (one CPU base, law R6), else the v4 record's split base (runs before the parts).
     # runs.dynamic_energy_uj is package dynamic from the counters: a different quantity.
     d3b_rows = conn.execute("""
         SELECT r.run_id,
-            ABS(CAST(json_extract(m.parameters_used, '$.split_dynamic_uj') AS INTEGER)
+            ABS(COALESCE((SELECT p.dynamic_uj FROM run_energy_parts p WHERE p.run_id = r.run_id
+                          AND p.window_name = 'task' AND p.part = 'cpu'),
+                         CAST(json_extract(m.parameters_used, '$.split_dynamic_uj') AS INTEGER))
                 - r.attributed_energy_uj
                 - ea.background_energy_uj) AS d3b_delta
         FROM runs r
