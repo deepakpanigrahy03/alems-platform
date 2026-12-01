@@ -186,6 +186,8 @@ def render(m):
     """Print the whole goal: cost, breakdown, missing meters, then every attempt."""
     from rich.console import Console
     con = Console()
+    # The store first: the same goal id in another store is another goal
+    con.print("[dim]%s · %s[/]" % (m.get("store", "store not given"), m["catalog"]))
     if m["goal"]:
         _print_goal(con, m)
     if m.get("absent"):

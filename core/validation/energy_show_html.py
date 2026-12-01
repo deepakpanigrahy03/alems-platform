@@ -292,9 +292,9 @@ def render(m, theme="dark"):
     title = "goal %s" % g["goal_id"] if g else "run %s" % (m["attempts"][0]["run_id"] if m["attempts"] else "")
     body = (_goal_section(m) if g else "") + "".join(_attempt_html(a, m) for a in m["attempts"])
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Energy of %s</title><style>%s%s</style></head><body>"
-            "<h1>Where the energy of <em>%s</em> went</h1><div class='sub'>%s · stored values only · every number read from the store</div>%s"
+            "<h1>Where the energy of <em>%s</em> went</h1><div class='sub'>%s · %s · stored values only · every number read from the store</div>%s"
             "<div class='foot'>Catalog meters not on this machine: %s.<br>Gross = counter read at the window end − read at its start. "
             "Idle = (mean − 2σ) of the run&#39;s idle baseline × window. Dynamic = gross − idle. CPU split: the CPU meters&#39; dynamic energy shared "
             "by this process&#39;s busy CPU time. View meters (rails, second GPU meter) are shown, never summed. An italic note says why a value is missing.</div>"
-            "</body></html>" % (html.escape(title), THEMES.get(theme, THEMES["dark"]), CSS, html.escape(title), m["catalog"], body,
+            "</body></html>" % (html.escape(title), THEMES.get(theme, THEMES["dark"]), CSS, html.escape(title), html.escape(m.get("store", "store not given")), m["catalog"], body,
                                 html.escape(", ".join(m.get("absent", [])) or "none")))

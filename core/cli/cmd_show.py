@@ -63,6 +63,7 @@ def handle_show(argv):
     # Machine events flag stale baselines; exclusions explain rows that cannot be recomputed
     m = es.build(conn, el.load_catalog(a.catalog), goal_id=a.goal, run_id=a.run,
                  events=es.load_events(store), exclusions=el.load_exclusions(store))
+    m["store"] = str(store)                       # printed first: two stores can hold the same goal id
     if not m["attempts"]:
         print("nothing to show in %s" % store, file=sys.stderr)
         return 2
