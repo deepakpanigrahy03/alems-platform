@@ -1090,11 +1090,14 @@ class GPUCollector:
                     delta_uj = energy_uj - self._prev_energy_uj
 
                     if delta_uj < 0:
-                        # Counter wrapped — skip sample, update prev, continue
+                        # A counter already past 32 bits cannot have wrapped: the read went back
+                        stepped_back = self._prev_energy_uj > 2 ** 32
                         logger.warning(
-                            "GPUCollector: counter wraparound detected "
-                            "(prev=%d cur=%d), skipping sample",
-                            self._prev_energy_uj, energy_uj)
+                            "GPUCollector: counter %s (prev=%d cur=%d), skipping sample",
+                            "stepped back" if stepped_back else "wrapped", self._prev_energy_uj, energy_uj)
+                        # Keep the higher reading as prev: adopting the lower one counts the step twice
+                        if stepped_back:
+                            energy_uj = self._prev_energy_uj
                     else:
                         sample = GpuSample(
                             gpu_index=0,

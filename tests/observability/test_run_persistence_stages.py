@@ -39,7 +39,7 @@ def svc(monkeypatch):
     monkeypatch.setattr(s, "_compute_residual", lambda *a: calls.append("res"))
     for name in ("compute_phase_attribution", "aggregate_hardware_metrics",
                  "populate_tool_failure_wasted_energy", "compute_energy_attribution",
-                 "populate_ttft_tpot"):
+                 "populate_ttft_tpot", "refresh_task_energy"):
         monkeypatch.setattr(rp, name, lambda *a, _n=name, **k: calls.append(_n))
     return s, calls
 
@@ -54,7 +54,7 @@ def test_no_recorder_same_call_order(svc):
     assert s.insert_one_run(_DB(), 1, 1, _result(), "linear", 1) == 7
     assert calls == ["run", "samples", "events", "after", "compute_phase_attribution",
                      "aggregate_hardware_metrics", "populate_tool_failure_wasted_energy",
-                     "compute_energy_attribution", "populate_ttft_tpot", "dur", "res"]
+                     "compute_energy_attribution", "populate_ttft_tpot", "refresh_task_energy", "dur", "res"]
 
 
 def test_stage_mapping(svc):

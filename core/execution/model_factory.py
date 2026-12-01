@@ -79,6 +79,9 @@ def _local_addresses():
         pass
     return addrs
 
+class RemoteResolvesLocalError(ValueError):
+    """A provider named remote whose address is this machine: a measured run under it would carry a
+    false label. Unmeasured callers (the judge) pass measured=False and skip this check."""
 
 def _refuse_local_remote(provider, base_url):
     """A *_remote provider must not point at this machine (handover 45, section 5)."""
@@ -95,7 +98,7 @@ def _refuse_local_remote(provider, base_url):
     local = _local_addresses()
     hit = sorted(a for a in resolved if a in local or ipaddress.ip_address(a.split("%")[0]).is_loopback)
     if hit:
-        raise ValueError(
+        raise RemoteResolvesLocalError(
             f"ModelFactory: provider '{provider}' is remote by name but {base_url} resolves to this "
             f"machine ({', '.join(hit)}). Its runs would measure the local server under a remote "
             f"label. Use the matching local provider here, or run from another machine.")
@@ -115,6 +118,7 @@ class ModelFactory:
         cls,
         provider: str,
         flat_config: Dict[str, Any],
+        measured: bool = True,
     ) -> Union[TextGenABC, MediaABC]:
         """
         Resolve provider string to initialised adapter instance.
@@ -145,7 +149,8 @@ class ModelFactory:
         meta = provider_block["provider_meta"].copy()
         if "base_url" in meta:
             meta["base_url"] = os.path.expandvars(meta["base_url"])
-        if provider.endswith("_remote") and meta.get("base_url"):
+        # Only a measured run needs the label check; an unmeasured caller (the judge) needs only a reachable server
+        if measured and provider.endswith("_remote") and meta.get("base_url"):
             _refuse_local_remote(provider, meta["base_url"])
         access_method = meta.get("access_method", "api_http")
         provider_id   = meta.get("provider_id", provider)

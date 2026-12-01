@@ -364,6 +364,9 @@ class ExperimentHarness:
         # Capture RAPL and CPU ticks BEFORE pre-task instrumentation reads.
         # Opens the diagnostic pre-task energy window (t_before_pretask → t0).
         # read_energy() returns None on non-RAPL platforms — PAC compliant.
+        from core.recording import hook as _recording_hook
+        # The run starts at C(before): an open recording pauses first, so none of its samples land inside the run
+        _recording_hook.notify_run_start()
         _rapl_before_pretask = self.energy_engine.mark_before()   # C(before)
         _gpu_before_pretask  = ReaderFactory.get_gpu_energy_uj(self.energy_engine.rapl)
         _pid_pre             = os.getpid()
@@ -383,8 +386,7 @@ class ExperimentHarness:
         # ====================================================================
         # Step 1: Get Raw Energy Measurement (Layer 1)
         # ====================================================================
-        from core.recording import hook as _recording_hook
-        _recording_hook.notify_run_start()   # open recording pauses before the run's start stamp
+
         run_start_dt = datetime.now()  # Human-readable start time
 
         self._start_serving_sampler()   # KV and queue polling for the measurement window
@@ -966,6 +968,9 @@ class ExperimentHarness:
         # Capture RAPL and timestamp BEFORE pre-task instrumentation reads.
         # This opens the diagnostic pre-task energy window.
         # rapl.read_energy() returns None on non-RAPL platforms (PAC safe).
+        from core.recording import hook as _recording_hook
+        # The run starts at C(before): an open recording pauses first, so none of its samples land inside the run
+        _recording_hook.notify_run_start()
         _rapl_before_pretask = self.energy_engine.mark_before()   # C(before)
         _gpu_before_pretask  = ReaderFactory.get_gpu_energy_uj(self.energy_engine.rapl)
         _pid_pre             = os.getpid()
@@ -983,8 +988,7 @@ class ExperimentHarness:
         # ====================================================================
         # Step 1: Get Raw Energy Measurement (Layer 1)
         # ====================================================================
-        from core.recording import hook as _recording_hook
-        _recording_hook.notify_run_start()   # open recording pauses before the run's start stamp
+
         run_start_dt = datetime.now()  # Human-readable start time
 
         self._start_serving_sampler()   # KV and queue polling for the measurement window

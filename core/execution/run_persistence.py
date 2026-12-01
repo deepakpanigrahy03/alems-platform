@@ -30,6 +30,20 @@ from core.attribution.conservation_residual import compute_conservation_residual
 from contextlib import nullcontext
 
 
+def refresh_task_energy(run_id, conn):
+    """Step 4c (standard task_energy_v1): the run's wall energy, then its attempts and goals
+    take this run's final values: attributed (laws G1, G3) and task energy (laws G5 to G7)."""
+    # Imported on use, like step 4b, so this module loads without the attribution modules
+    from core.attribution import task_energy
+    from core.attribution.legacy_v1 import goal_execution_etl
+    task_energy.compute_wall(run_id, conn)
+    goal_ids = conn.execute("SELECT DISTINCT goal_id FROM goal_attempt WHERE run_id = ?", (run_id,)).fetchall()
+    # A run belongs to at most a few goals; each goal is refreshed once, attempts first, then task energy
+    for (goal_id,) in goal_ids:
+        goal_execution_etl.process_one(goal_id, conn)
+        task_energy.refresh_goal(goal_id, conn)
+
+
 def _stage(stages, stage_id):
     """Stage context when a recorder is bound, else a no op (39.5.2c)."""
     if stages is None:
@@ -922,15 +936,7 @@ class RunPersistenceService:
             from core.attribution.energy_parts import compute_energy_parts
             compute_energy_parts(run_id, conn=db.db.conn)           # step 4b: energy per part and window
             populate_ttft_tpot(run_id, conn=db.db.conn)              # step 5: token timing metrics
-            # step 4c: wall energy of the task (standard task_energy_v1), then attempt and goal follow
-            # this run's final values: attributed (laws G1, G3) and task energy (laws G5 to G7)
-            from core.attribution import task_energy as _te
-            from core.attribution.legacy_v1 import goal_execution_etl as _gee
-            _te.compute_wall(run_id, db.db.conn)
-            for (_gid,) in db.db.conn.execute(
-                    "SELECT DISTINCT goal_id FROM goal_attempt WHERE run_id = ?", (run_id,)).fetchall():
-                _gee.process_one(_gid, db.db.conn)
-                _te.refresh_goal(_gid, db.db.conn)
+            refresh_task_energy(run_id, conn=db.db.conn)             # step 4c: wall, attempt and goal energy
 
 
     def _apply_duration_fix(self, run_id: int, result: dict) -> None:

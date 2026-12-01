@@ -141,6 +141,8 @@ def run_provider_task(
     # ========================================================================
     # Setup executors for this provider
     # ========================================================================
+    # Dataset tasks carry no static prompt: load it before preflight, so a missing one fails before measuring
+    task = runner.resolve_task_prompt(task)
     models_for_provider = runner.config.list_models(provider)
     if not models_for_provider:
         logger.error("no models found for provider %s; skipping", provider)
