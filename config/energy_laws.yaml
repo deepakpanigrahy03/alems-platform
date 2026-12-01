@@ -4,7 +4,7 @@
 # Ids: group letter + number (R run, P parts, W wall, T time, G attempt and goal); permanent, never renumbered or reused;
 # a retired law keeps its id with retired: true. plan: the law number in CATALOG_checks_plain_v1 (new: not in it).
 # A NULL on either side means "not measured" for that row, never a failure.
-version: energy_laws_v1.4
+version: energy_laws_v1.5
 laws:
   - id: R1
     plan: 3
@@ -153,7 +153,7 @@ laws:
     plan: new
     group: parts
     rule: "CPU_GPU rail ≈ CPU + GPU counters"
-    name: The sampled CPU_GPU rail agrees with the CPU and GPU counters over the task (two independent meters); readings at the task edges may fall outside, so per row tolerance = 2 reading intervals x power
+    name: The sampled CPU_GPU rail agrees with the CPU and GPU counters over the task (two independent meters); each reading counts by the share of its interval inside the task (a reader stall at an edge stays in the task); per row tolerance = 2 average reading intervals x power
     scope: run
     op: "="
     tolerance: 1000
@@ -161,20 +161,20 @@ laws:
     unit: uJ
     sql: |
       SELECT r.run_id,
-        (SELECT SUM(d.energy_uj) FROM energy_samples_v2 s JOIN energy_sample_domains d ON d.sample_id = s.sample_id
+        (SELECT SUM(d.energy_uj * (MIN(s.timestamp_ns, m.t1) - MAX(s.timestamp_ns - s.interval_ns, m.t0)) * 1.0 / s.interval_ns)
+          FROM energy_samples_v2 s JOIN energy_sample_domains d ON d.sample_id = s.sample_id
           WHERE s.run_id = r.run_id AND d.domain_id = (SELECT domain_id FROM energy_domains WHERE name = 'CPU_GPU')
-            AND s.timestamp_ns > (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't0' LIMIT 1)
-            AND s.timestamp_ns <= (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't1' LIMIT 1)),
+            AND s.interval_ns > 0 AND s.timestamp_ns > m.t0 AND s.timestamp_ns - s.interval_ns < m.t1),
         (SELECT SUM(gross_uj) FROM run_energy_parts WHERE run_id = r.run_id AND window_name = 'task' AND part IN ('cpu', 'gpu')),
-        2.0 * (SELECT MAX(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id) * (SELECT SUM(gross_uj) FROM run_energy_parts WHERE run_id = r.run_id AND window_name = 'task' AND part IN ('cpu', 'gpu'))
-          / ((SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't1' LIMIT 1)
-             - (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't0' LIMIT 1))
+        2.0 * (SELECT AVG(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id AND s.interval_ns > 0) * (SELECT SUM(gross_uj) FROM run_energy_parts WHERE run_id = r.run_id AND window_name = 'task' AND part IN ('cpu', 'gpu')) / (m.t1 - m.t0)
       FROM runs r JOIN sel USING (run_id)
+        LEFT JOIN (SELECT run_id, MAX(CASE mark WHEN 't0' THEN mark_wall_ns END) t0, MAX(CASE mark WHEN 't1' THEN mark_wall_ns END) t1
+              FROM run_boundary_reads WHERE run_id IN (SELECT run_id FROM sel) GROUP BY run_id) m USING (run_id)
   - id: P7
     plan: new
     group: parts
     rule: "SOC_PKG rail ≈ package counter"
-    name: The sampled SOC_PKG rail agrees with the package counter over the task (two independent meters); per row tolerance = 2 reading intervals x power
+    name: The sampled SOC_PKG rail agrees with the package counter over the task (two independent meters); each reading counts by the share of its interval inside the task; per row tolerance = 2 average reading intervals x power
     scope: run
     op: "="
     tolerance: 1000
@@ -182,15 +182,15 @@ laws:
     unit: uJ
     sql: |
       SELECT r.run_id,
-        (SELECT SUM(d.energy_uj) FROM energy_samples_v2 s JOIN energy_sample_domains d ON d.sample_id = s.sample_id
+        (SELECT SUM(d.energy_uj * (MIN(s.timestamp_ns, m.t1) - MAX(s.timestamp_ns - s.interval_ns, m.t0)) * 1.0 / s.interval_ns)
+          FROM energy_samples_v2 s JOIN energy_sample_domains d ON d.sample_id = s.sample_id
           WHERE s.run_id = r.run_id AND d.domain_id = (SELECT domain_id FROM energy_domains WHERE name = 'SOC_PKG')
-            AND s.timestamp_ns > (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't0' LIMIT 1)
-            AND s.timestamp_ns <= (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't1' LIMIT 1)),
+            AND s.interval_ns > 0 AND s.timestamp_ns > m.t0 AND s.timestamp_ns - s.interval_ns < m.t1),
         r.pkg_energy_uj,
-        2.0 * (SELECT MAX(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id) * r.pkg_energy_uj
-          / ((SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't1' LIMIT 1)
-             - (SELECT mark_wall_ns FROM run_boundary_reads WHERE run_id = r.run_id AND mark = 't0' LIMIT 1))
+        2.0 * (SELECT AVG(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id AND s.interval_ns > 0) * r.pkg_energy_uj / (m.t1 - m.t0)
       FROM runs r JOIN sel USING (run_id)
+        LEFT JOIN (SELECT run_id, MAX(CASE mark WHEN 't0' THEN mark_wall_ns END) t0, MAX(CASE mark WHEN 't1' THEN mark_wall_ns END) t1
+              FROM run_boundary_reads WHERE run_id IN (SELECT run_id FROM sel) GROUP BY run_id) m USING (run_id)
   - id: W1
     plan: new
     group: wall
