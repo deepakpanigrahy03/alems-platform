@@ -1,7 +1,7 @@
 """
 core/validation/energy_show_console.py: `alems show energy` in the terminal (rich panels).
 
-Renders the model built by energy_show.build(): the goal's cost first (SoC and wall, gross and marginal),
+Renders the model built by energy_show.build(): the goal's cost first (SoC and wall, gross and dynamic),
 then the breakdown by meter with the goal laws, then one panel per attempt (windows, task package, CPU split,
 GPU, this process by phase, every meter with its meaning and source, facts, run laws). Colours carry meaning:
 green holds, red fails, yellow could not be checked here. Bars use █ and ░ so they read without colour.
@@ -60,11 +60,11 @@ def _goal_head(m):
 
 
 def _cost_table(c):
-    """What this task cost: SoC and wall, gross, marginal, per output token, successful attempt."""
+    """What this task cost: SoC and wall, gross, dynamic, per output token, successful attempt."""
     from rich.table import Table
     t = Table(box=None, header_style="dim", pad_edge=False,
               title="[bold]What this task cost[/] (task window, all attempts)", title_justify="left")
-    for col in ("boundary", "gross", "marginal (above idle)", "per output token", "successful attempt"):
+    for col in ("boundary", "gross", "dynamic (gross − idle)", "per output token", "successful attempt"):
         t.add_column(col, justify="left" if col == "boundary" else "right")
     t.add_row("SoC (package)", "[bold red]%s[/]" % es.J(c["soc"]), es.J(c["soc_dyn"]), es.J(es._per(c["soc"], c["tokens"])), es.J(c["soc_win"]))
     t.add_row("wall (DC input)", "[bold]%s[/]" % es.J(c["wall"]), es.J(c["wall_dyn"]), es.J(es._per(c["wall"], c["tokens"])), "")

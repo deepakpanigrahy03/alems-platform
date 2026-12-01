@@ -18,19 +18,19 @@ boundaries over the task window [t0, t1):
 |---|---|
 | Task energy, SoC (primary) | package counter at t1 minus package counter at t0 (gross) |
 | Task energy, wall | the wall meter (GB10: DC_INPUT) readings summed over the task window |
-| Marginal task energy | gross minus idle; idle = max(0, mean − 2σ) of the run's idle baseline × window |
+| Dynamic task energy | gross minus idle; idle = max(0, mean − 2σ) of the run's idle baseline × window |
 | CPU, GPU, rest of SoC | the package split into its metered parts; rest of SoC = package − every part |
 | Agent overhead | this process's share of CPU dynamic energy by busy CPU time (attribution v4); a part of CPU |
 | Goal energy | sum over the goal's distinct runs; the winning attempt is successful energy, the rest overhead |
 
 GPU only or CPU only is never called task energy. Every reported number names its boundary (SoC or wall),
-gross or marginal, the baseline used for marginal values, and the unit (per task, per output token, per
+gross or dynamic, the baseline used for dynamic values, and the unit (per task, per output token, per
 successful task).
 
 ## Why a standard of its own { #task-energy-v1-rationale }
 
 Existing practices each answer a narrower question. GPU energy per response omits the CPU and the rest of
-the SoC (35 % of the task's marginal energy on a GB10 agentic run). Wall power per query cannot say where
+the SoC (35 % of the task's dynamic energy on a GB10 agentic run). Wall power per query cannot say where
 the energy went. ISO/IEC 21031 leaves the boundary to the user, so two reports of the same task differ.
 Process attribution by CPU time misses the model server and the GPU. This standard keeps each of these as a
 named component and answers "what did this task cost".
@@ -62,7 +62,7 @@ also refreshes, so every path (save_pair, save_single, execute_goal) carries the
 ## Query Reference { #task-energy-v1-queries }
 
 ```sql
-SELECT goal_id, task_energy_uj / 1e6 AS soc_J, task_dynamic_uj / 1e6 AS marginal_J,
+SELECT goal_id, task_energy_uj / 1e6 AS soc_J, task_dynamic_uj / 1e6 AS dynamic_J,
        wall_energy_uj / 1e6 AS wall_J, task_energy_successful_uj / 1e6 AS successful_J,
        task_energy_overhead_uj / 1e6 AS overhead_J
 FROM goal_execution;
@@ -75,6 +75,6 @@ to P7 for the parts). `alems show energy --goal N --html` shows the task's energ
 
 ## Known Limitations { #task-energy-v1-limitations }
 
-Marginal energy is only as good as its idle baseline: a baseline taken before a machine change (listed in
+Dynamic energy is only as good as its idle baseline: a baseline taken before a machine change (listed in
 `config/machine_events.yaml`) is flagged. The model server's CPU share is inside "other processes" until the
 server runs in its own cgroup. LLM window and orchestration energy per phase are not yet measured.

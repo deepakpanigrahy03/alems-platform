@@ -126,15 +126,15 @@ def _timeline(r):
 
 def _hero(c, title="What this task cost", why_wall="no wall reading for at least one run (run before wall readings, or no wall meter)",
           win=None, over=None, n_att=0):
-    """The answer first: task energy at the SoC and at the wall, gross and marginal, per token; successful and failed."""
+    """The answer first: task energy at the SoC and at the wall, gross and dynamic, per token; successful and failed."""
     def card(label, g, d, cls, why):
-        sub = ("marginal %s · per output token %s" % (es.J(d), es.J(es._per(g, c["tokens"])))) if g is not None else html.escape(why)
+        sub = ("dynamic %s · per output token %s" % (es.J(d), es.J(es._per(g, c["tokens"])))) if g is not None else html.escape(why)
         return '<div class="k %s"><div class="l">%s</div><div class="v">%s</div><div class="s">%s</div></div>' % (cls, label, es.J(g), sub)
     extra = ""
     if win is not None or over is not None:
         extra = ('<div class="k"><div class="l">successful attempt</div><div class="v">%s</div><div class="s">failed attempts %s · %d attempt(s)</div></div>'
                  % (es.J(win), es.J(over), n_att))
-    return ('<div class="hd"><h3>%s</h3><small>task window · gross = what the boundary drew · marginal = above measured idle</small></div>'
+    return ('<div class="hd"><h3>%s</h3><small>task window · gross = what the boundary drew · dynamic = gross − measured idle</small></div>'
             '<div class="grid" style="grid-template-columns:repeat(%d,1fr)">%s%s%s</div>' % (
                 title, 3 if extra else 2, card("task energy · SoC (package)", c["soc"], c["soc_dyn"], "hot", "not recorded for at least one run"),
                 card("task energy · wall (DC input)", c["wall"], c["wall_dyn"], "", why_wall), extra))
@@ -271,7 +271,7 @@ def _goal_table(basis):
 
 
 def _composition(m):
-    """The goal's marginal SoC energy by who used it: this process, other CPU work, GPU, rest of SoC."""
+    """The goal's dynamic SoC energy by who used it: this process, other CPU work, GPU, rest of SoC."""
     B = {l.strip(): t for l, t, _, _ in m.get("basis", [])}
     first = lambda key: next((v for k, v in B.items() if k.startswith(key)), None)
     cd, tp = first("CPU dynamic"), first("this process")
@@ -286,7 +286,7 @@ def _goal_section(m):
     over = next((o for l, _, _, o in m["basis"] if l.startswith("package total")), None)
     hero = _hero(c, win=c["soc_win"], over=over, n_att=len(m["attempts"]))
     return ('<div class="box"><div class="hd"><h3>Goal %s · %s · %s</h3><span><span class="tag %s">%s</span></span></div>'
-            '%s<div class="gap"></div><div class="hd"><h3>Marginal SoC energy of the goal, by who used it</h3>'
+            '%s<div class="gap"></div><div class="hd"><h3>Dynamic SoC energy of the goal (gross − idle), by who used it</h3>'
             '<small>all attempts · task windows</small></div>%s<div class="gap"></div>%s'
             '<div class="why">Standard task_energy_v1: task energy = SoC (package) gross over the task window. Package = CPU + GPU + rest of SoC. '
             '&#39;This process&#39; is the agent&#39;s CPU overhead, a part of CPU. DCGM is a second view of the GPU and is not added.</div></div>'

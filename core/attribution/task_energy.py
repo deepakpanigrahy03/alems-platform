@@ -3,7 +3,7 @@ core/attribution/task_energy.py: task energy by the A-LEMS standard (method task
 
 A task's energy is everything the machine does because the task ran, at fixed boundaries, over the task
 window [t0, t1) (docs: research/task-energy-standard.md):
-    SoC  = package gross (runs.pkg_energy_uj); marginal = package dynamic (runs.dynamic_energy_uj)
+    SoC  = package gross (runs.pkg_energy_uj); dynamic = package gross − idle (runs.dynamic_energy_uj)
     wall = the wall meter (config/energy_standard.yaml, GB10: DC_INPUT) summed over its readings in the task
            window; idle = max(0, mean - 2 sigma) of the run's baseline x window; dynamic = gross - idle
 Attempts carry their run's task energy; a goal sums its distinct runs, with the winning attempt as

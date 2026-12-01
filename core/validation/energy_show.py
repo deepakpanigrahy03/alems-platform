@@ -271,7 +271,7 @@ def _gpu(R, ea):
 
 
 def _cost(r, meters):
-    """What this run cost: SoC and wall, gross and marginal, tokens; wall from the stored fields or its readings."""
+    """What this run cost: SoC and wall, gross and dynamic, tokens; wall from the stored fields or its readings."""
     wall_g, wall_d, src = r.get("wall_energy_uj"), r.get("wall_dynamic_uj"), "stored (task_energy_v1)"
     wm = next((x for x in meters if x["name"] in WALL_NAMES), None)
     if wall_g is None and wm is not None:
