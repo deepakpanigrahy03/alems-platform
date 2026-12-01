@@ -9,3 +9,5 @@ Merge in number order. Never reuse a number, even if the migration is dropped (m
 | v136 | v136_energy_domain_roles_and_ticks.sql | chunk 45 energy audit | 2026-11-29 | reserved |
 | s025 | s025_energy_domain_roles.sql | chunk 45 energy audit | 2026-11-29 | reserved |
 | v137 | v137_run_energy_parts.sql | chunk 45 energy audit | 2026-11-29 | reserved |
+| s026 | s026_energy_domain_meanings.sql | chunk 45 | 2026-11-30 | reserved |
+| v138 | v138_task_energy_fields.sql | chunk 45 | 2026-11-30 | reserved |
