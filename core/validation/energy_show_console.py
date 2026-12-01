@@ -117,10 +117,11 @@ def _gpu_panel(R):
     from rich.console import Group
     from rich.panel import Panel
     G = R["gpu"]
-    by_phase = (_bars([("  " + n, v, False) for n, v in G["phases"]], G["dynamic"])
-                if any(v is not None for _, v in G["phases"]) else "[dim italic]by phase: %s[/]" % es.WHY_BATCH2)
-    body = Group(_bars([("idle", G["idle"], True), ("dynamic", G["dynamic"], False)], G["total"]), by_phase,
-                 "[dim italic]by process: not split (GPU work is the model server's)[/]")
+    parts = [_bars([("idle", G["idle"], True), ("dynamic", G["dynamic"], False)], G["total"])]
+    # by phase only when measured: what is missing is named once, below the meter table
+    if any(v is not None for _, v in G["phases"]):
+        parts.append(_bars([("  " + n, v, False) for n, v in G["phases"]], G["dynamic"]))
+    body = Group(*parts, "[dim italic]by process: not split (GPU work is the model server's)[/]")
     return Panel(body, title="GPU %s (SPBM)" % es.J(G["total"]), border_style="red")
 
 
@@ -133,7 +134,7 @@ def _flow(R):
                           r.get("pkg_energy_uj")), title="task package %s" % es.J(r.get("pkg_energy_uj")), border_style="grey35")
     has_phases = any(r.get(c) is not None for _, c, _ in es.PHASES)
     process = Panel(_bars(es._phase_items(r), r.get("attributed_energy_uj")) if has_phases else "[dim italic]linear run: no phases[/]",
-                    title="this process, CPU %s · %s LLM call(s)" % (es.J(r.get("attributed_energy_uj")), r.get("llm_calls")),
+                    title="this process, CPU %s · %s" % (es.J(r.get("attributed_energy_uj")), es.llm_calls(r)),
                     border_style="grey35")
     return Columns([_windows_panel(R), package, _split_panel(R), _gpu_panel(R), process])
 
@@ -156,6 +157,26 @@ def _meter_table(R):
     return t
 
 
+def _context(R):
+    """What ran: provider, model, site and task; serving engine; GPU memory traffic or why it is missing."""
+    C = R["context"]
+    e, sv, tr = C["exp"], C["serving"], C["traffic"]
+    ran = " · ".join(str(x) for x in (e.get("provider"), e.get("model_name"), e.get("execution_site"), e.get("task_name")) if x)
+    serve = ("%s · %.1f tok/s · TTFT %.0f ms · KV max %.0f%% · queue max %s" % (
+        sv.get("engine") or "engine ?", sv.get("tps") or 0, sv.get("ttft_ms") or 0, 100 * (sv.get("kv_max") or 0), sv.get("queue_max") or 0)
+             if sv else "[dim]no snapshots[/]")
+    return "[dim]ran[/] %s   [dim]serving[/] %s   [dim]GPU memory traffic[/] %s" % (ran or "–", serve, _traffic(C))
+
+
+def _traffic(C):
+    """Read and write volume per measurement scope, or the recorded reason it was not measured (amber)."""
+    tr = C["traffic"]
+    if tr.get("status") == "measured" and C["scopes"]:
+        return " | ".join("%s: read %s · write %s · copy %s" % (x["scope"] or "run", es.size(x["rd"]), es.size(x["wr"]), es.size(x["cp"]))
+                          for x in C["scopes"])
+    return "[yellow]not measured: %s[/]" % (tr.get("reason") or "no record for this run")
+
+
 def _facts(R):
     """Tools, failure reasons, heat and baseline in one line; a stale baseline is flagged in yellow."""
     r, t = R["run"], R["tools"]
@@ -176,8 +197,7 @@ def _print_attempt(con, a, R, exclusions):
     if not R:
         con.print(Panel("[red]run not in this store[/]", title=title, title_align="left"))
         return
-    notes = ([] if R["parts"] else ["parts: " + es.WHY_PARTS]) + ["LLM window / orchestration: " + es.WHY_BATCH2]
-    body = Group(_flow(R), _meter_table(R), "[dim italic]%s[/]" % " · ".join(notes), _facts(R),
+    body = Group(_context(R), _flow(R), _meter_table(R), "[dim italic]not recorded in this store: %s[/]" % ", ".join(es.missing(R)), _facts(R),
                  "[bold]run laws[/] %s" % _verdict(R["laws"], exclusions), _laws(R["laws"], exclusions))
     con.print(Panel(body, title=title, title_align="left", border_style="red"))
 

@@ -143,10 +143,10 @@ def _hero(c, title="What this task cost", why_wall="no wall reading for at least
 def _attempt_head(a, R):
     """Attempt title line and its own cost cards."""
     r = R["run"]
-    head = ('<div class="hd"><h3>Attempt %s · %s%s <span style="color:var(--dim);font-weight:400">→ run %s · %s · %s LLM call(s)</span></h3>'
+    head = ('<div class="hd"><h3>Attempt %s · %s%s <span style="color:var(--dim);font-weight:400">→ run %s · %s · %s</span></h3>'
             '<small>%s</small></div>' % (a.get("attempt_number"), html.escape(str(a.get("outcome") or "")),
                                          ' <span class="tag win">WINNING</span>' if a.get("is_winning") else "", r["run_id"],
-                                         html.escape(str(r.get("workflow_type") or "")), r.get("llm_calls"),
+                                         html.escape(str(r.get("workflow_type") or "")), es.llm_calls(r),
                                          "task %.2f s" % ((r.get("task_duration_ns") or 0) / 1e9)))
     return head + _hero(R["cost"], "What this attempt cost", R["cost"]["wall_src"]) + '<div class="gap"></div>'
 
@@ -175,8 +175,8 @@ def _stage_split(R):
 def _stage_gpu(R):
     """Stage 5: GPU idle and dynamic, by phase when measured; never split by process."""
     G = R["gpu"]
-    by_phase = (_bars([(n, v, "") for n, v in G["phases"]], G["dynamic"]) if any(v is not None for _, v in G["phases"])
-                else '<div class="why">by phase: %s</div>' % es.WHY_BATCH2)
+    # by phase only when measured; what is missing is named once in the facts box
+    by_phase = _bars([(n, v, "") for n, v in G["phases"]], G["dynamic"]) if any(v is not None for _, v in G["phases"]) else ""
     body = (_bars([("idle", G["idle"], "idle"), ("dynamic", G["dynamic"], "")], G["total"]) + by_phase
             + '<div class="why">by process: not split (the model server&#39;s work)</div>')
     return _box(5, "GPU", "idle + dynamic", es.J(G["total"]), body)
@@ -196,8 +196,8 @@ def _flow(R):
 def _process_box(r):
     """Stage 6: this process's CPU energy over the task, phases as wide as their time."""
     return ('<div class="box"><div class="hd"><h3><span class="badge">6</span>This process over the task</h3><small>CPU energy by phase · '
-            'width = time</small></div><div class="num small">%s</div>%s<div class="why">LLM window / orchestration: %s</div></div>'
-            % (es.J(r.get("attributed_energy_uj")), _timeline(r), es.WHY_BATCH2))
+            'width = time</small></div><div class="num small">%s</div>%s</div>'
+            % (es.J(r.get("attributed_energy_uj")), _timeline(r)))
 
 
 def _meter_row(x):
@@ -225,6 +225,23 @@ def _meters_box(R):
                 "" if R["parts"] else '<div class="why">parts: %s</div>' % es.WHY_PARTS))
 
 
+def _context_box(R):
+    """What ran (provider, model, site, task), the serving engine, and GPU memory traffic or why it is missing."""
+    C = R["context"]
+    e, sv = C["exp"], C["serving"]
+    ran = " · ".join(html.escape(str(x)) for x in (e.get("provider"), e.get("model_name"), e.get("execution_site"), e.get("task_name")) if x)
+    serve = ("%s · %.1f tok/s · TTFT %.0f ms · KV max %.0f%% · queue max %s" % (
+        html.escape(str(sv.get("engine") or "engine ?")), sv.get("tps") or 0, sv.get("ttft_ms") or 0, 100 * (sv.get("kv_max") or 0),
+        sv.get("queue_max") or 0)) if sv else "no snapshots"
+    tr = C["traffic"]
+    traffic = (" | ".join("%s: read %s · write %s · copy %s" % (html.escape(str(x["scope"] or "run")), es.size(x["rd"]), es.size(x["wr"]),
+                                                              es.size(x["cp"])) for x in C["scopes"])
+               if tr.get("status") == "measured" and C["scopes"]
+               else '<span class="warn">not measured: %s</span>' % html.escape(tr.get("reason") or "no record for this run"))
+    return ('<div class="box"><div class="hd"><h3>What ran</h3></div><div class="facts"><div><span>run</span>%s</div>'
+            '<div><span>serving</span>%s</div><div><span>GPU memory traffic</span>%s</div></div></div>' % (ran or "–", serve, traffic))
+
+
 def _facts_box(R):
     """Tools and their failure reasons, heat, and the baseline (amber when measured before a machine event)."""
     r, t = R["run"], R["tools"]
@@ -232,16 +249,17 @@ def _facts_box(R):
     temp = lambda k: ("%.1f C" % r[k]) if r.get(k) is not None else "–"
     flag = (' <span class="tag warn">%s</span>' % html.escape(R["baseline_flag"])) if R.get("baseline_flag") else ""
     return ('<div class="box"><div class="facts"><div><span>tools</span>%s calls · %s ok · %s failed · reasons %s</div>'
-            '<div><span>heat</span>start %s · peak %s</div><div><span>baseline</span>%s%s</div></div></div>' % (
+            '<div><span>heat</span>start %s · peak %s</div><div><span>baseline</span>%s%s</div>'
+            '<div><span>not recorded</span>%s</div></div></div>' % (
                 t.get("calls") or 0, t.get("ok") or 0, t.get("failed") or 0, reasons, temp("start_temp_c"), temp("max_temp_c"),
-                html.escape(str(R["baseline"].get("baseline_id") or "–")), flag))
+                html.escape(str(R["baseline"].get("baseline_id") or "–")), flag, html.escape(", ".join(es.missing(R)))))
 
 
 def _html_run(a, R, exclusions):
     """One attempt: its cost, the five stage flow, this process, every meter, facts, run laws."""
     gap = '<div class="gap"></div>'
     return '<section class="attempt">%s</section>' % (
-        _attempt_head(a, R) + _flow(R) + gap + _process_box(R["run"]) + gap + _meters_box(R) + gap + _facts_box(R)
+        _attempt_head(a, R) + _context_box(R) + '<div class="gap"></div>' + _flow(R) + gap + _process_box(R["run"]) + gap + _meters_box(R) + gap + _facts_box(R)
         + gap + _gate(R["laws"], "Run laws", exclusions))
 
 

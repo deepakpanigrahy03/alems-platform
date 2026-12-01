@@ -10,7 +10,7 @@ energy_show_console.py and energy_show_html.py; render_console and render_html b
 
 Author: Deepak Panigrahy
 Date: 2026-11-30
-Version: 3.0.2
+Version: 3.1.0
 """
 import sqlite3
 
@@ -29,7 +29,6 @@ SUMMED_ROLES = ("cpu", "gpu", "memory", "other")
 # Reasons shown instead of an empty cell
 WHY_PARTS = "not recorded (run before energy_parts_v1)"
 WHY_READS = "not recorded (run before boundary reads)"
-WHY_BATCH2 = "not yet measured (batch 2)"
 # Goal table rows: (label, kind, key); kind "run" reads a runs column, "part" a task window part
 BASIS = (("package total", "run", "pkg_energy_uj"), ("package dynamic", "run", "dynamic_energy_uj"),
          ("CPU total", "part", ("cpu", "gross_uj")), ("CPU dynamic", "part", ("cpu", "dynamic_uj")),
@@ -291,6 +290,42 @@ def _run_facts(conn, run_id, r):
     return tools, tfe, bl
 
 
+def _context(conn, r):
+    """What ran: experiment (provider, model, site, task), serving engine summary, GPU memory traffic per scope."""
+    rid = r["run_id"]
+    exp = _one(conn, "SELECT provider, model_name, execution_site, task_name FROM experiments WHERE exp_id = ?", (r.get("exp_id"),))
+    serving = _one(conn, "SELECT MAX(engine_name) engine, AVG(tokens_per_second) tps, AVG(ttft_ms) ttft_ms, "
+                         "MAX(kv_occupancy_fraction) kv_max, MAX(queue_waiting) queue_max, COUNT(*) n "
+                         "FROM serving_runtime_snapshots WHERE run_id = ?", (rid,))
+    traffic = _one(conn, "SELECT status, reason FROM energy_validation_gpu_mem_traffic_runs WHERE run_id = ?", (rid,))
+    # one row per measurement scope: scopes overlap, so they are shown side by side, never added
+    scopes = _rows(conn, "SELECT measurement_scope scope, SUM(all_read_miss_bytes) rd, SUM(all_write_bytes) wr, "
+                         "SUM(copy_bytes) cp FROM energy_validation_gpu_mem_traffic_samples WHERE run_id = ? "
+                         "GROUP BY measurement_scope", (rid,))
+    return {"exp": exp, "serving": serving if serving.get("n") else {}, "traffic": traffic, "scopes": scopes}
+
+
+def llm_calls(r):
+    """The LLM call count, or that the store has none for this run."""
+    n = r.get("llm_calls")
+    return "LLM calls not recorded" if n is None else "%d LLM call(s)" % n
+
+
+def missing(R):
+    """What this store did not record for the run, named once instead of a placeholder in every panel."""
+    out = [] if any(v is not None for _, v in R["gpu"]["phases"]) else ["GPU energy by phase"]
+    return out + ["LLM window (orchestration)"] + ([] if R["parts"] else ["energy parts (run before energy_parts_v1)"])
+
+
+def size(n):
+    """Bytes in a readable unit (B, kB, MB, GB, TB)."""
+    if n is None:
+        return "–"
+    unit = next((u for u, k in (("TB", 4), ("GB", 3), ("MB", 2), ("kB", 1)) if abs(n) >= 1000 ** k), "B")
+    k = {"TB": 4, "GB": 3, "MB": 2, "kB": 1, "B": 0}[unit]
+    return "%.2f %s" % (n / 1000.0 ** k, unit)
+
+
 def _run(conn, run_id, catalog, domains, exclusions):
     """Everything shown for one run, or None when the run is not in this store."""
     r = _one(conn, "SELECT * FROM runs WHERE run_id = ?", (run_id,))
@@ -307,6 +342,7 @@ def _run(conn, run_id, catalog, domains, exclusions):
     R = {"run": r, "meters": meters, "win_ns": win_ns, "parts": parts, "ea": ea, "split": split, "split_base": base,
          "tools": tools, "tool_failures_recorded": tfe, "baseline": bl, "laws": laws, "cost": _cost(r, meters)}
     R["gpu"] = _gpu(R, ea)
+    R["context"] = _context(conn, r)
     return R
 
 
