@@ -4,7 +4,7 @@
 # Ids: group letter + number (R run, P parts, W wall, T time, G attempt and goal); permanent, never renumbered or reused;
 # a retired law keeps its id with retired: true. plan: the law number in CATALOG_checks_plain_v1 (new: not in it).
 # A NULL on either side means "not measured" for that row, never a failure.
-version: energy_laws_v1.5
+version: energy_laws_v1.6
 laws:
   - id: R1
     plan: 3
@@ -39,6 +39,7 @@ laws:
     op: "="
     tolerance: 1
     unit: uJ
+    not_applicable: "linear runs have no phases"
     sql: |
       SELECT r.run_id, r.attributed_energy_uj,
              r.planning_energy_uj + r.execution_energy_uj + r.synthesis_energy_uj + r.inter_phase_energy_uj
@@ -52,6 +53,7 @@ laws:
     op: "="
     tolerance: 1
     unit: uJ
+    not_applicable: "linear runs have no phases"
     sql: |
       SELECT r.run_id,
              r.planning_energy_uj + r.execution_energy_uj + r.synthesis_energy_uj + r.inter_phase_energy_uj,
@@ -73,15 +75,14 @@ laws:
     plan: new
     group: run
     rule: "CPU split base = CPU dynamic"
-    name: The CPU split shares the CPU meters' dynamic energy, not the package's (catches the old package split). The split sums readings, the part uses counters, so they may differ by up to one reading at each edge of the task (per row tolerance = 2 reading intervals x CPU power)
+    name: The CPU split shares the CPU part's dynamic energy (counter difference over the task), not the package's (catches the old package split); attributed + unattributed is that same number, so the CPU shown in the split equals the CPU part exactly
     scope: run
     op: "="
     tolerance: 1000
-    tolerance_pct: 1
+    tolerance_pct: 0
     unit: uJ
     sql: |
-      SELECT r.run_id, r.attributed_energy_uj + a.unattributed_energy_uj, p.dynamic_uj,
-             2.0 * (SELECT MAX(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id) * p.gross_uj / p.window_ns
+      SELECT r.run_id, r.attributed_energy_uj + a.unattributed_energy_uj, p.dynamic_uj
       FROM runs r JOIN sel USING (run_id) JOIN energy_attribution a USING (run_id)
       JOIN run_energy_parts p ON p.run_id = r.run_id AND p.window_name = 'task' AND p.part = 'cpu'
   - id: P1
@@ -223,6 +224,7 @@ laws:
     op: "<="
     tolerance: 1000000
     unit: ns
+    not_applicable: "linear runs have no phases"
     sql: |
       SELECT r.run_id, CAST((r.planning_time_ms + r.execution_time_ms + r.synthesis_time_ms) * 1e6 AS INTEGER),
              r.task_duration_ns

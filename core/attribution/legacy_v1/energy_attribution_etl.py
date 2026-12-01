@@ -885,6 +885,12 @@ def _compute_attribution(run: dict, cursor: sqlite3.Cursor, conn: sqlite3.Connec
     # task window, from the v4 method record: the same energy attributed energy splits.
     v4 = _v4_params(cursor, run_id)
     dynamic_uj  = _int_or_none(v4.get("split_dynamic_uj"))
+    # One CPU base for every view: when the CPU part exists, its counter difference over the task is the base,
+    # so attributed + unattributed equals the CPU shown in the parts (summed readings differed at the edges)
+    cpu_part = cursor.execute("SELECT dynamic_uj FROM run_energy_parts WHERE run_id = ? AND window_name = 'task' "
+                              "AND part = 'cpu'", (run_id,)).fetchone()
+    if cpu_part and cpu_part[0] is not None:
+        dynamic_uj = int(cpu_part[0])
     # Dynamic energy not attributed to the task process (signed)
     background_uj = (None if dynamic_uj is None or attributed is None
                      else dynamic_uj - attributed)
