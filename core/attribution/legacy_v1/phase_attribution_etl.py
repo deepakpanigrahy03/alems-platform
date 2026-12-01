@@ -550,6 +550,39 @@ def _top_level_ids(phases):
     return ids
 
 
+# Marks events derived from LLM calls (linear runs record none of their own): provenance, never mixed with recorded ones
+LINEAR_EVENT_SOURCE = "linear_from_llm_interactions_v1"
+
+
+def _derive_linear_events(conn, run_id):
+    # type: (sqlite3.Connection, int) -> int
+    """
+    Linear runs record no orchestration events, so they had no phases (laws R3, R4,
+    T1 could not check them). Derive one 'execution' event per recorded LLM call,
+    from request start to last token; the time between calls is the gap (local
+    work: prompt building, response handling). Idempotent: a run that already has
+    events is left alone. Returns the number of events written.
+    """
+    if conn.execute("SELECT 1 FROM orchestration_events WHERE run_id = ? LIMIT 1", (run_id,)).fetchone():
+        return 0
+    calls = conn.execute(
+        "SELECT step_index, request_start_ns, last_token_time_ns FROM llm_interactions WHERE run_id = ? "
+        "AND request_start_ns IS NOT NULL AND last_token_time_ns > request_start_ns ORDER BY request_start_ns",
+        (run_id,)).fetchall()
+    for step, start, end in calls:
+        conn.execute(
+            "INSERT INTO orchestration_events (run_id, step_index, phase, event_type, start_time_ns, end_time_ns, "
+            "duration_ns, agent_id) VALUES (?, ?, 'execution', 'execution', ?, ?, ?, ?)",
+            (run_id, step or 0, start, end, end - start, LINEAR_EVENT_SOURCE))
+    if calls:
+        # T1 reads the phase times: a linear run plans and synthesises nothing, it executes its calls
+        conn.execute(
+            "UPDATE runs SET planning_time_ms = COALESCE(planning_time_ms, 0), synthesis_time_ms = COALESCE(synthesis_time_ms, 0), "
+            "execution_time_ms = COALESCE(execution_time_ms, ?) WHERE run_id = ?",
+            (sum(e - s for _, s, e in calls) / 1e6, run_id))
+    return len(calls)
+
+
 def compute_phase_attribution(run_id, db_path=DB_PATH, conn=None):
     # type: (int, str, object) -> dict
     """
@@ -570,6 +603,7 @@ def compute_phase_attribution(run_id, db_path=DB_PATH, conn=None):
     _prev_factory = conn.row_factory
     conn.row_factory = sqlite3.Row   # restored before return (shared writer connection)
     try:
+        _derive_linear_events(conn, run_id)    # linear runs: one execution event per LLM call
         return _compute_v4(conn, run_id, _own_conn)
     finally:
         if not _own_conn:

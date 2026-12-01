@@ -77,5 +77,7 @@ def measured_run(ctx, label, work_fn, goal=None):
     result = rt["harness"].run_linear(executor, "", task_id=label, is_cloud=False, run_number=1)
     with attempt_scope(ctx["attempt_id"]):
         run_id = rt["runner"].save_single(db, exp_id, rt["hw_id"], result, 1, "linear", record_goal=False)
+    # The experiment holds one run: close it, or it stays 'running' with runs_completed 0 (B3)
+    rt["runner"].update_status(db, exp_id, "completed" if run_id else "failed", runs_completed=1 if run_id else 0)
     return {"exp_id": exp_id, "run_id": run_id, "result": result,
             "value": executor.value, "error": executor.error}

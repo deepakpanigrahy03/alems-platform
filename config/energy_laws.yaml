@@ -39,7 +39,7 @@ laws:
     op: "="
     tolerance: 1
     unit: uJ
-    not_applicable: "linear runs have no phases"
+    not_applicable: "idle benchmark runs make no LLM call, so they have no phases"
     sql: |
       SELECT r.run_id, r.attributed_energy_uj,
              r.planning_energy_uj + r.execution_energy_uj + r.synthesis_energy_uj + r.inter_phase_energy_uj
@@ -53,7 +53,7 @@ laws:
     op: "="
     tolerance: 1
     unit: uJ
-    not_applicable: "linear runs have no phases"
+    not_applicable: "idle benchmark runs make no LLM call, so they have no phases"
     sql: |
       SELECT r.run_id,
              r.planning_energy_uj + r.execution_energy_uj + r.synthesis_energy_uj + r.inter_phase_energy_uj,
@@ -224,7 +224,7 @@ laws:
     op: "<="
     tolerance: 1000000
     unit: ns
-    not_applicable: "linear runs have no phases"
+    not_applicable: "idle benchmark runs make no LLM call, so they have no phases"
     sql: |
       SELECT r.run_id, CAST((r.planning_time_ms + r.execution_time_ms + r.synthesis_time_ms) * 1e6 AS INTEGER),
              r.task_duration_ns
