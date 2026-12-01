@@ -77,7 +77,10 @@ class LegacyV1AttributionModel(AttributionModelABC):
             aggregate_hardware_metrics(run_id, conn=conn)
             compute_energy_attribution(run_id, conn=conn)
             populate_ttft_tpot(run_id, conn=conn)
-            goal_execution_etl.process_one(run_id, conn)
+            # process_one takes a GOAL id (it was given the run id)
+            for (_gid,) in conn.execute(
+                    "SELECT DISTINCT goal_id FROM goal_attempt WHERE run_id = ?", (run_id,)).fetchall():
+                goal_execution_etl.process_one(_gid, conn)
         except Exception as exc:
             raise AttributionError(
                 f"legacy_v1 attribution failed for run_id={run_id}: {exc}"

@@ -179,3 +179,13 @@ bash scripts/build-docs.sh --serve
 python3 scripts/tools/alems_migrate.py --status
 python3 scripts/tools/alems_migrate.py --plan
 ```
+
+
+## alems validate energy and alems show energy
+
+See [Energy Laws](energy-laws.md).
+
+```
+alems validate energy [--run N | --goal N | --since T | --last N] [--detail] [--law ID] [--store PATH]
+alems show energy [--goal N | --run N] [--html [PATH]] [--theme dark|white] [--store PATH]
+```

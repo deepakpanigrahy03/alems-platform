@@ -1001,7 +1001,8 @@ class ExperimentRunner:
         """
         task = dict(task)  # shallow copy — do not mutate caller's dict
  
-        tier = task.get("tier", 3)
+        # Tier 1 is a dataset task: declared, or a benchmark block without a static prompt
+        tier = task.get("tier", 1 if task.get("benchmark") and not task.get("prompt") else 3)
         if tier != 1:
             # Tier 2 and 3 prompts are static in tasks.yaml — no resolution needed
             return task
@@ -1025,10 +1026,8 @@ class ExperimentRunner:
             task["expected_answer"] = sample["expected_answer"]
             task["difficulty"] = sample.get("difficulty", "medium")
         except Exception as exc:
-            logger.warning(
-                "BenchmarkLoader failed for task %s: %s — using null prompt",
-                task.get("id"), exc,
-            )
+            # A null prompt fails only after a full measured window; refuse before measuring instead
+            raise ValueError("task %s: benchmark prompt not loaded (%s)" % (task.get("id"), exc)) from exc
  
         return task
     # ========================================================================

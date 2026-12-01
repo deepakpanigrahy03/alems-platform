@@ -596,6 +596,27 @@ def check_dcgm_coverage(conn, run_ids: list) -> list:
     return results
 
 
+def check_wall_energy(conn, run_ids: list) -> list:
+    """Wall energy per run (task_energy_v1, MIC-3): all zero over 10+ runs means the
+    DC input meter was never read, not that the box drew nothing."""
+    if not run_ids:
+        return []
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
+    # Store before v138: the column does not exist yet, so there is nothing to check
+    if "wall_energy_uj" not in cols:
+        return [warn("wall_energy: runs.wall_energy_uj absent (v138 not applied)")]
+    ph = ",".join("?" * len(run_ids))
+    n, zeros = conn.execute(f"SELECT COUNT(wall_energy_uj), SUM(wall_energy_uj = 0) FROM runs "
+                            f"WHERE run_id IN ({ph})", run_ids).fetchone()
+    # MIC-3 sentinel: a real wall draw is never exactly 0 for ten runs in a row
+    if n >= 10 and zeros == n:
+        return [fail(f"wall_energy: 0 in all {n} runs (sentinel: DC input meter not read?)")]
+    # No value at all: runs older than wall readings, or a machine with no wall meter
+    if n == 0:
+        return [warn("wall_energy: no run has a wall value (old runs or no wall meter)")]
+    return [ok(f"wall_energy: {n} runs with a value, {zeros or 0} zero")]
+
+
 def _table_exists(conn, table: str) -> bool:
     """True when a namespace table exists (its extension migration applied)."""
     return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
@@ -1504,6 +1525,7 @@ def main():
     all_results += check_orchestration_events(conn, run_ids, workflow)
     all_results += check_llm_interactions(conn, run_ids)
     all_results += check_dcgm_coverage(conn, run_ids)
+    all_results += check_wall_energy(conn, run_ids)
     all_results += check_engine_provenance(conn, exp_id)
     all_results += check_server_age(conn, run_ids)
     all_results += check_serving_snapshots(conn, run_ids)

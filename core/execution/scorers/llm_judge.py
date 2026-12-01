@@ -35,6 +35,9 @@ _DEFAULT_JUDGE_MODEL = "llama3.1:8b"
 # Temperature for judge calls — 0.0 for deterministic scoring.
 _JUDGE_TEMPERATURE = 0.0
 
+# Provider used when no judge set names one, or when the named remote judge is this machine
+_LOCAL_JUDGE_PROVIDER = "vllm_local"
+
 # Prompt template for LLM judge.
 # {actual}, {expected}, {rubric_section} are filled at call time.
 _JUDGE_PROMPT_TEMPLATE = """You are a quality judge evaluating an AI assistant's response.
@@ -172,9 +175,11 @@ class LLMJudgeScorer(ScorerABC):
             model_id = model or _DEFAULT_JUDGE_MODEL
 
         try:
+            # The judge is not measured: any reachable server is fine, local or remote (no label check)
             adapter = ModelFactory.get_adapter(
                 provider,
                 {"model_id": model_id, "temperature": _JUDGE_TEMPERATURE, "max_tokens": 256},
+                measured=False,
             )
             result = adapter.call(prompt, temperature=_JUDGE_TEMPERATURE)
             return result["content"]

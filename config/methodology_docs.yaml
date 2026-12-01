@@ -18,6 +18,21 @@ methods:
     method_anchor: "energy-attribution-v1"
     section: "Attribution Model v1 — Four-Axis Framework"
 
+  task_energy_v1:
+    doc: "task-energy-standard.md"
+    method_anchor: "task-energy-v1-overview"
+    section: "Overview"
+
+  energy_parts_v1:
+    doc: "task-energy-standard.md"
+    method_anchor: "task-energy-v1-schema"
+    section: "Schema"
+
+  attributed_energy_v4:
+    doc: "attribution-model-contract.md"
+    method_anchor: "attributed-energy-v4"
+    section: "Attributed energy: definition (attribution v4)"
+
   llm_wait_attribution_v1:
     doc: "llm-wait-energy.md"
     method_anchor: "llm-wait-attribution-v1"

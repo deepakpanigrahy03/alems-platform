@@ -82,6 +82,12 @@ COLUMN_PROVENANCE: Dict[str, Tuple[Optional[str], str]] = {
     "ge.overhead_energy_uj":     ("goal_execution_rollup_v1",        "CALCULATED"),
     "ge.overhead_fraction":      ("goal_overhead_fraction_v1",       "CALCULATED"),
     "ge.orchestration_fraction": ("goal_orchestration_fraction_v2",   "CALCULATED"),
+    "ge.task_energy_uj":         ("task_energy_v1",                  "CALCULATED"),
+    "ge.task_dynamic_uj":        ("task_energy_v1",                  "CALCULATED"),
+    "ge.task_energy_successful_uj": ("task_energy_v1",               "CALCULATED"),
+    "ge.task_energy_overhead_uj": ("task_energy_v1",                 "CALCULATED"),
+    "ge.wall_energy_uj":         ("task_energy_v1",                  "CALCULATED"),
+    "ge.wall_dynamic_uj":        ("task_energy_v1",                  "CALCULATED"),
     "ge.wall_time_ms":           ("system_clock",                    "MEASURED"),
     # goal_attempt table
     "ga.attempt_id":             (None,                              "SYSTEM"),
@@ -92,6 +98,10 @@ COLUMN_PROVENANCE: Dict[str, Tuple[Optional[str], str]] = {
     "ga.energy_uj":              ("goal_execution_rollup_v1",        "CALCULATED"),
     "ga.orchestration_uj":       ("goal_execution_rollup_v1",        "CALCULATED"),
     "ga.compute_uj":             ("goal_execution_rollup_v1",        "CALCULATED"),
+    "ga.task_energy_uj":         ("task_energy_v1",                  "CALCULATED"),
+    "ga.task_dynamic_uj":        ("task_energy_v1",                  "CALCULATED"),
+    "ga.wall_energy_uj":         ("task_energy_v1",                  "CALCULATED"),
+    "ga.wall_dynamic_uj":        ("task_energy_v1",                  "CALCULATED"),
     "ga.normalized_score":       ("output_quality_normalization_v1", "CALCULATED"),
     # hallucination_events table
     "he.hallucination_id":       ("system_metadata_v1",             "SYSTEM"),
@@ -172,6 +182,12 @@ COLUMN_PROVENANCE: Dict[str, Tuple[Optional[str], str]] = {
     "ge.overhead_energy_uj":     ("goal_execution_rollup_v1",       "CALCULATED"),
     "ge.overhead_fraction":      ("goal_overhead_fraction_v1",      "CALCULATED"),
     "ge.orchestration_fraction": ("goal_orchestration_fraction_v2",  "CALCULATED"),          
+    "ge.task_energy_uj":         ("task_energy_v1",                  "CALCULATED"),
+    "ge.task_dynamic_uj":        ("task_energy_v1",                  "CALCULATED"),
+    "ge.task_energy_successful_uj": ("task_energy_v1",               "CALCULATED"),
+    "ge.task_energy_overhead_uj": ("task_energy_v1",                 "CALCULATED"),
+    "ge.wall_energy_uj":         ("task_energy_v1",                  "CALCULATED"),
+    "ge.wall_dynamic_uj":        ("task_energy_v1",                  "CALCULATED"),
     # ── MEASURED ─────────────────────────────────────────────────────────────
     "pkg_energy_uj":                ("rapl_msr_pkg_energy",           "MEASURED"),
     "core_energy_uj":               ("rapl_msr_pkg_energy",           "MEASURED"),
@@ -588,6 +604,7 @@ METHOD_CONFIDENCE: Dict[str, float] = {
     "system_metadata_v1":       1.0,    # experiment classification metadata, no computation   
     "goal_execution_rollup_v1": 1.0,    # sum of run energies per goal, deterministic
     "goal_overhead_fraction_v1":1.0,    # overhead/total ratio, deterministic arithmetic  
+    "task_energy_v1":          1.0,    # counter differences and summed wall readings; laws P6, P7 cross check the rails
     "output_quality_normalization_v1": 0.88,  # SPEC 35J: corrected median-band formula, N-judge reconciliation live for first time
     "quality_config_seed_v1":          1.0,   # system config seed — deterministic 
     "hallucination_detection_v1":      0.85,  # detection confidence + similarity signals

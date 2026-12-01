@@ -8,6 +8,14 @@
 
 # Invariant Catalog { #invariant-catalog }
 
+!!! warning "Updated rules (2026-11-30)"
+    Task energy now follows the [Task Energy Standard](../research/task-energy-standard.md) (task_energy_v1): SoC and wall energy over the task
+    window, gross and marginal, split into CPU, GPU and rest of SoC. Attributed energy is the agent&#39;s CPU
+    overhead and splits the CPU meters&#39; dynamic energy, not the package&#39;s. Goal and attempt energy are
+    refreshed from their runs after attribution. Checks: [Energy Laws](../reference/energy-laws.md). Statements below that differ are
+    superseded until this page is rewritten.
+
+
 ## Overview
 
 Invariants are rules stored data must always satisfy, on every machine. The catalog (core/integrity/invariants.yaml) states each rule once; one command checks a store against all of them. It only reads; it never changes data.

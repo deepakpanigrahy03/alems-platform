@@ -44,7 +44,7 @@ def svc(monkeypatch, tmp_path):
         monkeypatch.setattr(s, name, lambda *a: None)
     for name in ("compute_phase_attribution", "aggregate_hardware_metrics",
                  "populate_tool_failure_wasted_energy", "compute_energy_attribution",
-                 "populate_ttft_tpot"):
+                 "populate_ttft_tpot", "refresh_task_energy"):
         monkeypatch.setattr(rp, name, lambda *a, **k: None)
     yield s, tmp_path
     gate.reset_for_tests()

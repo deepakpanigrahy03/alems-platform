@@ -1,0 +1,6 @@
+# Machine events that change idle power: a baseline measured before one is flagged by `alems show energy`.
+# host: the machine folder in the store path (/mnt/alems-data/<host>/...); at: local time.
+events:
+  - host: gn100-2b96
+    at: "2026-11-30 11:15"
+    what: "intake filter cleaned (loaded idle tj_max 61 C to 48 C)"

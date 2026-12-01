@@ -1,0 +1,6 @@
+# A-LEMS energy standard (claude/STANDARD_task_energy_v1.md): boundaries per platform, read by
+# core/attribution/task_energy.py and `alems show energy`. Names are energy_domains names.
+version: task_energy_v1
+boundaries:
+  soc: package          # the package counter: the energy_domains root with no role (GB10 SPBM PACKAGE, x86 RAPL PACKAGE)
+  wall: [DC_INPUT]      # meters of power entering the machine; the first one present on the machine is used

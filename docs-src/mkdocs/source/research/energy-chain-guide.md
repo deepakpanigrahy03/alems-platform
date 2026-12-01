@@ -1,5 +1,13 @@
 # Energy Chain Validation: Researcher Guide
 
+!!! warning "Updated rules (2026-11-30)"
+    Task energy now follows the [Task Energy Standard](../research/task-energy-standard.md) (task_energy_v1): SoC and wall energy over the task
+    window, gross and marginal, split into CPU, GPU and rest of SoC. Attributed energy is the agent&#39;s CPU
+    overhead and splits the CPU meters&#39; dynamic energy, not the package&#39;s. Goal and attempt energy are
+    refreshed from their runs after attribution. Checks: [Energy Laws](../reference/energy-laws.md). Statements below that differ are
+    superseded until this page is rewritten.
+
+
 When A-LEMS reports that an agentic run consumed 70.7J of attributed energy,
 what does that number actually mean and how confident should you be in it?
 This guide explains the conservation framework that answers those questions,

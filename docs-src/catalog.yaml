@@ -22,6 +22,18 @@ catalog:
     status: current
     last_validated: "2026-10-03"
     nav_entry: "Energy Accounting: research/energy-accounting.md"
+  - topic: "Task energy standard, task_energy_v1, SoC and wall energy, marginal energy, agent overhead, goal task energy"
+    file: research/task-energy-standard.md
+    audience: researcher
+    status: current
+    last_validated: "2026-10-03"
+    nav_entry: "Task Energy Standard: research/task-energy-standard.md"
+  - topic: "Energy laws, alems validate energy, alems show energy, law catalog, exclusions"
+    file: reference/energy-laws.md
+    audience: researcher
+    status: current
+    last_validated: "2026-10-03"
+    nav_entry: "Energy Laws: reference/energy-laws.md"
 
   - topic: "Invariant catalog, alems validate invariants, INV ids, exit codes"
     file: research/invariants.md
