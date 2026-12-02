@@ -290,6 +290,63 @@ def _run_facts(conn, run_id, r):
     return tools, tfe, bl
 
 
+TRAFFIC_KEYS = ("rd", "wr", "cp")
+
+
+def _task_window(conn, run_id):
+    """(t0, t1) wall ns of the task window, or None when a mark is missing."""
+    # one row per meter at each mark; the earliest read of a mark is when the mark was taken
+    m = {x["mark"]: x["ns"] for x in _rows(conn, "SELECT mark, MIN(mark_wall_ns) ns FROM run_boundary_reads "
+                                                 "WHERE run_id = ? GROUP BY mark", (run_id,))}
+    return (m["t0"], m["t1"]) if "t0" in m and "t1" in m else None
+
+
+def _span_share(start, end, a, b):
+    """Part of the sample span [start, end) that lies inside [a, b)."""
+    if end <= start:
+        return 0.0
+    return max(0, min(end, b) - max(start, a)) / float(end - start)
+
+
+def _add_traffic(s, x, f):
+    """Add the share f of one sample to scope sums s; NULL columns leave the sum unknown."""
+    for k in TRAFFIC_KEYS:
+        if x[k] is not None:
+            s[k] = (s[k] or 0.0) + x[k] * f
+
+
+def _traffic_task(conn, run_id, out_tokens):
+    """GPU memory traffic per scope over the task window, with read rate and read per output token.
+
+    Each sample is shared by its overlap with [t0, t1), as rail readings are, so harness time
+    before t0 and after t1 is never booked to the task. Scopes overlap: never added together.
+    """
+    win = _task_window(conn, run_id)
+    if not win:
+        return []                             # no task window, no task traffic
+    rows = _rows(conn, "SELECT measurement_scope scope, t_start_ns, t_end_ns, all_read_miss_bytes rd, "
+                       "all_write_bytes wr, copy_bytes cp FROM energy_validation_gpu_mem_traffic_samples "
+                       "WHERE run_id = ? AND t_end_ns > t_start_ns", (run_id,))
+    out = {}
+    for x in rows:
+        s = out.setdefault(x["scope"], {"scope": x["scope"], "rd": None, "wr": None, "cp": None})
+        _add_traffic(s, x, _span_share(x["t_start_ns"], x["t_end_ns"], *win))
+    secs = (win[1] - win[0]) / 1e9
+    for s in out.values():
+        s["gbs"] = s["rd"] / 1e9 / secs if s["rd"] is not None and secs > 0 else None
+        s["gb_per_tok"] = s["rd"] / 1e9 / out_tokens if s["rd"] is not None and out_tokens else None
+    return list(out.values())
+
+
+def traffic_text(x):
+    """One scope of task window traffic in one line, shared by console and HTML."""
+    def v(n, fmt):
+        return "not recorded" if n is None else fmt(n)
+    return "%s, task window: read %s · write %s · copy %s · read rate %s · read per output token %s" % (
+        x["scope"] or "run", v(x["rd"], size), v(x["wr"], size), v(x["cp"], size),
+        v(x.get("gbs"), lambda n: "%.1f GB/s" % n), v(x.get("gb_per_tok"), lambda n: "%.2f GB" % n))
+
+
 def _context(conn, r):
     """What ran: experiment (provider, model, site, task), serving engine summary, GPU memory traffic per scope."""
     rid = r["run_id"]
@@ -299,9 +356,7 @@ def _context(conn, r):
                          "FROM serving_runtime_snapshots WHERE run_id = ?", (rid,))
     traffic = _one(conn, "SELECT status, reason FROM energy_validation_gpu_mem_traffic_runs WHERE run_id = ?", (rid,))
     # one row per measurement scope: scopes overlap, so they are shown side by side, never added
-    scopes = _rows(conn, "SELECT measurement_scope scope, SUM(all_read_miss_bytes) rd, SUM(all_write_bytes) wr, "
-                         "SUM(copy_bytes) cp FROM energy_validation_gpu_mem_traffic_samples WHERE run_id = ? "
-                         "GROUP BY measurement_scope", (rid,))
+    scopes = _traffic_task(conn, rid, r.get("completion_tokens"))
     return {"exp": exp, "serving": serving if serving.get("n") else {}, "traffic": traffic, "scopes": scopes}
 
 

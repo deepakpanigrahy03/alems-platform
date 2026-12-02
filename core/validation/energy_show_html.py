@@ -232,8 +232,7 @@ def _context_box(R):
     ran = " · ".join(html.escape(str(x)) for x in (e.get("provider"), e.get("model_name"), e.get("execution_site"), e.get("task_name")) if x)
     serve = html.escape(es.serving_text(sv)) if sv else "no snapshots"
     tr = C["traffic"]
-    traffic = (" | ".join("%s: read %s · write %s · copy %s" % (html.escape(str(x["scope"] or "run")), es.size(x["rd"]), es.size(x["wr"]),
-                                                              es.size(x["cp"])) for x in C["scopes"])
+    traffic = (" | ".join(html.escape(es.traffic_text(x)) for x in C["scopes"])
                if tr.get("status") == "measured" and C["scopes"]
                else '<span class="warn">not measured: %s</span>' % html.escape(tr.get("reason") or "no record for this run"))
     return ('<div class="box"><div class="hd"><h3>What ran</h3></div><div class="facts"><div><span>run</span>%s</div>'

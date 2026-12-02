@@ -170,8 +170,7 @@ def _traffic(C):
     """Read and write volume per measurement scope, or the recorded reason it was not measured (amber)."""
     tr = C["traffic"]
     if tr.get("status") == "measured" and C["scopes"]:
-        return " | ".join("%s: read %s · write %s · copy %s" % (x["scope"] or "run", es.size(x["rd"]), es.size(x["wr"]), es.size(x["cp"]))
-                          for x in C["scopes"])
+        return " | ".join(es.traffic_text(x) for x in C["scopes"])
     return "[yellow]not measured: %s[/]" % (tr.get("reason") or "no record for this run")
 
 

@@ -33,6 +33,7 @@ class TrafficCollector:
     def start(self):
         # type: () -> None
         """Instantiate registered traffic readers and start the available ones."""
+        self._stop_leftover()                 # a failed run may have left a reader holding the counters
         self._active, self._results = [], []
         for name, cls in self._registered().items():
             reader = self._instantiate(name, cls)
@@ -47,6 +48,22 @@ class TrafficCollector:
             except Exception as exc:  # reader refused: recorded, run continues
                 logger.warning("traffic reader %s failed to start: %s", name, exc)
                 self._results.append(reader.failed_result(str(exc)))
+
+    def _stop_leftover(self):
+        # type: () -> None
+        """Stop readers a previous window left running because its run failed before stop().
+
+        A running reader holds the GPU counters. Left open, every later run of the same
+        process found them busy (1130c: runs 116 to 135 and 170 to 444 lost their traffic
+        after dataset tasks failed inside the window). Its samples are discarded: that
+        run stored no run row.
+        """
+        for reader in self._active:
+            try:
+                reader.stop()
+                logger.warning("traffic reader %s: stopped a reader left open by a failed run", reader.get_name())
+            except Exception as exc:
+                logger.warning("traffic reader %s: could not stop a reader left open: %s", reader.get_name(), exc)
 
     def stop(self):
         # type: () -> List[Dict[str, Any]]
