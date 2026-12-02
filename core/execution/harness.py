@@ -587,7 +587,7 @@ class ExperimentHarness:
                 derived.workload_energy_j / exec_result["tokens"]["total"]
             )
         else:
-            energy_per_token = 0
+            energy_per_token = None          # tokens unknown: per token energy unknown, never 0 (MIC-1)
 
         # ====================================================================
         # Step 5: CPU metrics from Layer 3's performance_counters
@@ -1202,7 +1202,7 @@ class ExperimentHarness:
                 derived.workload_energy_j / exec_result["tokens"]["total"]
             )
         else:
-            energy_per_token = 0
+            energy_per_token = None          # tokens unknown: per token energy unknown, never 0 (MIC-1)
 
         # ====================================================================
         # Step 5: CPU metrics from Layer 3
@@ -1902,8 +1902,8 @@ class ExperimentHarness:
         agentic_times = [r["execution"]["total_time_ms"] for r in all_agentic]
 
         # Energy per token from Layer 3
-        linear_ept = [r["energy_per_token"] for r in all_linear]
-        agentic_ept = [r["energy_per_token"] for r in all_agentic]
+        linear_ept = [r["energy_per_token"] for r in all_linear if r["energy_per_token"] is not None]
+        agentic_ept = [r["energy_per_token"] for r in all_agentic if r["energy_per_token"] is not None]
 
         # ====================================================================
         # Collect raw events from agentic runs (store temporarily)

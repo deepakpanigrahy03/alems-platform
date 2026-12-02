@@ -65,6 +65,23 @@ EXECUTION_STATUS_FAILURE         = "failure"
 EXECUTION_STATUS_PARTIAL_FAILURE = "partial_failure"  # some steps failed, synthesis succeeded
  
  
+# run token keys and the llm_interactions columns they sum
+TOKEN_COLUMNS = (("prompt", "prompt_tokens"), ("completion", "completion_tokens"), ("total", "total_tokens"))
+
+
+def _tokens_from_interactions(interactions):
+    """Run tokens as the sum over every LLM call of the run (planning, steps, planner fills, synthesis).
+
+    The interactions are the rows stored in llm_interactions, so run and calls agree by
+    construction. One call with unknown tokens makes that total unknown (C2, MIC-1).
+    """
+    out = {}
+    for key, col in TOKEN_COLUMNS:
+        vals = [ix.get(col) for ix in interactions]
+        out[key] = None if any(v is None for v in vals) else sum(vals)
+    return out
+
+
 def _detect_error_type(msg: str) -> str:
     """
     Classify an error message into a canonical failure type.
@@ -297,6 +314,7 @@ class AgenticExecutor:
         self._cpu_samples = []
         self._effective_kbps_list = []
         self._tool_latencies = []
+        self.pending_interactions = []      # calls of this run only: the run's tokens are their sum
 
         logger.info("agentic execution %s, task length %d chars", experiment_id, len(task))
 
@@ -661,7 +679,7 @@ class AgenticExecutor:
                 "failed_steps":  failed_steps,
                 "total_steps":   total_steps,
             },            
-            "tokens": tokens,
+            "tokens": _tokens_from_interactions(getattr(self, "pending_interactions", [])),
             "llm_calls": final_llm_calls,  # CORRECT: planning + execution + synthesis
             "steps": len(steps),
             "tools_used": tools_used,
@@ -670,7 +688,7 @@ class AgenticExecutor:
             "pending_interactions": getattr(self, "pending_interactions", []),
             "complexity_level": complexity_level,  # Req 3.2
             "complexity_score": self._calculate_complexity_score(
-                final_llm_calls, tool_count, tokens.get("total") or 0
+                final_llm_calls, tool_count, _tokens_from_interactions(getattr(self, "pending_interactions", [])).get("total") or 0
             ),
             "orchestration_cpu_ms": 0, # Will be calculated after pending_interactions
              "total_bytes_sent": 0,
@@ -794,7 +812,7 @@ class AgenticExecutor:
     
 
         self.pending_interactions = []
-        logger.info("agentic complete %.0f ms, %s tokens", execution_time_ms, tokens.get("total"))
+        logger.info("agentic complete %.0f ms, %s tokens", execution_time_ms, result["tokens"].get("total"))
         return result
 
     def execute_comparison(self, task: str, tool_graph: list = None,
