@@ -1481,9 +1481,7 @@ class ExperimentHarness:
                 "avg_step_time_ms": exec_result.get("avg_step_time_ms", 0),
                 "orchestration_cpu_ms": exec_result.get("orchestration_cpu_ms", 0),
                 "complexity_level": exec_result.get("complexity_level", 1),
-                "complexity_score": exec_result.get("complexity_score", {}).get(
-                    "raw_score", 0
-                ),
+                "complexity_score": (exec_result.get("complexity_score") or {}).get("raw_score"),  # None stays NULL
                 # Network
                 "dns_latency_ms": network_metrics.get("dns_latency_ms", 0),
                 "api_latency_ms": exec_result.get("api_latency_ms", 0),

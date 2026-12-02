@@ -174,6 +174,14 @@ class AgenticExecutor:
             f"AgenticExecutor initialized: {self.config.get('model_id')} ({self.provider}) via {self._adapter.get_name()}"
         )
 
+    def _complexity_or_none(self, llm_calls, tool_calls):
+        # type: (int, int) -> Optional[Dict[str, float]]
+        """Complexity score of this run, or None when its token total is unknown (MIC-1)."""
+        total = _tokens_from_interactions(getattr(self, "pending_interactions", [])).get("total")
+        if total is None:
+            return None                       # one call without tokens: the score would rest on a made up 0
+        return self._calculate_complexity_score(llm_calls, tool_calls, total)
+
     def _calculate_complexity_score(
         self, llm_calls: int, tool_calls: int, total_tokens: int
     ) -> Dict[str, float]:
@@ -687,9 +695,7 @@ class AgenticExecutor:
             "tool_calls": tool_count,  # Alias for database column
             "pending_interactions": getattr(self, "pending_interactions", []),
             "complexity_level": complexity_level,  # Req 3.2
-            "complexity_score": self._calculate_complexity_score(
-                final_llm_calls, tool_count, _tokens_from_interactions(getattr(self, "pending_interactions", [])).get("total") or 0
-            ),
+            "complexity_score": self._complexity_or_none(final_llm_calls, tool_count),
             "orchestration_cpu_ms": 0, # Will be calculated after pending_interactions
              "total_bytes_sent": 0,
              "total_bytes_recv": 0,
