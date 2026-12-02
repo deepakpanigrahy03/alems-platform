@@ -198,6 +198,22 @@ def _check_lock():
     return True, ""
 
 
+def _provider_names(providers):
+    """Provider names of a providers: list (plain names or {name: ...} entries)."""
+    return [p.get("name") if isinstance(p, dict) else p for p in (providers or [])]
+
+
+def _provider_conflict(profile):
+    """Reason text when provider: and providers: name different providers, else None.
+
+    The runner uses providers: when present; a different provider: was ignored without a word.
+    """
+    one, many = profile.get("provider"), _provider_names(profile.get("providers"))
+    if not one or not many or many == [one]:
+        return None
+    return "profile names provider %r but providers %s; keep one key" % (one, many)
+
+
 def _delegate_to_runner(profile_path: Path, extra_argv: List[str]) -> int:
     """
     Foundation phase delegation to existing experiment_runner.
@@ -213,8 +229,12 @@ def _delegate_to_runner(profile_path: Path, extra_argv: List[str]) -> int:
         provider = profile.get("provider")
         repetitions = profile.get("repetitions", 1)
 
-        if not task_id or not provider:
-            print(f"error: profile must have task_id and provider", file=sys.stderr)
+        if not task_id or not (provider or profile.get("providers")):
+            print("error: profile must have task_id and provider (or providers)", file=sys.stderr)
+            return 1
+        conflict = _provider_conflict(profile)
+        if conflict:
+            print("error: %s" % conflict, file=sys.stderr)
             return 1
 
         # Profile fields are passed directly via --config; no translation needed.

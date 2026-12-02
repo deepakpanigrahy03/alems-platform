@@ -35,6 +35,15 @@ class ConfigDict(dict):
             raise AttributeError(f"'ConfigDict' object has no attribute '{name}'")
 
 
+def _leaf_keys(d, prefix=""):
+    """Dotted keys of every leaf setting in a nested dict (for the overrides log line)."""
+    out = []
+    for k, v in d.items():
+        key = "%s.%s" % (prefix, k) if prefix else str(k)
+        out.extend(_leaf_keys(v, key) if isinstance(v, dict) else [key])
+    return out
+
+
 class ConfigLoader:
     """Simple config loader for testing LLM setup."""
 
@@ -419,7 +428,11 @@ class ConfigLoader:
         try:
             with open(overrides_path) as f:
                 data = yaml.safe_load(f)
-            return data if isinstance(data, dict) else {}
+                data = data if isinstance(data, dict) else {}
+                if data:
+                    # a sandbox override changes engine settings: say which, so none changes silently
+                    logger.info("sandbox overrides from %s set: %s", overrides_path, ", ".join(_leaf_keys(data)))
+                return data
         except Exception as e:
             logger.warning("sandbox overrides load failed: %s", e)
             return {}
