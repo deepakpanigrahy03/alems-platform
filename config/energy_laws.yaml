@@ -1,10 +1,10 @@
 # Energy law catalog (config/energy_laws.yaml). Read by core/validation/energy_laws.py and `alems validate energy`.
 # Plan: PLAN_energy_laws_validation_display.md. Each law: id, group, rule (short formula), name, scope, op (= or <=),
 # tolerance (uJ or ns; tolerance_pct: percent of |right| when larger), unit, and one read only SQL returning (key, left, right[, row tolerance]) for the selected runs sel(run_id).
-# Ids: group letter + number (R run, P parts, W wall, T time, G attempt and goal); permanent, never renumbered or reused;
+# Ids: group letter + number (R run, P parts, W wall, T time, G attempt and goal, C completeness); permanent, never renumbered or reused;
 # a retired law keeps its id with retired: true. plan: the law number in CATALOG_checks_plain_v1 (new: not in it).
 # A NULL on either side means "not measured" for that row, never a failure.
-version: energy_laws_v1.6
+version: energy_laws_v1.7
 laws:
   - id: R1
     plan: 3
@@ -335,3 +335,102 @@ laws:
       SELECT e.goal_id, e.task_energy_uj, e.task_energy_successful_uj + e.task_energy_overhead_uj
       FROM goal_execution e
       WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+  - id: C1
+    plan: new
+    group: completeness
+    rule: "run tokens = sum over its LLM calls"
+    name: A run's completion tokens equal the sum over its recorded LLM calls (planning, steps, planner fills, synthesis); a call with unknown tokens makes the sum unknown
+    scope: run
+    op: "="
+    tolerance: 0
+    unit: tokens
+    not_applicable: "runs without an LLM call (idle benchmark, external command) have no call tokens"
+    sql: |
+      SELECT r.run_id, r.completion_tokens,
+        (SELECT CASE WHEN COUNT(*) = 0 OR SUM(i.completion_tokens IS NULL) > 0 THEN NULL ELSE SUM(i.completion_tokens) END
+           FROM llm_interactions i WHERE i.run_id = r.run_id)
+      FROM runs r JOIN sel USING (run_id)
+  - id: C2
+    plan: new
+    group: completeness
+    rule: "LLM calls = recorded calls"
+    name: The run's LLM call count equals the calls recorded in llm_interactions
+    scope: run
+    op: "="
+    tolerance: 0
+    unit: calls
+    sql: |
+      SELECT r.run_id, r.llm_calls, (SELECT COUNT(*) FROM llm_interactions i WHERE i.run_id = r.run_id)
+      FROM runs r JOIN sel USING (run_id)
+  - id: C3
+    plan: new
+    group: completeness
+    rule: "successful calls carry tokens"
+    name: Every successful LLM call has its completion tokens recorded (a failed call may have none)
+    scope: run
+    op: "="
+    tolerance: 0
+    unit: calls
+    sql: |
+      SELECT r.run_id,
+        (SELECT COUNT(*) FROM llm_interactions i WHERE i.run_id = r.run_id AND i.status = 'success' AND i.completion_tokens IS NULL),
+        0
+      FROM runs r JOIN sel USING (run_id)
+  - id: C4
+    plan: new
+    group: completeness
+    rule: "four boundary marks"
+    name: The run has counter reads at all four marks (before, t0, t1, after)
+    scope: run
+    op: "="
+    tolerance: 0
+    unit: marks
+    sql: |
+      SELECT r.run_id, (SELECT COUNT(DISTINCT b.mark) FROM run_boundary_reads b WHERE b.run_id = r.run_id), 4
+      FROM runs r JOIN sel USING (run_id)
+  - id: C5
+    plan: new
+    group: completeness
+    rule: "no rail reading over 1 s in the task"
+    name: No sampled meter reading that overlaps the task window spans more than 1 s (a longer one is a reader stall; the task's rails and wall are then estimates)
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: ns
+    sql: |
+      SELECT r.run_id,
+        (SELECT MAX(s.interval_ns) FROM energy_samples_v2 s
+          WHERE s.run_id = r.run_id AND s.interval_ns > 0 AND s.timestamp_ns > m.t0 AND s.timestamp_ns - s.interval_ns < m.t1),
+        1000000000
+      FROM runs r JOIN sel USING (run_id)
+        LEFT JOIN (SELECT run_id, MAX(CASE mark WHEN 't0' THEN mark_wall_ns END) t0, MAX(CASE mark WHEN 't1' THEN mark_wall_ns END) t1
+              FROM run_boundary_reads WHERE run_id IN (SELECT run_id FROM sel) GROUP BY run_id) m USING (run_id)
+  - id: C6
+    plan: new
+    group: completeness
+    rule: "traffic measured when enabled"
+    name: GPU memory traffic was measured for the run (1 = measured); not checked when the run has no traffic record or the reader was disabled
+    scope: run
+    op: "="
+    tolerance: 0
+    unit: runs
+    sql: |
+      SELECT r.run_id,
+        CASE WHEN t.run_id IS NULL OR t.reason LIKE 'disabled%' THEN NULL WHEN t.status = 'measured' THEN 1 ELSE 0 END,
+        1
+      FROM runs r JOIN sel USING (run_id) LEFT JOIN energy_validation_gpu_mem_traffic_runs t ON t.run_id = r.run_id
+  - id: C7
+    plan: new
+    group: completeness
+    rule: "serving snapshots for a local server"
+    name: A run served by a local model server has serving engine snapshots (1 = present); not checked for other providers
+    scope: run
+    op: "="
+    tolerance: 0
+    unit: runs
+    sql: |
+      SELECT r.run_id,
+        CASE WHEN e.provider NOT LIKE '%\_local' ESCAPE '\' THEN NULL
+             WHEN EXISTS (SELECT 1 FROM serving_runtime_snapshots s WHERE s.run_id = r.run_id) THEN 1 ELSE 0 END,
+        1
+      FROM runs r JOIN sel USING (run_id) LEFT JOIN experiments e ON e.exp_id = r.exp_id

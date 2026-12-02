@@ -148,10 +148,14 @@ def _fmt_time(value):
 
 
 def fmt(value, unit):
-    """A stored value for people: uJ as energy, ns as time; empty stays visible as 'empty'."""
+    """A stored value for people: uJ as energy, ns as time, any other unit as a count; empty stays 'empty'."""
     if value is None:
         return "empty"
-    return _fmt_energy(value) if unit == "uJ" else _fmt_time(value)
+    if unit == "uJ":
+        return _fmt_energy(value)
+    if unit == "ns":
+        return _fmt_time(value)
+    return "%g %s" % (value, unit)                # counts (tokens, calls, marks, runs) with their unit
 
 
 def summary(law, rows):
