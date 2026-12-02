@@ -230,9 +230,7 @@ def _context_box(R):
     C = R["context"]
     e, sv = C["exp"], C["serving"]
     ran = " · ".join(html.escape(str(x)) for x in (e.get("provider"), e.get("model_name"), e.get("execution_site"), e.get("task_name")) if x)
-    serve = ("%s · %.1f tok/s · TTFT %.0f ms · KV max %.0f%% · queue max %s" % (
-        html.escape(str(sv.get("engine") or "engine ?")), sv.get("tps") or 0, sv.get("ttft_ms") or 0, 100 * (sv.get("kv_max") or 0),
-        sv.get("queue_max") or 0)) if sv else "no snapshots"
+    serve = html.escape(es.serving_text(sv)) if sv else "no snapshots"
     tr = C["traffic"]
     traffic = (" | ".join("%s: read %s · write %s · copy %s" % (html.escape(str(x["scope"] or "run")), es.size(x["rd"]), es.size(x["wr"]),
                                                               es.size(x["cp"])) for x in C["scopes"])

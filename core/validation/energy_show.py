@@ -294,8 +294,8 @@ def _context(conn, r):
     """What ran: experiment (provider, model, site, task), serving engine summary, GPU memory traffic per scope."""
     rid = r["run_id"]
     exp = _one(conn, "SELECT provider, model_name, execution_site, task_name FROM experiments WHERE exp_id = ?", (r.get("exp_id"),))
-    serving = _one(conn, "SELECT MAX(engine_name) engine, AVG(tokens_per_second) tps, AVG(ttft_ms) ttft_ms, "
-                         "MAX(kv_occupancy_fraction) kv_max, MAX(queue_waiting) queue_max, COUNT(*) n "
+    serving = _one(conn, "SELECT MAX(engine_type) engine, AVG(tokens_per_second) tps, AVG(ttft_ms) ttft_ms, "
+                         "MAX(kv_occupancy_fraction) kv_max, MAX(queue_active) active_max, MAX(queue_waiting) queue_max, COUNT(*) n "
                          "FROM serving_runtime_snapshots WHERE run_id = ?", (rid,))
     traffic = _one(conn, "SELECT status, reason FROM energy_validation_gpu_mem_traffic_runs WHERE run_id = ?", (rid,))
     # one row per measurement scope: scopes overlap, so they are shown side by side, never added
@@ -303,6 +303,23 @@ def _context(conn, r):
                          "SUM(copy_bytes) cp FROM energy_validation_gpu_mem_traffic_samples WHERE run_id = ? "
                          "GROUP BY measurement_scope", (rid,))
     return {"exp": exp, "serving": serving if serving.get("n") else {}, "traffic": traffic, "scopes": scopes}
+
+
+# Serving fields: (label, key, format, scale). A field no snapshot carried is
+# NULL in the store and prints "not recorded", never 0 (MIC-1).
+SERVING_FIELDS = (("tok/s", "tps", "%.1f", 1), ("TTFT ms", "ttft_ms", "%.0f", 1),
+                  ("KV max %", "kv_max", "%.2f", 100), ("queue active max", "active_max", "%d", 1),
+                  ("queue waiting max", "queue_max", "%d", 1))
+
+
+def serving_text(sv):
+    """One line serving summary shared by console and HTML; unknown stays unknown."""
+    # engine_type names the engine; engine_name carries the provider label
+    out = [str(sv.get("engine") or "engine not recorded")]
+    for label, key, fmt, scale in SERVING_FIELDS:
+        v = sv.get(key)
+        out.append("%s %s" % (label, "not recorded" if v is None else fmt % (v * scale)))
+    return " · ".join(out)
 
 
 def llm_calls(r):

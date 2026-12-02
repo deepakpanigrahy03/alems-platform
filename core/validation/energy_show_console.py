@@ -162,9 +162,7 @@ def _context(R):
     C = R["context"]
     e, sv, tr = C["exp"], C["serving"], C["traffic"]
     ran = " · ".join(str(x) for x in (e.get("provider"), e.get("model_name"), e.get("execution_site"), e.get("task_name")) if x)
-    serve = ("%s · %.1f tok/s · TTFT %.0f ms · KV max %.0f%% · queue max %s" % (
-        sv.get("engine") or "engine ?", sv.get("tps") or 0, sv.get("ttft_ms") or 0, 100 * (sv.get("kv_max") or 0), sv.get("queue_max") or 0)
-             if sv else "[dim]no snapshots[/]")
+    serve = es.serving_text(sv) if sv else "[dim]no snapshots[/]"
     return "[dim]ran[/] %s   [dim]serving[/] %s   [dim]GPU memory traffic[/] %s" % (ran or "–", serve, _traffic(C))
 
 
