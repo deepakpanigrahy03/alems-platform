@@ -413,6 +413,10 @@ class SPBMSample:
 # SPBMSampler — background 10 Hz sampler
 # =============================================================================
 
+# A tick that starts this much after its schedule is logged: the same bound as a slow read
+LATE_WARN_S = 0.5
+
+
 class SPBMSampler:
     """
     Background sampler for SPBM at 10 Hz.
@@ -430,6 +434,8 @@ class SPBMSampler:
         self._reader       = reader
         self._hz           = sampling_hz
         self._interval     = 1.0 / sampling_hz
+        self.late_ticks    = 0                # ticks that started over LATE_WARN_S after their schedule
+        self.worst_late_s  = 0.0
         # Bounded queue — if consumer (stop) is slow, oldest samples dropped
         self._queue        = queue.Queue(maxsize=2000)
         self._thread       = None   # type: Optional[threading.Thread]
@@ -470,10 +476,19 @@ class SPBMSampler:
             except queue.Empty:
                 break
         logger.info(
-            "SPBMSampler: stopped — %d samples collected, %d dropped",
-            self.samples_taken, self.samples_dropped
+            "SPBMSampler: stopped — %d samples collected, %d dropped, %d late ticks (worst %.2f s)",
+            self.samples_taken, self.samples_dropped, self.late_ticks, self.worst_late_s
         )
         return samples
+
+    def _note_late(self, late_s):
+        # type: (float) -> None
+        """Count and log a tick that started late: the reads are timed separately (slow read)."""
+        if late_s <= LATE_WARN_S:
+            return
+        self.late_ticks += 1
+        self.worst_late_s = max(self.worst_late_s, late_s)
+        logger.warning("SPBMSampler: tick started %.2f s late: the sampler thread did not run (reads not involved)", late_s)
 
     def _loop(self):
         # type: () -> None
@@ -481,6 +496,7 @@ class SPBMSampler:
         next_sample = time.time()
         while self._running:
             try:
+                self._note_late(time.time() - next_sample)   # time lost before the reads (scheduling, sleep)
                 ts_ns    = time.time_ns()
                 t_read   = time.monotonic()
                 readings = self._reader.read_energy_raw()
