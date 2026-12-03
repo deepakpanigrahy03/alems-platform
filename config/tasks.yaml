@@ -1125,3 +1125,715 @@ tasks:
     prompt: |
       Write a long, detailed story about a journey across a mountain range.
       Describe every day of the journey in full. Keep writing.
+
+  # BFCL multi-turn goals RAF ran on this machine (raf_e3b held out, raf_main); add_bfcl_tasks.py
+  - id: bfcl_multi_turn_base_107
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 107
+    description: BFCL v4 multi turn base 107 (TradingBot, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Before purchasing shares in Zeta Corp, I am curious about their recent stock performance. Could you provide their
+      stock symbol and detail their market activity?
+
+      '
+  - id: bfcl_multi_turn_base_109
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 109
+    description: BFCL v4 multi turn base 109 (TwitterAPI, TradingBot, 7 turns); RAF goal set
+    level: 3
+    tool_calls: 7
+    framework: bfcl_react
+    prompt: 'I heard that the technology sector is booming these days. Get me a list of potential tech stocks I could invest
+      in.
+
+      '
+  - id: bfcl_multi_turn_base_111
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 111
+    description: BFCL v4 multi turn base 111 (MessageAPI, TradingBot, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 4
+    framework: bfcl_react
+    prompt: 'I want to keep track of Zeta Corp''s stock activities, so it would be helpful to have its stock added to my watchlist.
+
+      '
+  - id: bfcl_multi_turn_base_115
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 115
+    description: BFCL v4 multi turn base 115 (TradingBot, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 3
+    framework: bfcl_react
+    prompt: 'I require a comprehensive analysis of the stock with Amazon, as it will inform my subsequent decision-making.
+
+      '
+  - id: bfcl_multi_turn_base_116
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 116
+    description: BFCL v4 multi turn base 116 (TradingBot, 6 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'Could you peruse my stock watchlist and share what''s on my radar right now, please?
+
+      '
+  - id: bfcl_multi_turn_base_117
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 117
+    description: BFCL v4 multi turn base 117 (TradingBot, 6 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'I''d like some assistance today with my investment portfolio. If Zeta Corp is part of my watchlist, please remove
+      it for me. The market trends for their extractions are concerning me recently.
+
+      '
+  - id: bfcl_multi_turn_base_120
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 120
+    description: BFCL v4 multi turn base 120 (TradingBot, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 4
+    framework: bfcl_react
+    prompt: 'After confirming the market''s operational status, proceed to purchase 100 Apple shares at the prevailing market
+      price.
+
+      '
+  - id: bfcl_multi_turn_base_124
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 124
+    description: BFCL v4 multi turn base 124 (TradingBot, MathAPI, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 4
+    framework: bfcl_react
+    prompt: 'Today feels like the right day to make a strategic move since the market is showing signs of life. I''m on the
+      lookout for a stock I recently caught wind of. Would you mind arranging for me to acquire a hefty slice—say, 100 shares
+      of the company with symbol AAPL at the prevailing market price? This could really spice up my current portfolio.
+
+      '
+  - id: bfcl_multi_turn_base_126
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 126
+    description: BFCL v4 multi turn base 126 (TradingBot, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Oh man, I''ve just logged into my trading account and I''m super keen to take a look at the stocks I''m keeping
+      an eye on. Could I get you to pull up the latest stock symbols from my watchlist?
+
+      '
+  - id: bfcl_multi_turn_base_128
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 128
+    description: BFCL v4 multi turn base 128 (TradingBot, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'Could you ascertain the current time? It seems vital for aligning my stock market ventures seamlessly. Additionally,
+      could you do me the favor of identifying which stocks in the Technology sector are currently offered?
+
+      '
+  - id: bfcl_multi_turn_base_136
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 136
+    description: BFCL v4 multi turn base 136 (TradingBot, MathAPI, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Give me an update on where Zeta Corp''s stock stands right now and proceed with purchasing 50 shares at the ongoing
+      rate.
+
+      '
+  - id: bfcl_multi_turn_base_142
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 142
+    description: BFCL v4 multi turn base 142 (TradingBot, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Let''s get Zeta Corp on my watchlist, alright? I''d like to keep an eye on them.
+
+      '
+  - id: bfcl_multi_turn_base_146
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 146
+    description: BFCL v4 multi turn base 146 (TradingBot, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Hey there! Could you help me by identifying the stocks currently present on my watchlist?
+
+      '
+  - id: bfcl_multi_turn_base_156
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 156
+    description: BFCL v4 multi turn base 156 (TicketAPI, TravelAPI, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 7
+    framework: bfcl_react
+    prompt: 'I''m planning to fly from San Francisco to Los Angeles on October 15, 2026. Could you assist in securing a first-class
+      seat using my travel card with id ''travel_card_12345''? Everything you need—access token (abc123xyz456), traveler details—are
+      at the ready. Just make sure that I can afford it because I only have 6000 dollars to spend for this flight.
+
+      '
+  - id: bfcl_multi_turn_base_165
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 165
+    description: BFCL v4 multi turn base 165 (TicketAPI, TravelAPI, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'Check the verification of Eleanor Smith''s personal details, including her date of birth, March 15, 1985, and her
+      passport number US123456789.
+
+      '
+  - id: bfcl_multi_turn_base_186
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 186
+    description: BFCL v4 multi turn base 186 (TwitterAPI, TravelAPI, 6 turns); RAF goal set
+    level: 3
+    tool_calls: 7
+    framework: bfcl_react
+    prompt: 'As a high-ranking government official residing in Rivermist, I require assistance in determining the cost of first-class
+      travel from my local airport to JFK International Airport on the 15th of December, 2026. I need the most competitive price
+      available so I want to get the fight cost to double check.
+
+      '
+  - id: bfcl_multi_turn_base_191
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 191
+    description: BFCL v4 multi turn base 191 (TravelAPI, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Hello, I''ve just come upon a remarkable opportunity to explore some new places, and it''s crucial that my documents
+      are up-to-date before I depart. Would you be able to verify my personal details? I''m Michael Thompson, with a birth date
+      of 1995-08-15, and my passport number is ''US1234''.
+
+      '
+  - id: bfcl_multi_turn_base_192
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 192
+    description: BFCL v4 multi turn base 192 (TravelAPI, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'I just graduated and plan on traveling for alumni meetups. I''m really curious which airports are around cities
+      like Rivermist and Stonebrook, can you find some for me?
+
+      '
+  - id: bfcl_multi_turn_base_27
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 27
+    description: BFCL v4 multi turn base 27 (TicketAPI, GorillaFileSystem, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Hey there, I constructed a file titled ''project_plan.md'' that resides happily in my workspace directory. Could
+      you be so kind as to rename it to project_overview.md.
+
+      '
+  - id: bfcl_multi_turn_base_53
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 53
+    description: BFCL v4 multi turn base 53 (TwitterAPI, VehicleControlAPI, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'First, you need to know how much gasoline you added to your car, expressed in liters. You''ve just filled up with
+      30 gallons, so how many liters of fuel does that equate to?
+
+      '
+  - id: bfcl_multi_turn_base_67
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 67
+    description: BFCL v4 multi turn base 67 (MessageAPI, VehicleControlAPI, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 8
+    framework: bfcl_react
+    prompt: 'Will you estimate the distance between San Francisco and Silverpine for me?
+
+      '
+  - id: bfcl_multi_turn_base_68
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 68
+    description: BFCL v4 multi turn base 68 (TwitterAPI, VehicleControlAPI, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 8
+    framework: bfcl_react
+    prompt: 'I''m about to embark on a road trip adventure and I want my car to be in peak condition. Could you make sure to
+      increase the current fuel level to ensure that my tank is full, so I don''t have to keep stopping to refuel along the
+      way?
+
+      '
+  - id: bfcl_multi_turn_base_77
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 77
+    description: BFCL v4 multi turn base 77 (TwitterAPI, VehicleControlAPI, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Before I set off for Stonebrook to uncover family history, I need to determine the road distance between San Francisco
+      and Stonebrook for my genealogy exploration.
+
+      '
+  - id: bfcl_multi_turn_base_79
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 79
+    description: BFCL v4 multi turn base 79 (VehicleControlAPI, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'I just returned to my vehicle, and it dawned on me that I may not have unlocked the doors yet. Would you assist
+      in unlocking them all?
+
+      '
+  - id: bfcl_multi_turn_base_83
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 83
+    description: BFCL v4 multi turn base 83 (VehicleControlAPI, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'I am at the gas station and ready to fill up my car with gasoline. I would appreciate it if you could manage filling
+      30 liters into my vehicle to ensure it''s properly fueled for the journey ahead. Use 2 decimal digit of the gallon amount
+
+      '
+  - id: bfcl_multi_turn_base_84
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 84
+    description: BFCL v4 multi turn base 84 (VehicleControlAPI, 2 turns); RAF goal set
+    level: 3
+    tool_calls: 7
+    framework: bfcl_react
+    prompt: 'My vehicle''s fuel tank is low; please refuel it with 30 gallons. Following that, initiate the engine using ignition
+      mode ''START'', ensuring all doors are secured and the parking brake is set to avoid errors.
+
+      '
+  - id: bfcl_multi_turn_base_95
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 95
+    description: BFCL v4 multi turn base 95 (MessageAPI, VehicleControlAPI, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 7
+    framework: bfcl_react
+    prompt: 'I''ve just secured all doors and engaged the parking brake in my vehicle, please start the engine with the ignition
+      on START mode.
+
+      '
+  - id: bfcl_multi_turn_base_96
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 96
+    description: BFCL v4 multi turn base 96 (VehicleControlAPI, 2 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'Just acquired a stunning electric vehicle, and it''s like a canvas waiting to be explored. Let''s lock all those
+      doors, and then let''s bring the engine to life to navigate through this journey of mine. How does this whole process
+      work in detail? Please ensure all is set for our voyage ahead.
+
+      '
+  - id: bfcl_multi_turn_base_1
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 1
+    description: BFCL v4 multi turn base 1 (GorillaFileSystem, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'I am alex. Check if the current directory is under my name and list all the visible and hidden contents in the
+      current directory now, please.
+
+      '
+  - id: bfcl_multi_turn_base_105
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 105
+    description: BFCL v4 multi turn base 105 (TradingBot, 2 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Can you provide the latest trading details for Quasar Ltd.?
+
+      '
+  - id: bfcl_multi_turn_base_110
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 110
+    description: BFCL v4 multi turn base 110 (TradingBot, TicketAPI, 6 turns); RAF goal set
+    level: 3
+    tool_calls: 8
+    framework: bfcl_react
+    prompt: 'I''m currently exploring the StockView platform and wish to take a peek at the assortment in my stock watchlist.
+      I''d appreciate it if you could display the stocks I''m monitoring right now.
+
+      '
+  - id: bfcl_multi_turn_base_112
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 112
+    description: BFCL v4 multi turn base 112 (TradingBot, MathAPI, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 4
+    framework: bfcl_react
+    prompt: 'Wonderful, in light of the prevailing market landscape, could we dive into the Technology sector for a bit? Compiling
+      a list of stock symbols would be incredibly useful.
+
+      '
+  - id: bfcl_multi_turn_base_118
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 118
+    description: BFCL v4 multi turn base 118 (TradingBot, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'Hey, I was wondering if you could look at my stock watchlist for me? I want to make sure I''m on top of my investments.
+
+      '
+  - id: bfcl_multi_turn_base_122
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 122
+    description: BFCL v4 multi turn base 122 (TradingBot, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 4
+    framework: bfcl_react
+    prompt: 'I noticed some promising trends and want to proceed with a ''Buy'' order for 100 shares of AAPL at a price of $150
+      each. Let''s ensure the order is placed correctly.
+
+      '
+  - id: bfcl_multi_turn_base_123
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 123
+    description: BFCL v4 multi turn base 123 (TradingBot, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'I''m reviewing my account, and I''d like you to confirm the current balance and provide the account details. Subsequently,
+      initiate a purchase order for 150 shares of TSLA at the prevailing market price leveraging my account balance.
+
+      '
+  - id: bfcl_multi_turn_base_127
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 127
+    description: BFCL v4 multi turn base 127 (TradingBot, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'I’m re-evaluating my current investment portfolio and need to make informed decisions. Could you display the current
+      stocks I am monitoring?
+
+      '
+  - id: bfcl_multi_turn_base_134
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 134
+    description: BFCL v4 multi turn base 134 (TradingBot, MathAPI, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'I''m keen to gather comprehensive insights regarding a company trading under ''Quasar Ltd.''. Specifically, I''m
+      looking for its up-to-the-minute stock price, crucial market performance metrics, and the volume of its recent trading
+      activities. Once you have that sorted out, kindly include this company on my watchlist.
+
+      '
+  - id: bfcl_multi_turn_base_14
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 14
+    description: BFCL v4 multi turn base 14 (MessageAPI, GorillaFileSystem, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 7
+    framework: bfcl_react
+    prompt: 'First cd within the ''ResearchDocs'' directory and then locate any files titled ''report.csv''.
+
+      '
+  - id: bfcl_multi_turn_base_141
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 141
+    description: BFCL v4 multi turn base 141 (MessageAPI, TradingBot, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'I''d like some help managing my stock watchlist. There''s one particular stock I''d rather not monitor anymore,
+      namely ''TSLA''. Would you mind removing it for me?
+
+      '
+  - id: bfcl_multi_turn_base_149
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 149
+    description: BFCL v4 multi turn base 149 (MessageAPI, TradingBot, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Hi there! I''ve noticed Zeta Corp''s stocks have been slipping more than I''d like. Would you be able to pull up
+      their stock information for a quick review and also make sure it''s no longer on my watchlist?
+
+      '
+  - id: bfcl_multi_turn_base_154
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 154
+    description: BFCL v4 multi turn base 154 (MessageAPI, TravelAPI, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'I need you to verify my travel documents before I embark on this journey. Confirm if my personal details match
+      the required criteria. Once all checks are done, I''ll proceed. For reference, my birthdate is February 14th 1962 ans
+      passport number is P87654321, my first name is Michael and last name is Smith
+
+      '
+  - id: bfcl_multi_turn_base_17
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 17
+    description: BFCL v4 multi turn base 17 (MessageAPI, GorillaFileSystem, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'Could you provide me with an inventory of files that are currently visible and hidden in the directory I''m working
+      in at the moment?
+
+      '
+  - id: bfcl_multi_turn_base_170
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 170
+    description: BFCL v4 multi turn base 170 (TwitterAPI, TravelAPI, 6 turns); RAF goal set
+    level: 3
+    tool_calls: 8
+    framework: bfcl_react
+    prompt: 'I''m planning to jet off and stumbled upon a nifty flight from San Francisco to Los Angeles. Lowkey, my budget
+      isn''t too tight, but just make sure overall cost for the flight is below $10,000? You should know my travel class is
+      ''first'' and travel date is ''2026-11-15''. Oh, and I''ve got my card with id ''card123'' and account token ''access_token_abc123''
+      all good to go.
+
+      '
+  - id: bfcl_multi_turn_base_183
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 183
+    description: BFCL v4 multi turn base 183 (TwitterAPI, TravelAPI, 6 turns); RAF goal set
+    level: 3
+    tool_calls: 8
+    framework: bfcl_react
+    prompt: 'Please confirm the details for traveler Matt Bradley. His birth date is April 23, 1995, and his passport starts
+      with ''US'', numbered 9148817941. We need to make sure everything checks out before proceeding with the booking.
+
+      '
+  - id: bfcl_multi_turn_base_193
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 193
+    description: BFCL v4 multi turn base 193 (TicketAPI, TravelAPI, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 4
+    framework: bfcl_react
+    prompt: 'Imagine you''ve meticulously planned a surprise getaway to the Maldives, brimming with excitement to ensure each
+      detail unfolds seamlessly. Your first step is securing your travel account access; kindly authenticate with your credentials.
+      My access token of abc123xyz, a client ID of my_client_id, a client secret of my_client_secret, and a refresh token of
+      my_refresh_token. The grant type should be set to read_write, and the user''s first name is Michael, with the last name
+      being Thompson
+
+      '
+  - id: bfcl_multi_turn_base_194
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 194
+    description: BFCL v4 multi turn base 194 (TravelAPI, 6 turns); RAF goal set
+    level: 3
+    tool_calls: 7
+    framework: bfcl_react
+    prompt: 'I need to schedule a flight soon on booking id 1234 and want to examine different alternatives. Calculate the cost
+      of a business class ticket for the first airport on the available list to the last airport on the same list, on the last
+      day of October 2026. Provide the estimated total payable amount for me.
+
+      '
+  - id: bfcl_multi_turn_base_20
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 20
+    description: BFCL v4 multi turn base 20 (TwitterAPI, GorillaFileSystem, 2 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Go to documents folder in CWD. Next, from the first document in current folder. What does the last line look like?
+
+      '
+  - id: bfcl_multi_turn_base_34
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 34
+    description: BFCL v4 multi turn base 34 (GorillaFileSystem, MathAPI, 2 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'I''d like to take a look at the finance_report.txt. Would you send me the content of the last line.
+
+      '
+  - id: bfcl_multi_turn_base_38
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 38
+    description: BFCL v4 multi turn base 38 (GorillaFileSystem, 2 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'I''ve misplaced a vital document inclusive of extensive research. Assist in locating a file named ''findings_report''
+      within this ''SuperResearch''. Could you remove it and the directory.
+
+      '
+  - id: bfcl_multi_turn_base_39
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 39
+    description: BFCL v4 multi turn base 39 (GorillaFileSystem, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 10
+    framework: bfcl_react
+    prompt: 'I need you to set up a fresh folder named ''WebDevProjects'' wherever you''re currently working.
+
+      '
+  - id: bfcl_multi_turn_base_48
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 48
+    description: BFCL v4 multi turn base 48 (TicketAPI, GorillaFileSystem, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'In my workspace folder, direct your attention to the initial directory we have access to and list out the files
+      present including the hidden files. Should you stumble upon a directory named ''test'', go into there, dive deep and identify
+      any files with ''test'' in their names using ''ls''. Keeping tabs on details is key.
+
+      '
+  - id: bfcl_multi_turn_base_52
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 52
+    description: BFCL v4 multi turn base 52 (TwitterAPI, VehicleControlAPI, 4 turns); RAF goal set
+    level: 3
+    tool_calls: 6
+    framework: bfcl_react
+    prompt: 'I have secured my car by locking all doors and applying the parking brake. Would it be possible to start the engine
+      so I can monitor the fuel level and battery status, ensuring smooth operation?
+
+      '
+  - id: bfcl_multi_turn_base_59
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 59
+    description: BFCL v4 multi turn base 59 (VehicleControlAPI, MathAPI, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 10
+    framework: bfcl_react
+    prompt: 'I recently moved to San Francisco and I’m planning a trip to Rivermist. How far apart are these places? I''d like
+      to gauge the distance before setting off on this adventure.
+
+      '
+  - id: bfcl_multi_turn_base_64
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 64
+    description: BFCL v4 multi turn base 64 (VehicleControlAPI, 2 turns); RAF goal set
+    level: 3
+    tool_calls: 5
+    framework: bfcl_react
+    prompt: 'Before attempting to start the engine, kindly verify that every car door is meticulously secured—acknowledge once
+      confirmed. Should everything be aligned, proceed with activating the START mode.
+
+      '
+  - id: bfcl_multi_turn_base_71
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 71
+    description: BFCL v4 multi turn base 71 (VehicleControlAPI, 5 turns); RAF goal set
+    level: 3
+    tool_calls: 9
+    framework: bfcl_react
+    prompt: 'Using my vehicle''s system, estimate the distance between Rivermist and Stonebrook.
+
+      '
+  - id: bfcl_multi_turn_base_85
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 85
+    description: BFCL v4 multi turn base 85 (VehicleControlAPI, 2 turns); RAF goal set
+    level: 3
+    tool_calls: 8
+    framework: bfcl_react
+    prompt: 'I’m planning a trip from Rivermist to San Francisco, and I need to see if my current fuel situation will get me
+      there. Could you work out the distance?
+
+      '
+  - id: bfcl_multi_turn_base_86
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 86
+    description: BFCL v4 multi turn base 86 (TwitterAPI, VehicleControlAPI, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 8
+    framework: bfcl_react
+    prompt: 'Lock all doors and engage the parking brake, then start the vehicle''s engine in preparation for a trip. Afterward,
+      check if our tire pressure condition is safe to proceed.
+
+      '
+  - id: bfcl_multi_turn_base_88
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 88
+    description: BFCL v4 multi turn base 88 (TwitterAPI, VehicleControlAPI, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 7
+    framework: bfcl_react
+    prompt: 'Hey, I''ve just filled my car up with 13.2 gallons of fuel. How much is that in liters?
+
+      '
+  - id: bfcl_multi_turn_base_94
+    tier: 3
+    category: orchestration
+    name: BFCL multi turn base 94
+    description: BFCL v4 multi turn base 94 (VehicleControlAPI, 3 turns); RAF goal set
+    level: 3
+    tool_calls: 7
+    framework: bfcl_react
+    prompt: 'Hello! I''m laying out a detailed plan for an extended road trip and need to verify if my car can endure a stretch
+      of over 300 miles without requiring a pit stop for gas. Check the stats for me, would you? Should the range fall short,
+      go ahead and top off the fuel tank with 30 gallons to ensure we''re in the clear.
+
+      '
