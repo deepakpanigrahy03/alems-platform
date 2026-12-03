@@ -97,6 +97,26 @@ def two_term(t, dp, r1, tau1, r2, tau2):
     return dp * (r1 * (1 - np.exp(-t / tau1)) + r2 * (1 - np.exp(-t / tau2)))
 
 
+def TWO_TERM_STARTS(r0):
+    """Starting points for two-term fits: a fast die term and a slow package/heatsink term.
+
+    A single start converged to a vanishing fast term on GB10 data (residual lag-1 ACF 1.0); several
+    starts spanning fast 10-60 s and slow 300-1200 s let the slow term be found."""
+    return [np.log([r0 * a, t1, r0 * (1 - a), t2]) for t1 in (10.0, 30.0, 60.0) for t2 in (300.0, 600.0, 1200.0)
+            for a in (0.3, 0.6)]
+
+
+def _multistart(fn, starts):
+    """Levenberg-Marquardt from every start; keep the lowest residual sum of squares."""
+    best = None
+    for q0 in starts:
+        q, cov, r, ok = levenberg_marquardt(fn, q0)
+        cost = float(r @ r)
+        if np.isfinite(cost) and (best is None or cost < best[0]):
+            best = (cost, q, cov, r, ok)
+    return best[1:]
+
+
 def fit_steps(holds, terms=1, tau_guess=300.0):
     """Joint fit of constant steps: holds = [(t_s, rise_c, dp_w), ...] sharing R and tau."""
     t = np.concatenate([h[0] for h in holds])
@@ -104,12 +124,11 @@ def fit_steps(holds, terms=1, tau_guess=300.0):
     dp = np.concatenate([np.full(len(h[0]), h[2]) for h in holds])
     r0 = max(np.percentile(y, 95) / max(np.median(dp), 1e-9), 1e-4)
     if terms == 1:
-        q0 = np.log([r0, tau_guess])
         fn = lambda q: one_term(t, dp, np.exp(q[0]), np.exp(q[1])) - y
+        q, cov, r, ok = _multistart(fn, [np.log([r0, tg]) for tg in (tau_guess, 60.0, 600.0)])
     else:
-        q0 = np.log([r0 * 0.4, tau_guess / 8, r0 * 0.6, tau_guess * 1.5])
         fn = lambda q: two_term(t, dp, *np.exp(q)) - y
-    q, cov, r, ok = levenberg_marquardt(fn, q0)
+        q, cov, r, ok = _multistart(fn, TWO_TERM_STARTS(r0))
     res = _finish(q, cov, r, np.ones(len(q), dtype=bool), ok)
     if terms == 2 and res.params[1] > res.params[3]:      # order: tau1 fast, tau2 slow
         res.params = res.params[[2, 3, 0, 1]]
@@ -141,9 +160,9 @@ def fit_traces(holds, terms=1, tau_guess=300.0):
     """Joint fit driven by measured power: holds = [(t_s, rise_c, dp_grid_w), ...]."""
     y = np.concatenate([h[1] for h in holds])
     r0 = max(np.percentile(y, 95) / max(np.median(np.concatenate([h[2] for h in holds])), 1e-9), 1e-4)
-    q0 = np.log([r0, tau_guess]) if terms == 1 else np.log([r0 * 0.4, tau_guess / 8, r0 * 0.6, tau_guess * 1.5])
+    starts = [np.log([r0, tg]) for tg in (tau_guess, 60.0, 600.0)] if terms == 1 else TWO_TERM_STARTS(r0)
     fn = lambda q: np.concatenate([predict_trace(h[0], h[2], np.exp(q), terms) for h in holds]) - y
-    q, cov, r, ok = levenberg_marquardt(fn, q0)
+    q, cov, r, ok = _multistart(fn, starts)
     res = _finish(q, cov, r, np.ones(len(q), dtype=bool), ok)
     if terms == 2 and res.params[1] > res.params[3]:
         res.params = res.params[[2, 3, 0, 1]]
