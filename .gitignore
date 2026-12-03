@@ -136,3 +136,6 @@ core/readers/darwin/vendor/sensors
 bak_*/
 papers/
 *.db
+
+# benchmark files downloaded at run time (cache, named by content hash); never committed
+data/benchmarks/downloads/
