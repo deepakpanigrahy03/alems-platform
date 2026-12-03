@@ -138,4 +138,6 @@ papers/
 *.db
 
 # benchmark files downloaded at run time (cache, named by content hash); never committed
-data/benchmarks/downloads/
+data/benchmarks/downloads
+data/benchmarks/openai_humaneval
+data/benchmarks/trivia_qa
