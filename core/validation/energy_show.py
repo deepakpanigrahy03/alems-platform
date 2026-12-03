@@ -398,6 +398,81 @@ def size(n):
     return "%.2f %s" % (n / 1000.0 ** k, unit)
 
 
+# ---------------------------------------------------------------- LLM calls (show v3)
+
+# Sampled meters shared by overlap with each call window, as the rails are over the task window
+CALL_METERS = (("package", "PACKAGE"), ("gpu", "GPU"), ("wall", "DC_INPUT"))
+CALL_HEADS = ("step", "status", "in tok", "out tok", "time", "TTFT", "tok/s", "package", "GPU", "wall",
+              "package per out tok", "GPU read")
+
+
+def _call_samples(conn, run_id):
+    """{meter name: [(start_ns, end_ns, uJ)]} of the sampled meters used per call."""
+    names = tuple(n for _, n in CALL_METERS)
+    rows = _rows(conn, "SELECT e.name, s.timestamp_ns t, s.interval_ns i, d.energy_uj uj FROM energy_samples_v2 s "
+                       "JOIN energy_sample_domains d ON d.sample_id = s.sample_id "
+                       "JOIN energy_domains e ON e.domain_id = d.domain_id WHERE s.run_id = ? AND s.interval_ns > 0 "
+                       "AND d.energy_uj IS NOT NULL AND e.name IN (?, ?, ?)", (run_id,) + names)
+    out = {}
+    for x in rows:
+        # same reading convention as _rail_sums: timestamp_ns closes the interval
+        out.setdefault(x["name"], []).append((x["t"] - x["i"], x["t"], x["uj"]))
+    return out
+
+
+def _call_traffic(conn, run_id):
+    """[(start_ns, end_ns, read bytes)] of the GPU traffic samples; None when the store has no traffic table."""
+    try:
+        rows = _rows(conn, "SELECT t_start_ns s, t_end_ns e, all_read_miss_bytes rd FROM energy_validation_gpu_mem_traffic_samples "
+                           "WHERE run_id = ? AND t_end_ns > t_start_ns AND all_read_miss_bytes IS NOT NULL", (run_id,))
+    except Exception as exc:                  # a platform without traffic: unknown, not zero
+        __import__("logging").getLogger(__name__).info("LLM calls: no traffic table: %s", exc)
+        return None
+    return [(x["s"], x["e"], x["rd"]) for x in rows]
+
+
+def _window_sum(spans, a, b):
+    """Sum of span values by the share of each span inside [a, b); None without spans."""
+    if not spans:
+        return None
+    return sum(v * _span_share(s, e, a, b) for s, e, v in spans)
+
+
+def _fill_call(c, meters, traffic):
+    """Energy per meter, package energy per output token and GPU read bytes of one call window."""
+    a, b = c["a"], c["b"]
+    known = a is not None and b is not None and b > a   # a failed call has no last token: its window is unknown
+    for key, name in CALL_METERS:
+        c[key] = _window_sum(meters.get(name), a, b) if known else None
+    c["read"] = _window_sum(traffic, a, b) if known else None
+    out = c.get("completion_tokens")
+    c["uj_per_tok"] = c["package"] / out if c["package"] is not None and out else None
+    c["dur_ms"] = (b - a) / 1e6 if known else None
+
+
+def _llm_calls(conn, run_id):
+    """One row per LLM call of the run, in time order: tokens, timing, energy and GPU read traffic in its window."""
+    calls = _rows(conn, "SELECT step_index, status, prompt_tokens, completion_tokens, ttft_ms, token_throughput, "
+                        "request_start_ns a, last_token_time_ns b FROM llm_interactions WHERE run_id = ? "
+                        "ORDER BY request_start_ns, interaction_id", (run_id,))
+    if not calls:
+        return []
+    meters, traffic = _call_samples(conn, run_id), _call_traffic(conn, run_id)
+    for c in calls:
+        _fill_call(c, meters, traffic)
+    return calls
+
+
+def call_cells(c):
+    """Display cells of one LLM call, shared by console and HTML; an unknown value says so."""
+    def f(v, fn):
+        return "not recorded" if v is None else fn(v)
+    return [f(c.get("step_index"), str), f(c.get("status"), str), f(c.get("prompt_tokens"), str),
+            f(c.get("completion_tokens"), str), f(c.get("dur_ms"), _ms), f(c.get("ttft_ms"), _ms),
+            f(c.get("token_throughput"), lambda v: "%.1f" % v), f(c.get("package"), J), f(c.get("gpu"), J),
+            f(c.get("wall"), J), f(c.get("uj_per_tok"), J), f(c.get("read"), size)]
+
+
 def _run(conn, run_id, catalog, domains, exclusions):
     """Everything shown for one run, or None when the run is not in this store."""
     r = _one(conn, "SELECT * FROM runs WHERE run_id = ?", (run_id,))
@@ -415,6 +490,7 @@ def _run(conn, run_id, catalog, domains, exclusions):
          "tools": tools, "tool_failures_recorded": tfe, "baseline": bl, "laws": laws, "cost": _cost(r, meters)}
     R["gpu"] = _gpu(R, ea)
     R["context"] = _context(conn, r)
+    R["calls"] = _llm_calls(conn, run_id)
     return R
 
 

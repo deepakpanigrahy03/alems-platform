@@ -185,6 +185,21 @@ def _facts(R):
     return line + ("  [yellow]%s[/]" % R["baseline_flag"] if R.get("baseline_flag") else "")
 
 
+def _calls_table(R):
+    """LLM calls: tokens, timing, and the energy and GPU read traffic of each call window."""
+    from rich.table import Table
+    calls = R.get("calls") or []
+    if not calls:
+        return "[dim]LLM calls: none recorded[/]"
+    t = Table(title="LLM calls · energy and GPU read traffic in each call window (by overlap)", title_justify="left",
+              box=None, header_style="bold")
+    for h in es.CALL_HEADS:
+        t.add_column(h, justify="right")
+    for c in calls:
+        t.add_row(*es.call_cells(c))
+    return t
+
+
 def _print_attempt(con, a, R, exclusions):
     """One attempt's panel; an attempt whose run is not stored says so."""
     from rich.console import Group
@@ -194,7 +209,7 @@ def _print_attempt(con, a, R, exclusions):
     if not R:
         con.print(Panel("[red]run not in this store[/]", title=title, title_align="left"))
         return
-    body = Group(_context(R), _flow(R), _meter_table(R), "[dim italic]not recorded in this store: %s[/]" % ", ".join(es.missing(R)), _facts(R),
+    body = Group(_context(R), _calls_table(R), _flow(R), _meter_table(R), "[dim italic]not recorded in this store: %s[/]" % ", ".join(es.missing(R)), _facts(R),
                  "[bold]run laws[/] %s" % _verdict(R["laws"], exclusions), _laws(R["laws"], exclusions))
     con.print(Panel(body, title=title, title_align="left", border_style="red"))
 

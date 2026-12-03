@@ -252,11 +252,22 @@ def _facts_box(R):
                 html.escape(str(R["baseline"].get("baseline_id") or "–")), flag, html.escape(", ".join(es.missing(R)))))
 
 
+def _calls_box(R):
+    """LLM calls of the run: one row per call with the energy and GPU read traffic of its window."""
+    calls = R.get("calls") or []
+    if not calls:
+        return '<div class="box"><div class="hd"><h3>LLM calls</h3></div><div class="why">none recorded</div></div>'
+    head = "".join("<th>%s</th>" % html.escape(h) for h in es.CALL_HEADS)
+    rows = "".join("<tr>%s</tr>" % "".join('<td class="v">%s</td>' % html.escape(x) for x in es.call_cells(c)) for c in calls)
+    return ('<div class="box"><div class="hd"><h3>LLM calls</h3><small>energy and GPU read traffic in each call window, '
+            'by overlap</small></div><table><tr>%s</tr>%s</table></div>' % (head, rows))
+
+
 def _html_run(a, R, exclusions):
     """One attempt: its cost, the five stage flow, this process, every meter, facts, run laws."""
     gap = '<div class="gap"></div>'
     return '<section class="attempt">%s</section>' % (
-        _attempt_head(a, R) + _context_box(R) + '<div class="gap"></div>' + _flow(R) + gap + _process_box(R["run"]) + gap + _meters_box(R) + gap + _facts_box(R)
+        _attempt_head(a, R) + _context_box(R) + gap + _calls_box(R) + gap + _flow(R) + gap + _process_box(R["run"]) + gap + _meters_box(R) + gap + _facts_box(R)
         + gap + _gate(R["laws"], "Run laws", exclusions))
 
 
