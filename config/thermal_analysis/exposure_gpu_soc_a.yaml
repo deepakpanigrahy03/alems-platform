@@ -1,0 +1,15 @@
+# config/thermal_analysis/exposure_gpu_soc_a.yaml
+# Exposure analysis on the gpu_soc_a machine class (GB10).
+
+machine_profile: gpu_soc_a
+machine_profile_file: config/machine_profiles/gpu_soc_a.yaml
+sensor: soc_zone_5                   # exposure sensor (firmware GPU domain)
+channels: [gpu, cpu_p, cpu_e, dla]   # only component channels with a known boundary are used
+resolution_c: {default: 0.1, gpu_temp: 1.0}
+ea_ev: [0.7, 0.5, 0.9]               # 0.7 main, 0.5 and 0.9 sensitivity
+max_interval_s: {power: 0.2, temperature: 0.2}
+coverage_min: 0.95
+wrap_uj: null                        # counter wrap value for energy counters (RAPL: max_energy_range_uj)
+bootstrap_b: 2000
+seed: 42
+bootstrap_blocks: {}                 # block_id: {linear: <session_id>, agentic: <session_id>}
