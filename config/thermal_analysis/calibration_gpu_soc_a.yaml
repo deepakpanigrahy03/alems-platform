@@ -1,0 +1,40 @@
+# config/thermal_analysis/calibration_gpu_soc_a.yaml
+# Thermal response calibration on the gpu_soc_a machine class (GB10).
+# Limits frozen Dec 2, 2026, before the calibration data was seen (Siri).
+# Names come from config/machine_profiles/gpu_soc_a.yaml.
+
+machine_profile: gpu_soc_a
+machine_profile_file: config/machine_profiles/gpu_soc_a.yaml
+
+channel: gpu                         # power channel the load steps excite
+component_channels: [cpu_p, cpu_e, gpu, dla]   # used to check the named channel is the main change
+settling_sensor: soc_zone_5          # ACPI zone 5 = firmware GPU domain, 0.1 C
+fit_sensors: [soc_zone_0, soc_zone_1, soc_zone_2, soc_zone_3, soc_zone_4, soc_zone_5, soc_zone_6, gpu_temp]
+sensor_domains:                      # firmware domain of each zone (sensor trust tests, Dec 1)
+  soc_zone_0: tj_max
+  soc_zone_1: cpu_e_cluster0
+  soc_zone_2: cpu_p_cluster0
+  soc_zone_3: cpu_e_cluster1
+  soc_zone_4: cpu_p_cluster1
+  soc_zone_5: gpu
+  soc_zone_6: soc
+resolution_c: {default: 0.1, gpu_temp: 1.0}
+
+# completion_tokens must equal n x max_tokens (level = n)
+expected_completion_tokens: {1: 31744, 2: 51058, 4: 69000}
+
+bin_s: 1.0                           # temperatures averaged per 1 s bin before fitting
+tau_guess_s: 300.0
+max_interval_s: {power: 0.2, temperature: 0.2}   # two sampling intervals; longer is a gap
+
+rules:
+  baseline_s: 60                     # mean over the 60 s before the hold
+  steady_power: {window_fraction: 0.667, spread_percentiles: [5, 95], max_rel: 0.10}
+  settled: {window_s: 300, max_slope_c_per_min: 0.1, hold_s: 120}
+  excitation_factor: 10              # final rise >= 10 x resolution of the fitted sensor
+  coverage_min: 0.95
+  main_change_min_share: 0.5         # named channel >= half of the summed component power change
+  min_steps_per_channel: 3
+  linearity_max_rel: 0.10            # provisional
+  repeatability_max_rel: 0.10        # provisional
+  noise_k: 3
