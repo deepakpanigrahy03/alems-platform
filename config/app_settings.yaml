@@ -158,6 +158,23 @@ safety:
     stale_after_s: 3.0               # P: a reading older than this is stale
     allow_without_source: false      # no headroom source: refuse to run
     rise_warn_c_per_s: null          # rate of rise recorded; warning threshold set after attended traces
+    # Every temperature sensor against one limit, in plain degrees (core/safety/sensor_limit.py).
+    # Used only where an hwmon device named below exists (require_hwmon); elsewhere the guard is unchanged.
+    # The guard admits work only when every sensor is at or below start_max_c for start_stable_s, and records
+    # a sensor at or above stop_c. resume_max_c and resume_hold_s are read by the external watchdog
+    # (gpu_supervisor2.py --config), which stops and resumes a batch; the guard never aborts a run.
+    sensor_limit:
+      limit_c: 97.0                  # reference limit; headroom = limit_c - temperature (GPU slowdown point)
+      start_max_c: 65.0              # admission: every chip sensor <= 65 C before each run (Dec 3; package cools 88 -> 60 C in about 1 min)
+      stop_c: 92.0                   # Dec 3 decision: hottest sensor at or above 92 C for 3 s stops the batch (watchdog)
+      resume_max_c: 70.0             # P: watchdog resumes when the hottest sensor stays at or below this
+      resume_hold_s: 60.0            # P: for this long
+      zone_types: [acpitz]           # thermal zone types read (real Celsius)
+      hwmon_names: [spbm, spark]     # hwmon devices read, all temp*_input channels
+      hwmon_unit: decikelvin         # these channels report tenths of a kelvin shown as Celsius
+      require_hwmon: true            # no such device on this machine: source not used
+      valid_min_c: 1.0               # converted values outside this range are invalid (another unit)
+      valid_max_c: 150.0
 
 # X1 update rate script (scripts/x1_update_rates.py). CSV only, attended runs.
 x1_update_rates:

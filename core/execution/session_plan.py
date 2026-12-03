@@ -291,6 +291,31 @@ def apply_generation(cfg, session_plan):
     return out
 
 
+def attach_prepare(executors, cfg, provider, session_plan, task_id):
+    # type: (Dict[str, Any], Dict[str, Any], str, Optional[Dict[str, Any]], str) -> Optional[str]
+    """
+    Recovery prepare hook (for example BFCL) on the agentic executor, when session_plan.prepare names one.
+
+    Same plugin group and call as the scheduled runner (alems.harness.prepare), with no fault injected
+    (policy B0). Without session_plan.prepare nothing changes. The linear executor gets no hook: it makes
+    one model call without tools. Returns the plugin name, or None.
+    """
+    name = (session_plan or {}).get("prepare")
+    if not name:
+        return None
+    import importlib
+    import uuid
+    sr = importlib.import_module("core.execution.scheduled_runner")
+    make = sr.load_plugin(sr.GROUP_PREPARE, name)
+    ex = executors["agentic"]
+    ex._raf_context = {"goal_key": "%s_%s" % (task_id, uuid.uuid4().hex[:8]),
+                       "temperature": float(cfg.get("temperature") or 0.0), "seed": 0}
+    ex._raf_plan = {"task": task_id, "policy": "B0"}
+    ex.pre_attempt_hook = make(ex, cfg.get("base_url") or cfg.get("api_endpoint") or "", "B0",
+                               reset_path=sr._cache_reset_path(provider), decide=None, metrics=sr.vllm_metrics.read)
+    return name
+
+
 def _make_unit(rt, task_id, provider):
     # type: (_Runtime, str, str) -> Dict[str, Any]
     """Preflight, executors and experiment row for one (task, provider), as the fixed loop builds them."""
@@ -314,8 +339,9 @@ def _make_unit(rt, task_id, provider):
         workflow_mode="comparison")
     task_dict = dict(task, id=task.get("id"), name=task.get("name"), prompt=task["prompt"],
                      meta=task.get("meta", {}), tool_graph=task.get("tool_graph"))
-    return {"exp_id": exp_id, "task": task_dict, "goals": 0,
-            "executors": {"linear": LinearExecutor(cfg), "agentic": AgenticExecutor(cfg)}}
+    executors = {"linear": LinearExecutor(cfg), "agentic": AgenticExecutor(cfg)}
+    attach_prepare(executors, cfg, provider, getattr(rt.args, "session_plan", None), task_id)
+    return {"exp_id": exp_id, "task": task_dict, "goals": 0, "executors": executors}
 
 
 def _policy(retry_coordinator, db, args):

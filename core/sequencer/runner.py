@@ -72,9 +72,19 @@ class Sequencer:
         # type: (int, Dict[str, Any]) -> int
         """Close stale running attempts (we hold the lock, so their worker is gone), then continue."""
         self.store.check_schema()
+        reason = {"reason_code": "resumed", "reason_detail": "worker ended before completion was recorded"}
+        # A launcher resuming after an external stop (thermal supervisor) passes the stop facts;
+        # they are written here, through the sequencer's own writer, on the attempt it closes.
+        import json as _json
+        import os as _os
+        extra = _os.environ.get("ALEMS_RESUME_REASON")
+        if extra:
+            try:
+                reason = dict(reason, **_json.loads(extra))
+            except (ValueError, TypeError) as exc:
+                logger.warning("sequencer: ALEMS_RESUME_REASON ignored (%s)", exc)
         for aid in self.store.running_attempts(session_id):
-            self.store.finish_attempt(aid, "interrupted", {"reason_code": "resumed",
-                                      "reason_detail": "worker ended before completion was recorded"})
+            self.store.finish_attempt(aid, "interrupted", reason)
         return self._dispatch(session_id, plan, self.store.pending_steps(session_id))
 
     def _dispatch(self, sid, plan, steps):

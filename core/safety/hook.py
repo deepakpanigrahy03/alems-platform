@@ -57,6 +57,11 @@ def default_factory(cfg, entry_path):
     store = resolve_store()
     sink = StoreSink(lambda: InProcessWriter(store))
     sources = [NvmlMarginSource(NvmlSignals()), ZoneTripSource(list_zones, zone_trip_points, read_zone_c)]
+    if (cfg or {}).get("sensor_limit"):
+        from core.safety.sensor_limit import SensorLimitSource, load_sensor_limit
+        extra = SensorLimitSource.build(load_sensor_limit(cfg["sensor_limit"]))
+        if extra is not None:
+            sources.append(extra)
     guard = ThermalGuard(cfg, sources, JsonlEventLog(host_log_path(store)), sink, entry_path=entry_path)
     sink.attach(guard)
     return guard

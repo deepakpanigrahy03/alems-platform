@@ -121,6 +121,12 @@ def load_config(block):
     # A stop level at or above the start level would trip right after admission.
     if not errors and out["stop_headroom_c"] >= out["start_floor_headroom_c"]:
         errors.append("stop_headroom_c must be below start_floor_headroom_c")
+    if "sensor_limit" in block and block["sensor_limit"] is not None:
+        from core.safety.sensor_limit import SensorLimitConfigError, load_sensor_limit
+        try:
+            out["sensor_limit"] = load_sensor_limit(block["sensor_limit"])
+        except SensorLimitConfigError as exc:
+            errors.append(str(exc))
     if errors:
         raise GuardConfigError("; ".join(errors))
     return out
@@ -393,7 +399,9 @@ class ThermalGuard(object):
     def start_level(self):
         # type: () -> float
         """Headroom needed to admit work: max(floor, idle - k), or the floor while k is unset."""
-        floor, k = self.cfg["start_floor_headroom_c"], self.cfg["start_idle_margin_c"]
+        from core.safety.sensor_limit import effective_start_headroom
+        floor = effective_start_headroom(self.cfg["start_floor_headroom_c"], self.cfg.get("sensor_limit"))
+        k = self.cfg["start_idle_margin_c"]
         if k is None:
             return floor
         ref = self._idle_ref
@@ -553,7 +561,8 @@ class ThermalGuard(object):
     def _check_crossing(self, hottest, worst):
         # type: (Optional[Dict], str) -> None
         """Headroom below stop_headroom_c: one event per crossing; the run completes, the gate waits after it."""
-        stop = self.cfg["stop_headroom_c"]
+        from core.safety.sensor_limit import effective_stop_headroom
+        stop = effective_stop_headroom(self.cfg["stop_headroom_c"], self.cfg.get("sensor_limit"))
         below = hottest is not None and hottest["headroom_c"] < stop
         if not below:
             self._crossing_reported = False
@@ -603,13 +612,22 @@ class ThermalGuard(object):
         """One sample row per tick; GPU temperature and power stay NULL until a source supplies them."""
         self._sample_seq += 1
         h = hottest or {}
+        ex = {}  # type: Dict[str, Any]
+        for src in self._sources:
+            fn = getattr(src, "sample_extras", None)
+            if fn is not None:
+                try:
+                    ex.update(fn() or {})
+                except Exception as exc:
+                    logger.warning("safety guard: sample extras from %s failed: %s", getattr(src, "name", src), exc)
         row = {
             "episode_id": self.episode["episode_id"], "seq": self._sample_seq,
             "utc_ns": self._utc(), "mono_ns": now,
             "min_headroom_c": h.get("headroom_c"), "min_source": h.get("source"),
             "min_component": h.get("component"), "min_limit_type": h.get("limit_type"),
             "min_quality": worst,
-            "gpu_temp_c": None, "gpu_power_mw": None, "gpu_power_limit_mw": None,
+            "gpu_temp_c": ex.get("gpu_temp_c"), "gpu_power_mw": ex.get("gpu_power_mw"),
+            "gpu_power_limit_mw": ex.get("gpu_power_limit_mw"),
             "clock_reasons_bitmask": (h.get("raw") or {}).get("clocks_event_reasons"),
             "rise_c_per_s": h.get("rise_c_per_s"),
             "readings_json": json.dumps(readings_out, sort_keys=True, default=str),
