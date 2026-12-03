@@ -45,6 +45,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+# A tick that starts this much after its slot, or a read that takes this long, is logged (law C5)
+SLOW_S = 0.5
+
+
 class EnergyCollector:
     """
     Generic energy collection loop for any hardware platform.
@@ -200,10 +204,20 @@ class EnergyCollector:
             sleep_s = next_tick - now
             if sleep_s > 0:
                 time.sleep(sleep_s)
+                # oversleep only: catching up after our own slow read is not a scheduling delay
+                self._note_slow("late_ticks", "max_late_ms", time.monotonic() - next_tick, "woke late after sleep (thread not scheduled)")
             next_tick += interval_s
 
             if not self._tick():
                 time.sleep(0.01)    # brief pause to avoid tight error loop
+
+    def _note_slow(self, count_key: str, max_key: str, seconds: float, what: str) -> None:
+        """Track the worst lateness or read time of the run; count and log one over SLOW_S."""
+        self._stats[max_key] = max(self._stats.get(max_key, 0.0), round(seconds * 1000.0, 1))
+        if seconds <= SLOW_S:
+            return
+        self._stats[count_key] = self._stats.get(count_key, 0) + 1
+        logger.warning("EnergyCollector %s: %s %.2f s", self._schema.source, what, seconds)
 
     def _tick(self, final: bool = False) -> bool:
         """One sample. Returns False on error. Never raises (PAC-2).
@@ -213,7 +227,9 @@ class EnergyCollector:
         """
         self._stats["ticks"] += 1
         try:
+            t_read = time.monotonic()
             curr = self._reader.read_energy()  # native key dict
+            self._note_slow("slow_reads", "max_read_ms", time.monotonic() - t_read, "sensor read blocked")
             tick_end_ns = time.time_ns()
             interval_ns = tick_end_ns - self._prev_tick_ns
 
