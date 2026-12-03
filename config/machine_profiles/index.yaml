@@ -10,8 +10,9 @@
 # channels and sensors the analysis uses, the main pair, channel roles).
 #
 # Add a platform only when its sensors can be recorded per sensor:
-# te_sensor.source_table accepts thermal_samples_v2, gpu_samples and
-# te_ambient_samples, and the recorder records Linux thermal zones.
+# te_sensor.source_table accepts thermal_samples_v2, gpu_samples,
+# te_ambient_samples and catalog (any sensor in the discovered catalog, recorded
+# by the platform reader: x86 hwmon, Apple Silicon dies, GB10 board sensors).
 # -----------------------------------------------------------------------------
 version: 1
 profiles:

@@ -12,7 +12,8 @@ interpolated or filled.
 Keys (the same names the idle windows use):
   zone:<zone_id>        Linux thermal zone
   gpu:<gpu_index>       GPU temperature (whole degrees on NVIDIA)
-  catalog:<catalog_id>  catalog sensor (between runs only, see KG-SENSORS-01)
+  catalog:<catalog_id>  catalog sensor (te_v_sensor_timeline: thermal_samples.sensors_json in runs,
+                        te_sensor_samples between runs)
   rail:<rail_id>        power rail, mW
   domain:<domain_id>    energy counter, uJ (between runs only)
 """
@@ -120,6 +121,14 @@ def load(con, session_id, key):
                               "WHERE gpu_index=? AND session_id=?", (g, session_id))
         unit = "temperature_c"
     elif kind == "catalog":
+        has_view = con.execute("SELECT 1 FROM sqlite_master WHERE type='view' AND name='te_v_sensor_timeline'"
+                               ).fetchone()
+        if has_view:
+            # run rows carry no quality word when sensor_quality_json is absent: a value then counts as VALID
+            rows_in = _rows(con, "SELECT timestamp_ns, temp_celsius, CASE WHEN quality_flag IS NULL AND "
+                                 "temp_celsius IS NOT NULL THEN 'VALID' ELSE quality_flag END FROM "
+                                 "te_v_sensor_timeline WHERE source_phase='run' AND catalog_id=? AND run_id IN (%s)"
+                            % ph, [ident] + run_ids)
         rows_out = _rows(con, "SELECT timestamp_ns, temp_celsius, quality_flag FROM te_sensor_samples "
                               "WHERE catalog_id=? AND session_id=?", (ident, session_id))
         unit = "temperature_c"

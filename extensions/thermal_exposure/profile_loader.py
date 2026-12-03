@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 # Allowed values, mirrored from the CHECK constraints in e001 (kept in one place here)
 CHANNEL_SOURCES = ("power_rail_samples", "energy_sample_domains", "gpu_samples")
-SENSOR_SOURCES = ("thermal_samples_v2", "gpu_samples")
+SENSOR_SOURCES = ("thermal_samples_v2", "gpu_samples", "catalog")   # catalog: any sensor in the discovered catalog (e005)
 CHANNEL_ROLES = ("component", "aggregate", "overlapping")
 # Unit and measurement kind each source can deliver (facts of the store layout)
 SOURCE_UNIT = {"power_rail_samples": "mW", "energy_sample_domains": "uJ", "gpu_samples": "uJ"}
@@ -157,6 +157,8 @@ def sensor_catalog_id(s: Dict) -> Optional[str]:
         return "thermal_zone:%s:%s" % (s.get("zone_index"), s.get("zone_type"))
     if s.get("source_table") == "gpu_samples":
         return "nvml:gpu%s:temperature" % (s.get("gpu_index") or 0)
+    if s.get("source_table") == "catalog":
+        return s.get("catalog_id")
     return None
 
 
@@ -257,6 +259,21 @@ def _sensor_role(s: Dict, cat: Dict, errors: List[str]) -> Optional[str]:
         if not cat["gpu"]:
             errors.append("%s: gpu_samples has no usable reader here" % name)
         return s.get("canonical_role") or "GPU"
+    if src == "catalog":
+        # x86 hwmon (coretemp, k10temp), Apple Silicon die sensors, GB10 board sensors: recorded per
+        # sensor by the platform reader (te_sensor_samples between runs, thermal_samples.sensors_json in runs)
+        cid = s.get("catalog_id")
+        if not cid:
+            errors.append("%s: source_table catalog needs catalog_id" % name)
+            return None
+        if cid not in ((cat.get("sensor_facts") or {}).get("facts") or {}):
+            errors.append("%s: catalog id %s not discovered on this machine; run scripts/detect_thermal.py"
+                          % (name, cid))
+            return None
+        if not s.get("canonical_role"):
+            errors.append("%s: catalog sensor needs canonical_role (the catalog does not name one)" % name)
+            return None
+        return s["canonical_role"]
     errors.append("%s: unknown or unsupported source table '%s'" % (name, src))
     return None
 
@@ -354,7 +371,7 @@ def _sensor_row(s, pid, sha, cat, profile, now, errors) -> tuple:
             nominal, s.get("valid_min_c"), s.get("valid_max_c"),
             s.get("expected_update_interval_ms"), s.get("expected_update_interval_source"),
             int(s.get("name") == profile.get("main_sensor")), now,
-            interface, observed, status, cat_sha)
+            interface, observed, status, cat_sha, s.get("catalog_id"))
 
 
 # ------------------------------------------------------------------ write
@@ -368,6 +385,14 @@ _INSERT_SENSOR = (
     " valid_min_c, valid_max_c, expected_update_interval_ms, expected_update_interval_source,"
     " is_main, loaded_at_utc, interface_resolution_c, observed_step_c, resolution_status,"
     " catalog_sha256) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+# stores migrated with e005 have te_sensor.catalog_id; the catalog id is written there when it exists
+_INSERT_SENSOR_CATALOG = _INSERT_SENSOR.replace(" catalog_sha256)", " catalog_sha256, catalog_id)").replace(
+    "?,?)", "?,?,?)")
+
+
+def _has_catalog_column(execute: Callable) -> bool:
+    """True when te_sensor has catalog_id (stores migrated with e005)."""
+    return any(r[1] == "catalog_id" for r in _rows(execute, "PRAGMA table_info(te_sensor)"))
 
 
 def write_rows(execute: Callable, profile_id: str, crow: List[tuple], srow: List[tuple]) -> None:
@@ -380,8 +405,15 @@ def write_rows(execute: Callable, profile_id: str, crow: List[tuple], srow: List
     execute("DELETE FROM te_sensor WHERE machine_profile = ?", (profile_id,))
     for r in crow:
         execute(_INSERT_CHANNEL, r)
+    with_catalog = _has_catalog_column(execute)
     for r in srow:
-        execute(_INSERT_SENSOR, r)
+        if with_catalog:
+            execute(_INSERT_SENSOR_CATALOG, r)
+        elif r[-1] is None:
+            execute(_INSERT_SENSOR, r[:-1])
+        else:
+            raise ProfileError("sensor %s names catalog id %s but te_sensor has no catalog_id column; "
+                               "migrate the store (thermal_exposure e005)" % (r[2], r[-1]))
     logger.info("thermal_exposure: profile %s loaded (%d channels, %d sensors)",
                 profile_id, len(crow), len(srow))
 
