@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import gc
 import time
 from typing import Dict, List, Optional, TYPE_CHECKING
 
@@ -197,19 +198,34 @@ class EnergyCollector:
         All platform differences are expressed through MeasurementSchema.
         """
         next_tick = time.monotonic() + interval_s
+        # a full collection pauses every thread of this process: time each one while we sample
+        gc.callbacks.append(self._gc_timer)
+        try:
+            while self._running:
+                next_tick = self._wait_tick(next_tick, interval_s)
+                if not self._tick():
+                    time.sleep(0.01)    # brief pause to avoid tight error loop
+        finally:
+            gc.callbacks.remove(self._gc_timer)   # no collector outlives its run
 
-        while self._running:
-            # Sleep until next scheduled tick
-            now = time.monotonic()
-            sleep_s = next_tick - now
-            if sleep_s > 0:
-                time.sleep(sleep_s)
-                # oversleep only: catching up after our own slow read is not a scheduling delay
-                self._note_slow("late_ticks", "max_late_ms", time.monotonic() - next_tick, "woke late after sleep (thread not scheduled)")
-            next_tick += interval_s
+    def _wait_tick(self, next_tick: float, interval_s: float) -> float:
+        """Sleep until the scheduled tick; count an oversleep; return the next schedule."""
+        sleep_s = next_tick - time.monotonic()
+        if sleep_s > 0:
+            time.sleep(sleep_s)
+            # oversleep only: catching up after our own slow read is not a scheduling delay
+            self._note_slow("late_ticks", "max_late_ms", time.monotonic() - next_tick, "woke late after sleep (thread not scheduled)")
+        return next_tick + interval_s
 
-            if not self._tick():
-                time.sleep(0.01)    # brief pause to avoid tight error loop
+    def _gc_timer(self, phase: str, info: dict) -> None:
+        """gc callback: time each collection; a long one pauses this sampler too."""
+        if phase == "start":
+            self._gc_t0 = time.monotonic()
+            return
+        seconds = time.monotonic() - getattr(self, "_gc_t0", time.monotonic())
+        if seconds * 1000.0 > self._stats.get("max_gc_ms", 0.0):
+            self._stats["max_gc_gen"] = info.get("generation")
+        self._note_slow("gc_pauses", "max_gc_ms", seconds, "garbage collection paused the process")
 
     def _note_slow(self, count_key: str, max_key: str, seconds: float, what: str) -> None:
         """Track the worst lateness or read time of the run; count and log one over SLOW_S."""
