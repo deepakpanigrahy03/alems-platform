@@ -291,6 +291,28 @@ def apply_generation(cfg, session_plan):
     return out
 
 
+def check_framework(task):
+    # type: (Dict[str, Any]) -> Optional[str]
+    """
+    Plugin agent framework named by a task (for example bfcl_react), registered before the goal runs.
+
+    The harness never fills the framework registry; the scheduled runner registers frameworks itself,
+    and a session plan must too, or the attempt crashes before its run starts. Builtin tasks change
+    nothing. A framework still unknown after registration stops the session here, before any GPU work.
+    Returns the framework name, or None for builtin.
+    """
+    name = (task or {}).get("framework") or "builtin"
+    if name == "builtin":
+        return None
+    from core.execution.frameworks.bootstrap import framework_registry, register_all_frameworks
+    register_all_frameworks()
+    known = framework_registry.get_all()
+    if name not in known:
+        raise ValueError("task %s needs agent framework %r, which no installed plugin provides (known: %s)"
+                         % ((task or {}).get("id"), name, sorted(known)))
+    return name
+
+
 def attach_prepare(executors, cfg, provider, session_plan, task_id):
     # type: (Dict[str, Any], Dict[str, Any], str, Optional[Dict[str, Any]], str) -> Optional[str]
     """
@@ -339,6 +361,7 @@ def _make_unit(rt, task_id, provider):
         workflow_mode="comparison")
     task_dict = dict(task, id=task.get("id"), name=task.get("name"), prompt=task["prompt"],
                      meta=task.get("meta", {}), tool_graph=task.get("tool_graph"))
+    check_framework(task_dict)
     executors = {"linear": LinearExecutor(cfg), "agentic": AgenticExecutor(cfg)}
     attach_prepare(executors, cfg, provider, getattr(rt.args, "session_plan", None), task_id)
     return {"exp_id": exp_id, "task": task_dict, "goals": 0, "executors": executors}
