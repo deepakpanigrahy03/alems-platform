@@ -398,7 +398,7 @@ print(resolve_store())
         ;;
 
     # ── PYTHON CLI COMMANDS (delegated to core/cli) ───────────────────
-    lock|sandbox|engine|plugins|sequence|profile|thermal|show)
+    lock|sandbox|engine|plugins|sequence|profile|thermal|show|rescore)
         _python_cli "$CMD" "$@"
         exit $?
         ;;

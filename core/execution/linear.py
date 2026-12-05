@@ -293,6 +293,8 @@ class LinearExecutor:
             # preserve _current_llm_metrics shape — harness reads at line 165
             self._current_llm_metrics = result["phase_metrics"]
             self._last_adapter_result = result
+            if result.get("error"):
+                raise RuntimeError(result["error"])   # a failed request is a failure, never an answer
         except Exception as e:
             error = str(e)
             logger.error("Adapter call failed: %s", e)

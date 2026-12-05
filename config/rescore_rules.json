@@ -1,0 +1,79 @@
+{
+  "geography_qa": {"type": "contains", "expected": "Tokyo", "no_option_lists": true}, "sentiment_analysis": {"type": "contains", "expected": "positive"}, "topic_classification": {"type": "contains", "expected": "technology"}, "entity_extraction": {"type": "contains_all", "expected": ["Elon Musk", "Tesla"]}, "t3_reasoning_hard": {"type": "all_numbers", "expected": [6, 2700]}, "news_summary": {"type": "prompt_reqs", "sentences": [2, 4], "terms": [["AI", "artificial intelligence"], ["invest", "grow", "adoption"]], "terms_min": 2}, "research_summary": {"type": "prompt_reqs", "terms": [["energy"], ["comput"]], "terms_min": 2}, "keyword_extraction": {"type": "prompt_reqs", "terms": [["artificial intelligence"], ["machine learning"], ["healthcare"], ["finance"], ["transform"]], "terms_min": 4}, "t3_summarization": {"type": "prompt_reqs", "sentences": [2, 4], "terms": [["35"], ["25"]], "terms_min": 2}, "t3_translation_hi": {"type": "prompt_reqs", "script": {"deva": 0.6}, "terms": [["60", "\u096C\u0966"]], "terms_min": 1}, "english_to_hindi": {"type": "prompt_reqs", "script": {"deva": 0.6}}, "multilingual_summary": {"type": "prompt_reqs", "scripts_present": ["latin", "deva", "tamil"]}, "t3_creative": {"type": "prompt_reqs", "words": [60, 100], "terms": [["orchestrat"], ["energy"]], "terms_min": 2}, "technical_blog_post": {"type": "prompt_reqs", "words": [113, 188], "terms": [["energy", "power", "electricity"], ["agent"]], "terms_min": 2}, "research_abstract": {"type": "prompt_reqs", "words": [75, 125], "terms": [["orchestrat"], ["energy"]], "terms_min": 2}, "t3_planning_notools": {"type": "prompt_reqs", "terms": [["task"], ["tool"], ["repetition", "runs", "trials"], ["0.05", "significan"], ["ratio"]], "terms_min": 5}, "literature_synthesis": {"type": "unknown", "why": "no fixed check (open text)"}, "methodology_comparison": {"type": "unknown", "why": "no fixed check (open text)"},
+  "_patterns": {"gsm8k_d_": {"type": "numeric", "dataset": "gsm8k"}, "mmlu_d_": {"type": "mcq_letter", "dataset": "mmlu"}, "humaneval_d_": {"type": "unit_tests", "dataset": "humaneval"}},
+  "_note": "Correctness rules per task (D1). Expected answers copied from config/tasks.yaml. Tool goals use a state check: every tool in the task tool_graph ran and succeeded (orchestration_events.tool_success). type unknown = no checker; correctness NULL, never 0. Fixed answer goal types (factual, science, logical, commonsense) use no_option_lists: an answer listing two or more lettered options (A, B, C...) without committing counts as wrong (Nov 2).",
+  "factual_qa": {
+    "type": "contains",
+    "expected": "George Washington",
+    "no_option_lists": true
+  },
+  "science_qa": {
+    "type": "contains",
+    "expected": "H2O",
+    "no_option_lists": true
+  },
+  "logical_reasoning": {
+    "type": "contains_any",
+    "expected": [
+      "no",
+      "cannot fly",
+      "can not fly",
+      "can't fly",
+      "cant fly",
+      "flightless",
+      "unable to fly",
+      "do not fly",
+      "don't fly"
+    ],
+    "_why": "D2 Nov 2: correct answers state the fact without the bare token No",
+    "no_option_lists": true
+  },
+  "commonsense_reasoning": {
+    "type": "contains_any",
+    "expected": [
+      "melt",
+      "melts",
+      "melting",
+      "melted",
+      "turn into water",
+      "turns into water"
+    ],
+    "_why": "expected answer: the ice will melt because heat raises its temperature; key fact is melting",
+    "no_option_lists": true
+  },
+  "gsm8k_basic": {
+    "type": "numeric",
+    "expected": "12"
+  },
+  "gsm8k_multi_step": {
+    "type": "numeric",
+    "expected": "260"
+  },
+  "tg_single_calc": {
+    "type": "numeric",
+    "expected": "0.78",
+    "bare_percent": true
+  },
+
+  "tg_single_db": {
+    "type": "tools_ok",
+    "required": [
+      "database_query"
+    ]
+  },
+  "tg_sequential_2": {
+    "type": "tools_ok",
+    "required": [
+      "database_query",
+      "file_processor"
+    ]
+  },
+  "tg_sequential_3": {
+    "type": "tools_ok",
+    "required": [
+      "database_query",
+      "file_processor",
+      "api_query"
+    ]
+  }
+}

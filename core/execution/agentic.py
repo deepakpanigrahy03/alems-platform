@@ -1317,6 +1317,8 @@ You can use tools like calculator or web search if needed.
         _llm_sid = _live.begin("llm_call", "llm:%s" % self.config.get("model_id", "unknown"), _llm_parent)
         try:
             result              = self._adapter.call(prompt, temp)
+            if result.get("error"):
+                raise RuntimeError(result["error"])   # a failed request is a failure, never an answer
             content             = result["content"]
             tokens              = result["tokens"]
             total_time_ms       = result["total_time_ms"]
