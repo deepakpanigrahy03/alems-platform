@@ -1,5 +1,5 @@
 """
-core/execution/success_assessment.py: success of a goal under a declared criterion.
+core/attribution/success_assessment.py: success of a goal under a declared criterion (a writer module: persistence_keys.yaml).
 
 Author: Deepak Panigrahy
 Date: 2026-12-04

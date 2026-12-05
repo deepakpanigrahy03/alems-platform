@@ -316,7 +316,7 @@ def _run_quality_scoring(db: object, goal_id: int, result: dict, workflow_type: 
 
         if not expectation.is_scoreable():
             # no check for this task: success is still assessed (completed, or NULL under pass_fail)
-            from core.execution.success_assessment import assess_for_task
+            from core.attribution.success_assessment import assess_for_task
             assess_for_task(conn, goal_id, task_meta)
             return
  
@@ -435,7 +435,7 @@ def _run_quality_scoring(db: object, goal_id: int, result: dict, workflow_type: 
                 )
 
         # success under the task's criterion, from the facts just written (runtime assessment)
-        from core.execution.success_assessment import assess_for_task
+        from core.attribution.success_assessment import assess_for_task
         assess_for_task(conn, goal_id, task_meta)
 
     except Exception as exc:

@@ -10,7 +10,7 @@ import sqlite3
 
 import pytest
 
-from core.execution.success_assessment import assess_success, criterion_value
+from core.attribution.success_assessment import assess_success, criterion_value
 
 
 def _store():
