@@ -121,6 +121,12 @@ def check_goal_execution(conn, exp_id: int, goal_ids: list) -> list:
     count = len(goal_ids)
 
     if count == 0:
+        # measurement experiments (idle, schedule_load) make no LLM call and have no goal
+        calls = conn.execute("SELECT COUNT(*) FROM llm_interactions WHERE run_id IN "
+                             "(SELECT run_id FROM runs WHERE exp_id = ?)", (exp_id,)).fetchone()[0]
+        if calls == 0:
+            results.append(ok("goal_execution: 0 rows (measurement experiment, no LLM call)"))
+            return results
         results.append(fail("goal_execution: 0 rows"))
         return results
 

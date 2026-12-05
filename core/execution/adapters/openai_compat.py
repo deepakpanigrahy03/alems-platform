@@ -207,6 +207,14 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
         )
         # Why ttft is NULL, if it is (stream_failed_fallback, zero_tokens)
         phase_metrics["ttft_null_reason"] = stream_metrics.get("ttft_null_reason")
+        # engine timings (llama-server) under engine neutral names; NULL for engines without them
+        _t = stream_metrics.get("engine_timings") or {}
+        phase_metrics["prompt_cached_tokens"] = _t.get("cache_n")
+        phase_metrics["prompt_eval_tokens"] = _t.get("prompt_n")
+        phase_metrics["prompt_eval_ms"] = _t.get("prompt_ms")
+        phase_metrics["decode_ms"] = _t.get("predicted_ms")
+        phase_metrics["decode_tok_s"] = _t.get("predicted_per_second")
+        phase_metrics["engine_timings_json"] = _json.dumps(_t) if _t else None
 
         return {
             "content": content,
@@ -320,6 +328,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
         usage_completion_tokens = None
         assembled_content = []
         usage_prompt_tokens = None
+        engine_timings = None   # llama-server per response timings (final chunk)
  
         request_start_ns = time.time_ns()
  
@@ -369,6 +378,8 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
                 if chunk.get("usage"):
                     usage_completion_tokens = chunk["usage"].get("completion_tokens")
                     usage_prompt_tokens = chunk["usage"].get("prompt_tokens")
+                if chunk.get("timings"):
+                    engine_timings = chunk["timings"]
  
                 delta = ""
                 generated = False
@@ -445,6 +456,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
  
         # Store for call() to read — avoids changing return type
         self._last_stream_metrics = {
+            "engine_timings": engine_timings,
             "ttft_ms": ttft_ms,
             "tpot_ms": tpot_ms,
             "token_throughput": throughput,

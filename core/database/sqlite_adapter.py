@@ -1220,8 +1220,9 @@ class SQLiteAdapter(DatabaseInterface):
                 first_token_time_ns, last_token_time_ns, request_start_ns, prefill_energy_uj, preprocess_ms, non_local_ms, local_compute_ms, postprocess_ms,
                 cpu_percent_during_wait,
                 bytes_sent_approx, bytes_recv_approx, tcp_retransmits,
-                error_message, status, ttft_null_reason
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    error_message, status, ttft_null_reason,
+                    prompt_cached_tokens, prompt_eval_tokens, prompt_eval_ms, decode_ms, decode_tok_s, engine_timings_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 interaction_data.get("run_id"),
@@ -1261,6 +1262,12 @@ class SQLiteAdapter(DatabaseInterface):
                 interaction_data.get("ttft_null_reason") or (
                     "call_failed" if interaction_data.get("status", "success") != "success"
                     and interaction_data.get("ttft_ms") is None else None),
+                    interaction_data.get("prompt_cached_tokens"),
+                    interaction_data.get("prompt_eval_tokens"),
+                    interaction_data.get("prompt_eval_ms"),
+                    interaction_data.get("decode_ms"),
+                    interaction_data.get("decode_tok_s"),
+                    interaction_data.get("engine_timings_json"),
             ),
         )
         return cursor.lastrowid

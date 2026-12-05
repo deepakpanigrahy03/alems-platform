@@ -229,8 +229,8 @@ def _delegate_to_runner(profile_path: Path, extra_argv: List[str]) -> int:
         provider = profile.get("provider")
         repetitions = profile.get("repetitions", 1)
 
-        if not task_id or not (provider or profile.get("providers")):
-            print("error: profile must have task_id and provider (or providers)", file=sys.stderr)
+        if not (task_id or profile.get("tasks")) or not (provider or profile.get("providers")):
+            print("error: profile must have task_id or tasks, and provider (or providers)", file=sys.stderr)
             return 1
         conflict = _provider_conflict(profile)
         if conflict:
