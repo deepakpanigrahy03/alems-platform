@@ -80,7 +80,8 @@ def _collector(reading, domain_map, monkeypatch, tick_end_ns):
     col._stats = {"ticks": 0, "emitted": 0, "empty": 0, "errors": 0,
                   "max_gap_ns": 0, "late_join": False}
     # Freeze the clock inside the collector module only.
-    monkeypatch.setattr(ec_mod, "time", SimpleNamespace(time_ns=lambda: tick_end_ns))
+    # monotonic: the collector times each sensor read (law C5); a fixed value means no slow read
+    monkeypatch.setattr(ec_mod, "time", SimpleNamespace(time_ns=lambda: tick_end_ns, monotonic=lambda: 0.0))
     return col, adapter
 
 
