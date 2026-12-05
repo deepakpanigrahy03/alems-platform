@@ -86,9 +86,10 @@ prompt_template: |
 
 rubrics:
   coding:
-    version: coding_v1
+    version: coding_v2
     criteria:
       - "The answer contains code that implements what the task asks."
+      - "A convention the task leaves open (indexing, output format) is accepted when the answer applies it consistently."
       - "The code would run as written (no missing definitions, no syntax errors)."
       - "The logic gives correct results for ordinary inputs, including the edge cases the task names."
   debugging:
