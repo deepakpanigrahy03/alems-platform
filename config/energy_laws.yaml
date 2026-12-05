@@ -4,7 +4,7 @@
 # Ids: group letter + number (R run, P parts, W wall, T time, G attempt and goal, C completeness); permanent, never renumbered or reused;
 # a retired law keeps its id with retired: true. plan: the law number in CATALOG_checks_plain_v1 (new: not in it).
 # A NULL on either side means "not measured" for that row, never a failure.
-version: energy_laws_v1.7
+version: energy_laws_v1.8
 laws:
   - id: R1
     plan: 3
@@ -333,6 +333,32 @@ laws:
     unit: uJ
     sql: |
       SELECT e.goal_id, e.task_energy_uj, e.task_energy_successful_uj + e.task_energy_overhead_uj
+      FROM goal_execution e
+      WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+  - id: G8
+    plan: new
+    group: goal
+    rule: "assessed success only if completed"
+    name: A goal assessed a success under any criterion has a completed (winning) attempt
+    scope: goal
+    op: "="
+    tolerance: 0
+    unit: goals
+    sql: |
+      SELECT e.goal_id, CASE WHEN e.success_assessed = 1 AND e.winning_run_id IS NULL THEN 1 ELSE 0 END, 0
+      FROM goal_execution e
+      WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+  - id: G9
+    plan: new
+    group: goal
+    rule: "assessed success names its criterion and assessor"
+    name: An assessed success value carries the criterion that made it and who assessed it
+    scope: goal
+    op: "="
+    tolerance: 0
+    unit: goals
+    sql: |
+      SELECT e.goal_id, CASE WHEN e.success_assessed IS NOT NULL AND (e.success_criterion IS NULL OR e.success_assessed_by IS NULL) THEN 1 ELSE 0 END, 0
       FROM goal_execution e
       WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
   - id: C1

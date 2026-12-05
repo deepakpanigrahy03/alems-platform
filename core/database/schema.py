@@ -402,6 +402,10 @@ CREATE TABLE IF NOT EXISTS goal_execution (
     task_energy_overhead_uj   INTEGER,  -- failed attempts: task_energy_uj - task_energy_successful_uj
     wall_energy_uj            INTEGER,  -- wall (DC input) gross over the task windows
     wall_dynamic_uj           INTEGER,  -- wall above measured idle
+    -- success under a declared criterion (v139); success above = completed (historical name)
+    success_assessed          INTEGER CHECK(success_assessed IS NULL OR success_assessed IN (0, 1)),
+    success_criterion         TEXT,     -- completed | pass_fail | score>=X
+    success_assessed_by       TEXT,     -- runtime | rescore:<version>
     FOREIGN KEY (exp_id)              REFERENCES experiments(exp_id),
     FOREIGN KEY (winning_run_id)      REFERENCES runs(run_id),
     FOREIGN KEY (winning_attempt_id)  REFERENCES goal_attempt(attempt_id)

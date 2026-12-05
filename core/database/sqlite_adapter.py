@@ -333,6 +333,10 @@ class SQLiteAdapter(DatabaseInterface):
             ("goal_execution",       "task_energy_successful_uj", "INTEGER"),
             ("goal_execution",       "task_energy_overhead_uj",   "INTEGER"),
             ("goal_execution",       "wall_energy_uj",            "INTEGER"),
+            # v139: goal success under a declared criterion
+            ("goal_execution",       "success_assessed",          "INTEGER CHECK(success_assessed IS NULL OR success_assessed IN (0, 1))"),
+            ("goal_execution",       "success_criterion",         "TEXT"),
+            ("goal_execution",       "success_assessed_by",       "TEXT"),
             ("goal_execution",       "wall_dynamic_uj",           "INTEGER"),
             ("runs",                 "rapl_at_t0_uj",    "INTEGER"),
             ("thermal_samples",      "sensors_json",         "TEXT"),   # v129

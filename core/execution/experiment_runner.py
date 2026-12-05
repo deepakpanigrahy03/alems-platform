@@ -315,7 +315,9 @@ def _run_quality_scoring(db: object, goal_id: int, result: dict, workflow_type: 
         expectation = Expectation.from_dict(expectation_dict)
 
         if not expectation.is_scoreable():
-            # Task has no expectation and no expected_answer — skip silently.
+            # no check for this task: success is still assessed (completed, or NULL under pass_fail)
+            from core.execution.success_assessment import assess_for_task
+            assess_for_task(conn, goal_id, task_meta)
             return
  
         # Get actual LLM response text.
@@ -431,7 +433,11 @@ def _run_quality_scoring(db: object, goal_id: int, result: dict, workflow_type: 
                     expected_output=str(expectation.get_expected_value() or ""),
                     judgment=judgment,
                 )
- 
+
+        # success under the task's criterion, from the facts just written (runtime assessment)
+        from core.execution.success_assessment import assess_for_task
+        assess_for_task(conn, goal_id, task_meta)
+
     except Exception as exc:
 
         logger.error(
