@@ -4,7 +4,7 @@
 # Ids: group letter + number (R run, P parts, W wall, T time, G attempt and goal, C completeness); permanent, never renumbered or reused;
 # a retired law keeps its id with retired: true. plan: the law number in CATALOG_checks_plain_v1 (new: not in it).
 # A NULL on either side means "not measured" for that row, never a failure.
-version: energy_laws_v1.8
+version: energy_laws_v1.9
 laws:
   - id: R1
     plan: 3
@@ -361,6 +361,20 @@ laws:
       SELECT e.goal_id, CASE WHEN e.success_assessed IS NOT NULL AND (e.success_criterion IS NULL OR e.success_assessed_by IS NULL) THEN 1 ELSE 0 END, 0
       FROM goal_execution e
       WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+  - id: G10
+    plan: new
+    group: goal
+    rule: "one success criterion per analysis set"
+    name: Goals with an assessed success in the selection share one criterion (EpSG across models or workflows compares like with like)
+    scope: goal
+    op: "<="
+    tolerance: 0
+    unit: criteria
+    sql: |
+      SELECT 'selection', COUNT(DISTINCT e.success_criterion), 1
+      FROM goal_execution e
+      WHERE e.success_assessed IS NOT NULL
+        AND e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
   - id: C1
     plan: new
     group: completeness
