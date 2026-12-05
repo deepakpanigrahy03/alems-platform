@@ -484,6 +484,15 @@ class AgenticExecutor:
                     tools_used.append(step["tool"])
                 logger.info("tool %s result %s", step["tool"], result)
             else:
+                if step.get("tool"):
+                    # a planned tool that is not offered never gets an LLM stand-in: the model would
+                    # invent the tool's result (94 agentic runs on tool_sequence tasks, found 2026-12-05)
+                    logger.warning("step %d: tool %s planned but not offered; recorded as tool_not_offered",
+                                   i, step.get("tool"))
+                    step_results.append({"step": i + 1, "type": "tool", "tool": step["tool"],
+                                         "result": "[tool %s not offered: tool_not_offered]" % step["tool"],
+                                         "error": "tool_not_offered"})
+                    continue
                 # LLM execution – another call to the model
                 call_counter += 1
                 prompt = step.get("prompt", task)

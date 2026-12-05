@@ -81,20 +81,23 @@ def _store(path):
     c = sqlite3.connect(str(path))
     c.executescript(
         "CREATE TABLE experiments(exp_id INTEGER PRIMARY KEY, model_name);"
-        "CREATE TABLE goal_execution(goal_id INTEGER PRIMARY KEY, exp_id, task_id, winning_run_id, success_assessed,"
+        "CREATE TABLE goal_execution(goal_id INTEGER PRIMARY KEY, exp_id, task_id, winning_run_id, workflow_type, success_assessed,"
         " success_criterion, success_assessed_by);"
         "CREATE TABLE goal_attempt(attempt_id INTEGER PRIMARY KEY, goal_id, run_id);"
         "CREATE TABLE llm_interactions(interaction_id INTEGER PRIMARY KEY, run_id, prompt, response);"
+        "CREATE TABLE orchestration_events(run_id, event_type, tool_name, tool_success, tool_result_rows, start_time_ns);"
         "CREATE TABLE rescore_judgments(judgment_id INTEGER PRIMARY KEY, goal_id, judge_role, judge_model, judge_rev,"
         " judge_family, answer_family, rubric_version, prompt_sha256, pass, score, reason, raw_json, assessed_at_utc,"
         " assessed_by, null_reason);"
         "INSERT INTO experiments VALUES (1, 'Mistral 7B Instruct (vLLM GPU)'), (2, 'Qwen3 4B Instruct 2507 (vLLM GPU)');"
-        "INSERT INTO goal_execution VALUES (1, 1, 'experiment_planning', 10, 1, 'completed', 'runtime'),"
-        " (2, 2, 'bug_fixing', 20, 1, 'completed', 'runtime'), (3, 1, 'gsm8k_t1_001', 30, 1, 'pass_fail', 'rescore:v1:x'),"
-        " (4, 1, 'orchestration_overhead_measure', 40, 1, 'completed', 'runtime');"
-        "INSERT INTO goal_attempt VALUES (1,1,10),(2,2,20),(3,3,30),(4,4,40);"
+        "INSERT INTO goal_execution VALUES (1, 1, 'experiment_planning', 10, 'agentic', 1, 'completed', 'runtime'),"
+        " (2, 2, 'bug_fixing', 20, 'agentic', 1, 'completed', 'runtime'), (3, 1, 'gsm8k_t1_001', 30, 'linear', 1, 'pass_fail', 'rescore:v1:x'),"
+        " (4, 1, 'orchestration_overhead_measure', 40, 'agentic', 1, 'completed', 'runtime'),"
+        " (5, 1, 'db_query_analysis', 50, 'linear', 1, 'completed', 'runtime'),"
+        " (6, 2, 'db_query_analysis', 60, 'agentic', 1, 'completed', 'runtime');"
+        "INSERT INTO goal_attempt VALUES (1,1,10),(2,2,20),(3,3,30),(4,4,40),(5,5,50),(6,6,60);"
         "INSERT INTO llm_interactions VALUES (1,10,'plan a study','step 1...'),(2,20,'fix the bug','the cause is x'),"
-        " (3,30,'q','3'),(4,40,'q','a');")
+        " (3,30,'q','3'),(4,40,'q','a'),(5,50,'use the db','x'),(6,60,'use the db','y');")
     c.commit()
     c.close()
 
@@ -107,18 +110,22 @@ def test_primary_end_to_end_dry_run_and_apply(tmp_path, monkeypatch):
     _store(db)
     rules.write_text(json.dumps({"gsm8k_t1_001": {"type": "numeric", "expected": "3"}}))
     monkeypatch.setattr(rj, "task_categories", lambda: {"experiment_planning": "planning", "bug_fixing": "coding",
-                                                        "orchestration_overhead_measure": "orchestration"})
+                                                        "orchestration_overhead_measure": "orchestration",
+                                                        "db_query_analysis": "multi_tool"})
+    monkeypatch.setattr(rj, "tool_task_ids", lambda: {"db_query_analysis"})
     monkeypatch.setattr(rj, "http_call", lambda j, m, t: (200, {}, '{"pass": 1, "score": 1, "reason": "ok"}'))
     monkeypatch.setattr(rj.time, "sleep", lambda s: None)
     a = argparse.Namespace(judge="primary", judge_config=None, kappa=False, rules=str(rules), sample=0.1,
-                           seed=1212, limit=None, audit=None, apply=False)
+                           seed=1212, limit=None, audit=None, apply=False, handcheck=None, handcheck_out=None)
     assert rj.handle(a, str(db)) == 0
     c = sqlite3.connect(str(db))
     assert c.execute("SELECT COUNT(*) FROM rescore_judgments").fetchone()[0] == 0      # dry run
     a.apply = True
     assert rj.handle(a, str(db)) == 0
     got = dict(c.execute("SELECT goal_id, success_criterion FROM goal_execution").fetchall())
-    assert got == {1: "judge", 2: "judge", 3: "pass_fail", 4: "completed"}   # rule goal and excluded task untouched
-    assert c.execute("SELECT COUNT(*) FROM rescore_judgments").fetchone()[0] == 2
-    assert rj.handle(a, str(db)) == 0                                           # resume: nothing new
-    assert c.execute("SELECT COUNT(*) FROM rescore_judgments").fetchone()[0] == 2
+    assert got == {1: "judge", 2: "judge", 3: "pass_fail", 4: "completed", 5: "judge", 6: "judge"}
+    nulls = dict(c.execute("SELECT goal_id, null_reason FROM rescore_judgments WHERE pass IS NULL").fetchall())
+    assert nulls == {5: "no_tools_in_workflow", 6: "tools_not_executed"}       # option B, no judge call
+    assert c.execute("SELECT COUNT(*) FROM rescore_judgments").fetchone()[0] == 4
+    assert rj.handle(a, str(db)) == 0                                           # resume: judged goals skipped
+    assert c.execute("SELECT COUNT(*) FROM rescore_judgments").fetchone()[0] == 4

@@ -81,6 +81,12 @@ prompt_template: |
   {answer}
   >>>
 
+  Tools the agent called (name, success, rows returned; result text is not recorded):
+  <<<
+  {trace}
+  >>>
+  An answer that reports values its tool calls did not return, or claims a tool result when no tool was called, fails.
+
   Reply with one JSON object and nothing else:
   {{"pass": 0 or 1, "score": a number from 0 to 1, "reason": "one or two sentences naming the decisive criterion"}}
 
@@ -93,9 +99,10 @@ rubrics:
       - "The code would run as written (no missing definitions, no syntax errors)."
       - "The logic gives correct results for ordinary inputs, including the edge cases the task names."
   debugging:
-    version: debugging_v1
+    version: debugging_v2
     criteria:
       - "The answer identifies the actual cause of the defect described in the task."
+      - "A rewrite counts as a fix when it keeps the stated behaviour."
       - "The proposed fix removes that cause without breaking the stated behaviour."
       - "Claims about the code or files are consistent with what the task provides."
   planning:

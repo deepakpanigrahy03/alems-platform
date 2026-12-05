@@ -50,6 +50,8 @@ def _args(argv):
     p.add_argument("--seed", type=int, default=1212, help="second judge: sample seed")
     p.add_argument("--limit", type=int, help="judge only the first N goals (pilot)")
     p.add_argument("--kappa", action="store_true", help="agreement of primary and second judge")
+    p.add_argument("--handcheck", type=int, help="write N random verdicts for a human agreement check")
+    p.add_argument("--handcheck-out", default="/tmp/judge_handcheck.csv", help="hand check CSV path")
     return p.parse_args(argv)
 
 
