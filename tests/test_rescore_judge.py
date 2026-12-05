@@ -113,6 +113,10 @@ def test_primary_end_to_end_dry_run_and_apply(tmp_path, monkeypatch):
                                                         "orchestration_overhead_measure": "orchestration",
                                                         "db_query_analysis": "multi_tool"})
     monkeypatch.setattr(rj, "tool_task_ids", lambda: {"db_query_analysis"})
+    monkeypatch.setattr(rj, "task_prompts", lambda: {"experiment_planning": "Plan an energy study."})
+    seen = []
+    real_build = rj.build_messages
+    monkeypatch.setattr(rj, "build_messages", lambda c, k, tp, a, tr="": seen.append(tp) or real_build(c, k, tp, a, tr))
     monkeypatch.setattr(rj, "http_call", lambda j, m, t: (200, {}, '{"pass": 1, "score": 1, "reason": "ok"}'))
     monkeypatch.setattr(rj.time, "sleep", lambda s: None)
     a = argparse.Namespace(judge="primary", judge_config=None, kappa=False, rules=str(rules), sample=0.1,
@@ -120,6 +124,7 @@ def test_primary_end_to_end_dry_run_and_apply(tmp_path, monkeypatch):
     assert rj.handle(a, str(db)) == 0
     c = sqlite3.connect(str(db))
     assert c.execute("SELECT COUNT(*) FROM rescore_judgments").fetchone()[0] == 0      # dry run
+    assert "Plan an energy study." in seen and "plan a study" not in seen      # the task's prompt, not the planner's
     a.apply = True
     assert rj.handle(a, str(db)) == 0
     got = dict(c.execute("SELECT goal_id, success_criterion FROM goal_execution").fetchall())

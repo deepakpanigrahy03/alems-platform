@@ -3,7 +3,7 @@ core/attribution/rescore_judge.py: judge model verdicts for open tasks, second j
 
 Author: Deepak Panigrahy
 Date: 2026-12-05
-Version: 1.1.0
+Version: 1.2.0
 
 Spec: SPEC_rescore_judge_v1. Goals without a deterministic rule (config/rescore_rules.json) are sent
 to a judge model with the rubric of their task type (config/rescore_judge.yaml). The judge sees the
@@ -87,6 +87,12 @@ def task_categories():
     # type: () -> Dict[str, str]
     """task_id -> category from config/tasks.yaml."""
     return {t["id"]: t.get("category") for t in _task_items()}
+
+
+def task_prompts():
+    # type: () -> Dict[str, str]
+    """task_id -> the task's own prompt (tasks.yaml); benchmark tasks have none (prompt null)."""
+    return {t["id"]: t["prompt"] for t in _task_items() if isinstance(t.get("prompt"), str) and t["prompt"].strip()}
 
 
 def tool_task_ids():
@@ -307,6 +313,9 @@ def _prepare(con, cfg, a):
     from core.attribution import rescore as rs
     rules = json.load(open(a.rules))
     goals = candidates(con, cfg, rules, task_categories(), tool_task_ids())
+    prompts = task_prompts()
+    for g in goals:
+        g["task_prompt"] = prompts.get(g["task_id"])   # never the agent's planner prompt
     if a.judge == "second":
         primaried = {r[0] for r in con.execute("SELECT goal_id FROM rescore_judgments WHERE judge_role = "
                                                "'primary' AND pass IS NOT NULL")}
@@ -337,7 +346,8 @@ def _judge_all(con, cfg, goals, role, date, sleep=None, call=None):
             rows.append(_verdict_row(g, role, g["judge"], cfg, None, skip, None, date, answer, trace))
             print("  goal %d  %s" % (g["goal_id"], skip))
             continue
-        v, why, raw = judge_once(g["judge"], cfg, g["rubric"], r[0] if r else "", answer, call, sleep, trace)
+        task_text = g.get("task_prompt") or (r[0] if r else "")   # benchmark tasks: the first call is the question
+        v, why, raw = judge_once(g["judge"], cfg, g["rubric"], task_text, answer, call, sleep, trace)
         rows.append(_verdict_row(g, role, g["judge"], cfg, v, why, raw, date, answer, trace))
         print("  goal %d  %s  %s" % (g["goal_id"], "pass" if v and v["pass"] else ("fail" if v else why),
                                       (v or {}).get("reason", "")[:90]))
