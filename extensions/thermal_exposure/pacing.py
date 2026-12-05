@@ -152,7 +152,17 @@ class _OrderedGoals(SessionPlanABC):
         missing = [t for t in params["goals"] if t not in context["tasks"]]
         if missing:
             raise ValueError("goals %s are not in the experiment's tasks" % missing)
-        self.order = goal_order(params["goals"], self._workflows(params), params["repeats"], params["seed"])
+        order = goal_order(params["goals"], self._workflows(params), params["repeats"], params["seed"])
+        # Resume after a stop: goals finished in the interrupted attempt are dropped (first n occurrences
+        # of each task and workflow); the rest keep their original slot numbers.
+        done = dict(context.get("resume_done") or {})
+        self.order, self.slot_numbers = [], []
+        for i, tw in enumerate(order):
+            if done.get(tw, 0) > 0:
+                done[tw] -= 1
+                continue
+            self.order.append(tw)
+            self.slot_numbers.append(i + 1)
         self.pause_s = self._pause(params)
         self.labels = _Labels(context.get("recorder"))
         self.labels.identity(self.NAME, params, context.get("config_path"))
@@ -179,7 +189,7 @@ class _OrderedGoals(SessionPlanABC):
         if goals_done >= len(self.order):
             return done()
         task, workflow = self.order[goals_done]
-        return goal(task, workflow, meta={"slot": goals_done + 1})
+        return goal(task, workflow, meta={"slot": self.slot_numbers[goals_done]})
 
 
 class BackToBack(_OrderedGoals):

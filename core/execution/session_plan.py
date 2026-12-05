@@ -66,6 +66,30 @@ def check_step(step, tasks, providers):
         raise SessionPlanError("wait needs seconds >= 0 (a negative pause is never clamped)")
 
 
+def finished_goal_counts(conn, attempt_id):
+    # type: (Any, Optional[int]) -> Dict[tuple, int]
+    """
+    Goals already finished in earlier interrupted attempts of the same sequencer step, per (task, workflow).
+
+    Used when the sequencer resumes a step after a stop: those goals are not run again. A goal counts
+    when it has a finish time (solved or failed); a goal cut off mid-run has none and runs again.
+    Outside the sequencer (no attempt) the count is empty.
+    """
+    if attempt_id is None:
+        return {}
+    rows = conn.execute(
+        "SELECT g.task_id, g.workflow_type, COUNT(DISTINCT g.goal_id) "
+        "FROM energy_validation_seq_attempts cur "
+        "JOIN energy_validation_seq_attempts a ON a.step_id = cur.step_id AND a.attempt_id <> cur.attempt_id "
+        " AND a.execution_status = 'interrupted' "
+        "JOIN energy_validation_seq_attempt_runs l ON l.attempt_id = a.attempt_id "
+        "JOIN goal_attempt ga ON ga.run_id = l.run_id "
+        "JOIN goal_execution g ON g.goal_id = ga.goal_id "
+        "WHERE cur.attempt_id = ? AND g.finished_at IS NOT NULL "
+        "GROUP BY g.task_id, g.workflow_type", (attempt_id,)).fetchall()
+    return {(t, w): int(n) for t, w, n in rows}
+
+
 def run_session_plan(session_plan, tasks, providers, deps, plan_cls=None, recorder=None, config_path=None):
     # type: (Dict[str, Any], List[str], List[str], Dict[str, Callable], Any, Any, Optional[str]) -> List[Outcome]
     """
@@ -87,8 +111,12 @@ def run_session_plan(session_plan, tasks, providers, deps, plan_cls=None, record
         raise SessionPlanError("; ".join(errors))
     plan = cls()
     try:
+        resume_done = deps["finished"]() if "finished" in deps else {}
+        if resume_done:
+            logger.info("session plan: resumed step, %d goal(s) already finished are not run again",
+                        sum(resume_done.values()))
         plan.start(params, {"tasks": list(tasks), "providers": list(providers), "recorder": recorder,
-                            "config_path": config_path})
+                            "config_path": config_path, "resume_done": resume_done})
     except ValueError as exc:            # e.g. a computed pause below zero: refused before any step
         raise SessionPlanError("plan %s refused the session: %s" % (name or cls.NAME, exc))
     history = []  # type: List[Outcome]
@@ -192,7 +220,8 @@ def production_deps(harness, runner, config, args, goal_tracker, retry_coordinat
         # outcomes are read from the goal tables, so a plan session always stores its goals
         raise SessionPlanError("a session plan needs save_db (outcomes come from the goal tables)")
     rt = _Runtime(harness, runner, config, args, goal_tracker, retry_coordinator)
-    return {"execute": rt.execute, "result": rt.result, "finish": rt.finish, "wait": obs_status.wait,
+    return {"execute": rt.execute, "result": rt.result, "finish": rt.finish, "finished": rt.finished,
+            "wait": obs_status.wait,
             "utc_ns": time.time_ns, "mono": time.monotonic, "refusal": GuardRefused}
 
 
@@ -251,6 +280,16 @@ class _Runtime(object):
         """Success, attempts, runs and first run start of one goal, read from the goal tables."""
         return _goal_result(self.db.db.conn, goal_id)
 
+    def finished(self):
+        # type: () -> Dict[tuple, int]
+        """Goals finished in earlier interrupted attempts of this sequencer step (empty outside the sequencer)."""
+        from core.sequencer.context import current_attempt
+        aid = current_attempt()
+        if aid is None:
+            return {}
+        self._open_db()
+        return finished_goal_counts(self.db.db.conn, aid)
+
     def finish(self):
         # type: () -> None
         """Mark each experiment row of the session completed, then close the store (releases the writer lock)."""
@@ -289,6 +328,28 @@ def apply_generation(cfg, session_plan):
     if gen.get("max_tokens") is not None:
         out["max_tokens"] = int(gen["max_tokens"])   # executor and adapter read max_tokens here
     return out
+
+
+def check_framework(task):
+    # type: (Dict[str, Any]) -> Optional[str]
+    """
+    Plugin agent framework named by a task (for example bfcl_react), registered before the goal runs.
+
+    The harness never fills the framework registry; the scheduled runner registers frameworks itself,
+    and a session plan must too, or the attempt crashes before its run starts. Builtin tasks change
+    nothing. A framework still unknown after registration stops the session here, before any GPU work.
+    Returns the framework name, or None for builtin.
+    """
+    name = (task or {}).get("framework") or "builtin"
+    if name == "builtin":
+        return None
+    from core.execution.frameworks.bootstrap import framework_registry, register_all_frameworks
+    register_all_frameworks()
+    known = framework_registry.get_all()
+    if name not in known:
+        raise ValueError("task %s needs agent framework %r, which no installed plugin provides (known: %s)"
+                         % ((task or {}).get("id"), name, sorted(known)))
+    return name
 
 
 def attach_prepare(executors, cfg, provider, session_plan, task_id):
@@ -339,6 +400,7 @@ def _make_unit(rt, task_id, provider):
         workflow_mode="comparison")
     task_dict = dict(task, id=task.get("id"), name=task.get("name"), prompt=task["prompt"],
                      meta=task.get("meta", {}), tool_graph=task.get("tool_graph"))
+    check_framework(task_dict)
     executors = {"linear": LinearExecutor(cfg), "agentic": AgenticExecutor(cfg)}
     attach_prepare(executors, cfg, provider, getattr(rt.args, "session_plan", None), task_id)
     return {"exp_id": exp_id, "task": task_dict, "goals": 0, "executors": executors}
