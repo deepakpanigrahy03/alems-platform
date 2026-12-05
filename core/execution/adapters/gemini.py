@@ -145,6 +145,7 @@ class GeminiAdapter(TextGenABC):
         )
         return {
             "content": f"Error: {error_msg}",
+            "error":   error_msg,             # callers fail the call on this; content alone looked like an answer
             "tokens": {"prompt": 0, "completion": 0, "total": 0},
             "total_time_ms": preprocess_ms,
             "phase_metrics": phase_metrics,
