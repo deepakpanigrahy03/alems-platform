@@ -190,6 +190,8 @@ providers:
     models:
       - id: Qwen3-4B-Instruct-2507
         name: Qwen3 4B Instruct 2507 F16 (llama.cpp)
+      - id: mistral-7b-instruct-v0.3-q8_0
+        name: Mistral 7B Instruct v0.3 Q8_0 (llama-server)
     execution_site: host
     transport: loopback_http
     remote_energy_available: false
