@@ -72,7 +72,7 @@ def _build_darwin_cpu_sample_row(run_id, result):
         ipc = instructions / cycles
 
     # Frequency and cpu_active_ratio from ml_features (populated by IOReport)
-    freq_mean = ml.get("frequency_mhz") or 0.0
+    freq_mean = ml.get("frequency_mhz") or None   # NULL, never 0.0, when unread (MIC-1)
     cpu_active_ratio = ml.get("cpu_active_ratio")
     cpu_util = (cpu_active_ratio * 100.0) if cpu_active_ratio is not None else None
 
