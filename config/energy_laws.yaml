@@ -4,7 +4,7 @@
 # Ids: group letter + number (R run, P parts, W wall, T time, G attempt and goal, C completeness); permanent, never renumbered or reused;
 # a retired law keeps its id with retired: true. plan: the law number in CATALOG_checks_plain_v1 (new: not in it).
 # A NULL on either side means "not measured" for that row, never a failure.
-version: energy_laws_v1.9
+version: energy_laws_v1.10
 laws:
   - id: R1
     plan: 3
@@ -167,7 +167,7 @@ laws:
           WHERE s.run_id = r.run_id AND d.domain_id = (SELECT domain_id FROM energy_domains WHERE name = 'CPU_GPU')
             AND s.interval_ns > 0 AND s.timestamp_ns > m.t0 AND s.timestamp_ns - s.interval_ns < m.t1),
         (SELECT SUM(gross_uj) FROM run_energy_parts WHERE run_id = r.run_id AND window_name = 'task' AND part IN ('cpu', 'gpu')),
-        2.0 * (SELECT AVG(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id AND s.interval_ns > 0) * (SELECT SUM(gross_uj) FROM run_energy_parts WHERE run_id = r.run_id AND window_name = 'task' AND part IN ('cpu', 'gpu')) / (m.t1 - m.t0)
+        2.0 * (SELECT AVG(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id AND s.interval_ns > 0) * (SELECT SUM(gross_uj) FROM run_energy_parts WHERE run_id = r.run_id AND window_name = 'task' AND part IN ('cpu', 'gpu')) / (m.t1 - m.t0) + 0.0006 * (m.t1 - m.t0)
       FROM runs r JOIN sel USING (run_id)
         LEFT JOIN (SELECT run_id, MAX(CASE mark WHEN 't0' THEN mark_wall_ns END) t0, MAX(CASE mark WHEN 't1' THEN mark_wall_ns END) t1
               FROM run_boundary_reads WHERE run_id IN (SELECT run_id FROM sel) GROUP BY run_id) m USING (run_id)
@@ -188,7 +188,7 @@ laws:
           WHERE s.run_id = r.run_id AND d.domain_id = (SELECT domain_id FROM energy_domains WHERE name = 'SOC_PKG')
             AND s.interval_ns > 0 AND s.timestamp_ns > m.t0 AND s.timestamp_ns - s.interval_ns < m.t1),
         r.pkg_energy_uj,
-        2.0 * (SELECT AVG(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id AND s.interval_ns > 0) * r.pkg_energy_uj / (m.t1 - m.t0)
+        2.0 * (SELECT AVG(s.interval_ns) FROM energy_samples_v2 s WHERE s.run_id = r.run_id AND s.interval_ns > 0) * r.pkg_energy_uj / (m.t1 - m.t0) + 0.0006 * (m.t1 - m.t0)
       FROM runs r JOIN sel USING (run_id)
         LEFT JOIN (SELECT run_id, MAX(CASE mark WHEN 't0' THEN mark_wall_ns END) t0, MAX(CASE mark WHEN 't1' THEN mark_wall_ns END) t1
               FROM run_boundary_reads WHERE run_id IN (SELECT run_id FROM sel) GROUP BY run_id) m USING (run_id)

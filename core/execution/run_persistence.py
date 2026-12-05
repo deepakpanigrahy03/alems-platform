@@ -705,6 +705,7 @@ class RunPersistenceService:
         # no op when the harness did not produce its input on this platform.
         if result.get("gpu_samples"):
             db.insert_gpu_samples(run_id, result["gpu_samples"])
+            self._insert_gpu_processes(db, run_id, result["gpu_samples"])
             try:
                 # Late import: experiment_runner imports this module.
                 from core.execution.experiment_runner import _convert_gpu_to_telemetry
@@ -832,13 +833,25 @@ class RunPersistenceService:
             row["sample_start_ns"] = run.get("start_time_ns")
             row["sample_end_ns"] = run.get("end_time_ns")
             row["timestamp_ns"] = run.get("end_time_ns")
-            if _platform.system() == "Darwin":
-                row["interval_ns"] = (run.get("end_time_ns") or 0) - (run.get("start_time_ns") or 0)
+            # the summary row spans the run on every platform (was Darwin only)
+            row["interval_ns"] = (run.get("end_time_ns") or 0) - (run.get("start_time_ns") or 0)
         try:
             db.insert_cpu_samples(run_id, [row])
         except Exception as _e:
             logger.warning("summary cpu_samples insert failed run_id=%d: %s", run_id, _e)
             _capture(_e, "ALEMS-PERS-0107")
+
+    def _insert_gpu_processes(self, db, run_id, gpu_samples):
+        # type: (Any, int, list) -> None
+        """Processes that held the GPU inside the GPU sample window (schema 140); never fails the run."""
+        try:
+            from core.readers.gpu_collector import take_process_samples
+            procs = take_process_samples(min(s.sample_start_ns for s in gpu_samples),
+                                         max(s.sample_end_ns for s in gpu_samples))
+            if procs:
+                db.insert_gpu_process_samples(run_id, procs)
+        except Exception as _e:
+            logger.warning("gpu_process_samples insert failed run_id=%d: %s", run_id, _e)
 
     def _insert_after_commit(self, db, run_id: int, result: dict) -> None:
         """

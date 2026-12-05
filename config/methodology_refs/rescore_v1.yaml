@@ -1,0 +1,7 @@
+method_id: rescore_v1
+references:
+  - title: "A-LEMS implementation record"
+    authors: "Deepak Panigrahy"
+    year: 2026
+    ref_type: "internal"
+    relevance: "post run deterministic scoring of stored answers, same rules as the ICPE pipeline"

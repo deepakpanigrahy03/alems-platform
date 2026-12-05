@@ -48,6 +48,29 @@ class BenchmarkExecutor:
                 "pending_interactions": []}
 
 
+def _session_baseline(harness, loader):
+    # type: (Any, Any) -> None
+    """
+    Fresh idle baseline at session start, in the session's own machine state (server loaded or
+    stopped), so dynamic energy never subtracts a baseline taken in another state. Never fails
+    the session: on error the stored baseline stays, with a warning.
+    """
+    import logging
+    log = logging.getLogger(__name__)
+    s = loader.get_settings()
+    s = s if isinstance(s, dict) else getattr(s, "__dict__", {})
+    if not (s.get("sequencer") or {}).get("session_baseline", True):
+        return
+    bcfg = (s.get("experiment") or {}).get("baseline") or {}
+    try:
+        from core.execution.scheduled_runner import remeasure_baseline
+        bid = remeasure_baseline(harness, bcfg)
+        harness.baseline = harness.baseline_mgr.get_latest()   # the harness reads it at every run
+        log.info("sequencer: session baseline %s measured", bid)
+    except Exception as exc:
+        log.warning("sequencer: session baseline not measured (%s); the stored baseline is used", exc)
+
+
 def _session_runtime(ctx):
     # type: (Dict[str, Any]) -> Dict[str, Any]
     """Harness, runner, hardware and environment ids, built once per session and cached in ctx."""
@@ -56,7 +79,9 @@ def _session_runtime(ctx):
         from core.execution.harness import ExperimentHarness
         loader, db = ctx["config_loader"], ctx["db"]
         runner = ExperimentRunner(loader, argparse.Namespace())
-        ctx["bench"] = {"harness": ExperimentHarness(loader), "runner": runner,
+        harness = ExperimentHarness(loader)
+        _session_baseline(harness, loader)   # in this session's machine state (runs 1729 to 1747)
+        ctx["bench"] = {"harness": harness, "runner": runner,
                         "hw_id": db.insert_hardware(runner.get_hardware_info()),
                         "env_id": runner.setup_environment(db)}
     return ctx["bench"]

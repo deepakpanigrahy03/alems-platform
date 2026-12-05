@@ -1,0 +1,17 @@
+method_id: dcgm_power_fb_v1
+references:
+  - title: "A-LEMS implementation record"
+    authors: "Deepak Panigrahy"
+    year: 2026
+    ref_type: "internal"
+    relevance: "power and memory read next to the GPU energy counter; empty before schema 140"
+  - title: "NVIDIA Data Center GPU Manager (DCGM) User Guide"
+    authors: "NVIDIA Corporation"
+    year: 2024
+    ref_type: "manual"
+    relevance: "DCGM_FI_DEV_POWER_USAGE (field 155, W) and DCGM_FI_DEV_FB_USED (field 252, MiB)"
+  - title: "NVIDIA Management Library (NVML) API Reference"
+    authors: "NVIDIA Corporation"
+    year: 2024
+    ref_type: "manual"
+    relevance: "nvmlDeviceGetPowerUsage, nvmlDeviceGetComputeRunningProcesses, usedGpuMemory"

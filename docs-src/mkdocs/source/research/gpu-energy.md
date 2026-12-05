@@ -398,6 +398,130 @@ ALTER TABLE run_quality ADD COLUMN gpu_rejection_reason TEXT;
 | `iokit_gpu_energy_v1` | MEASURED | 0.90 | IOKit |
 | `rocm_smi_energy_v1` | MEASURED | 0.85 | ROCm |---
 
+## GPU Power and Memory Signals { #dcgm-power-fb-v1 }
+
+### Overview
+Each GPU sample row carries the board power and the GPU memory in use, next to the energy counter.
+Power is a second view of the GPU next to the energy counter, never added to energy totals.
+Before schema version 140 neither value was read, so `gpu_samples.power_mw` and `mem_used_mb` are NULL on older runs.
+
+### Platform Coverage
+| Platform | Architecture | Source | Canonical Role | Confidence | Status |
+|----------|-------------|--------|---------------|------------|--------|
+| NVIDIA Grace GB10 | aarch64 | DCGM fields 155, 252; NVML process list | GPU | 0.95 | VERIFIED |
+| NVIDIA discrete GPU | x86_64 | NVML power, memory info | GPU | 0.95 | PENDING |
+| Apple M1 Pro | arm64 | not read | GPU | n/a | NOT_SUPPORTED |
+
+### Schema
+| Column | Type | Meaning |
+|---|---|---|
+| gpu_samples.power_mw | INTEGER | board power in mW at the sample (DCGM field 155 W x 1000, or NVML power) |
+| gpu_samples.mem_used_mb | INTEGER | GPU memory in use, MB (framebuffer counter, or the process sum on unified memory) |
+
+### Method Provenance
+method_id `dcgm_power_fb_v1`, MEASURED, layer silicon, confidence 0.95.
+Confidence is not 1.0 because the power field is the driver's averaged reading, not an instantaneous value, so a sample can lag a load step by up to one driver averaging period; energy is unaffected (it comes from the counter).
+
+### Query Reference
+**Mean GPU power and memory per run**: answers what the GPU drew and held during each run.
+Applies to NVIDIA platforms. Expected output: one row per run; idle near 10 W on the GB10.
+```sql
+SELECT run_id, ROUND(AVG(power_mw) / 1000.0, 2) AS gpu_w, MAX(mem_used_mb) AS mem_mb
+FROM gpu_samples GROUP BY run_id ORDER BY run_id DESC LIMIT 20;
+```
+
+### Verification
+```bash
+python3 -c "from core.readers.gpu_collector import DCGMBackend; d = DCGMBackend(); print(d.read_signals(0)); d.cleanup()"
+```
+
+### Known Limitations
+- **Unified memory**: the GB10 has no framebuffer counter; memory is the sum over processes holding the GPU. Workaround: see GPU Process Memory.
+- **Older runs**: power and memory are NULL before schema version 140. Workaround: None, accept NULL.
+
+## GPU Process Memory { #gpu-process-mem-v1 }
+
+### Overview
+On unified memory the GPU memory in use is the sum of `usedGpuMemory` over the compute and graphics processes holding the GPU (NVML).
+It is read at most once per second, so a 10 Hz sampler repeats the last value within a second.
+0 means no process holds the GPU; NULL means NVML could not tell.
+
+### Platform Coverage
+| Platform | Architecture | Source | Canonical Role | Confidence | Status |
+|----------|-------------|--------|---------------|------------|--------|
+| NVIDIA Grace GB10 | aarch64 | NVML running processes | GPU | 0.9 | VERIFIED |
+| NVIDIA discrete GPU | x86_64 | NVML running processes (fallback only) | GPU | 0.9 | PENDING |
+
+### Schema
+| Table | Meaning |
+|---|---|
+| gpu_samples.mem_used_mb | the process sum when no framebuffer counter exists |
+| gpu_process_samples | one row per process per reading: pid, process name, memory in use, compute or graphics (schema version 140) |
+
+### Method Provenance
+method_id `gpu_process_mem_v1`, MEASURED, layer os, confidence 0.9.
+Confidence is not 1.0 because processes in another container namespace may be invisible to NVML, and the one second cache can miss a process that held the GPU for less than a second.
+
+### Query Reference
+**Processes that held the GPU during a run**: answers which programs used the GPU in a measurement window.
+```sql
+SELECT run_id, pid, process_name, MAX(used_mem_mb) AS mem_mb, COUNT(*) AS readings
+FROM gpu_process_samples GROUP BY run_id, pid ORDER BY run_id DESC LIMIT 20;
+```
+
+### Verification
+```bash
+python3 -c "from core.readers.gpu_collector import _process_mem_mb; print(_process_mem_mb(0))"
+```
+
+### Known Limitations
+- **Namespaces**: processes in another PID namespace may be missing. Workaround: run measurement on the host namespace.
+- **Short holders**: a process holding the GPU for under one second may be missed. Workaround: None, accept the gap.
+
+## LLM Engine Timings { #llm-engine-timings-v1 }
+
+### Overview
+Some serving engines report their own per response timings.
+llama-server returns a `timings` object with each response; it is stored under engine neutral names so other engines can fill the same columns later.
+The client side values (ttft_ms, tpot_ms) stay as they are; engine timings are a second view from inside the server.
+
+### Platform Coverage
+| Platform | Architecture | Source | Canonical Role | Confidence | Status |
+|----------|-------------|--------|---------------|------------|--------|
+| NVIDIA Grace GB10 | aarch64 | llama-server timings | SERVING | 0.95 | PENDING |
+| Intel i7-1165G7 | x86_64 | llama-server timings | SERVING | 0.95 | PLANNED |
+| Apple M1 Pro | arm64 | llama-server timings | SERVING | 0.95 | PLANNED |
+
+### Schema
+| Column (llm_interactions) | llama-server field | Meaning |
+|---|---|---|
+| prompt_cached_tokens | cache_n | prompt tokens served from the KV cache |
+| prompt_eval_tokens | prompt_n | prompt tokens evaluated |
+| prompt_eval_ms | prompt_ms | prompt evaluation time |
+| decode_ms | predicted_ms | generation time |
+| decode_tok_s | predicted_per_second | generation rate |
+| engine_timings_json | the whole object | raw, for fields not mapped |
+
+### Method Provenance
+method_id `llm_engine_timings_v1`, MEASURED, layer application, confidence 0.95.
+Confidence is not 1.0 because the server times its own work and excludes HTTP and queueing time, so engine time is shorter than the client's; the two are reported apart, never mixed.
+
+### Query Reference
+**Prompt cache use per run**: answers how much of each prompt the server served from cache.
+```sql
+SELECT run_id, SUM(prompt_cached_tokens) AS cached, SUM(prompt_eval_tokens) AS evaluated,
+       ROUND(AVG(decode_tok_s), 1) AS decode_tok_s
+FROM llm_interactions WHERE engine_timings_json IS NOT NULL GROUP BY run_id;
+```
+
+### Verification
+After a llama-server run: `SELECT COUNT(*) FROM llm_interactions WHERE engine_timings_json IS NOT NULL;` returns the number of calls.
+
+### Known Limitations
+- **Engines without timings**: vLLM and SGLang return no per response timings; the columns stay NULL. Workaround: client side ttft_ms and tpot_ms.
+- **Streaming only**: the timings are read from the final stream chunk; a fallback to a non streamed reply stores none. Workaround: None, accept NULL.
+
+
 ## Serving Engine Telemetry
 
 GPU energy measurement tells you how much power the GPU drew during a

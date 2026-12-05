@@ -1,0 +1,12 @@
+method_id: gpu_process_mem_v1
+references:
+  - title: "A-LEMS implementation record"
+    authors: "Deepak Panigrahy"
+    year: 2026
+    ref_type: "internal"
+    relevance: "GPU memory on unified memory as the sum over processes holding the GPU"
+  - title: "NVIDIA Management Library (NVML) API Reference"
+    authors: "NVIDIA Corporation"
+    year: 2024
+    ref_type: "manual"
+    relevance: "nvmlDeviceGetPowerUsage, nvmlDeviceGetComputeRunningProcesses, usedGpuMemory"

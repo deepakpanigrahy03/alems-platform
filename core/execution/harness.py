@@ -721,9 +721,9 @@ class ExperimentHarness:
                 "dynamic_energy_uj":     derived.workload_energy_uj,
                 "pid":                   _pid,
                 "cpu_fraction":          compute_cpu_fraction(_tick("process_ticks", "task"), _tick("total_ticks", "task")),
-                "attributed_energy_uj":  int(compute_cpu_fraction(_tick("process_ticks", "task"), _tick("total_ticks", "task")) * max(derived.workload_energy_uj, 0)),              
+                "attributed_energy_uj":  (int(compute_cpu_fraction(_tick("process_ticks", "task"), _tick("total_ticks", "task")) * derived.workload_energy_uj) if derived.workload_energy_uj is not None else None),
                 "baseline_energy_uj":    derived.idle_energy_uj,
-                "avg_power_watts":       derived.workload_energy_uj / max(1, derived.duration_seconds) / 1_000_000,
+                "avg_power_watts":       (derived.workload_energy_uj / max(1, derived.duration_seconds) / 1_000_000 if derived.workload_energy_uj is not None else None),
                 "orchestration_tax_uj": derived.orchestration_tax_uj,
                 # GPU PP1 energy — None on non-Tiger-Lake platforms
                 "gpu_total_energy_uj":    derived.gpu_total_energy_uj,
@@ -762,7 +762,7 @@ class ExperimentHarness:
                 "run_queue_length": derived.run_queue_length,
                 "kernel_time_ms": derived.kernel_time_ms,
                 "user_time_ms": derived.user_time_ms,
-                "frequency_mhz": derived.frequency_mhz if derived.frequency_mhz else 0,
+                "frequency_mhz": derived.frequency_mhz if derived.frequency_mhz else None,   # frequency_mhz NULL when unread (MIC-1)
                 "cpu_active_ratio": derived.cpu_active_ratio,
                 "package_temp_celsius": derived.package_temp_celsius,
                 "baseline_temp_celsius": (
@@ -1354,9 +1354,9 @@ class ExperimentHarness:
                 "dynamic_energy_uj":     derived.workload_energy_uj,
                 "pid":                   _pid,
                 "cpu_fraction":          compute_cpu_fraction(_tick("process_ticks", "task"), _tick("total_ticks", "task")),
-                "attributed_energy_uj":  int(compute_cpu_fraction(_tick("process_ticks", "task"), _tick("total_ticks", "task")) * max(derived.workload_energy_uj, 0)),              
+                "attributed_energy_uj":  (int(compute_cpu_fraction(_tick("process_ticks", "task"), _tick("total_ticks", "task")) * derived.workload_energy_uj) if derived.workload_energy_uj is not None else None),
                 "baseline_energy_uj":    derived.idle_energy_uj,
-                "avg_power_watts":       derived.workload_energy_uj / max(1, derived.duration_seconds) / 1_000_000,
+                "avg_power_watts":       (derived.workload_energy_uj / max(1, derived.duration_seconds) / 1_000_000 if derived.workload_energy_uj is not None else None),
                 "orchestration_tax_uj": derived.orchestration_tax_uj,
                 # GPU PP1 energy — None on non-Tiger-Lake platforms
                 "gpu_total_energy_uj":    derived.gpu_total_energy_uj,
@@ -1396,7 +1396,7 @@ class ExperimentHarness:
                 "run_queue_length": derived.run_queue_length,
                 "kernel_time_ms": derived.kernel_time_ms,
                 "user_time_ms": derived.user_time_ms,
-                "frequency_mhz": derived.frequency_mhz if derived.frequency_mhz else 0,
+                "frequency_mhz": derived.frequency_mhz if derived.frequency_mhz else None,   # frequency_mhz NULL when unread (MIC-1)
                 "cpu_active_ratio": derived.cpu_active_ratio,
                 "package_temp_celsius": derived.package_temp_celsius,
                 "baseline_temp_celsius": (

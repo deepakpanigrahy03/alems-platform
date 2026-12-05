@@ -71,7 +71,10 @@ def _build_arm_cpu_sample_row(run_id, result):
     # Frequency data from ARMCPUFreqReader — also wrapped in raw_energy or turbostat_data
     freq_data = result.get("turbostat_data") or {}
     summary = freq_data.get("summary", {}) if isinstance(freq_data, dict) else {}
-    freq_mean = summary.get("frequency_mean", 0.0)
+    ml = result.get("ml_features") or {}
+    # NULL, never 0.0, when no frequency was read (MIC-1); the run's own frequency as fallback
+    freq_mean = summary.get("frequency_mean") or ml.get("frequency_mhz")
+    active = ml.get("cpu_active_ratio")   # /proc/stat busy ticks over wall ticks
 
     row = {
         "run_id":           run_id,
@@ -81,6 +84,7 @@ def _build_arm_cpu_sample_row(run_id, result):
         # cpu_busy_mhz mirrors cpu_avg_mhz — ARM has no separate busy/idle frequency split
         "cpu_avg_mhz":      freq_mean,
         "cpu_busy_mhz":     freq_mean,
+        "cpu_util_percent": round(active * 100.0, 2) if active is not None else None,
         # ARM PMU cache counters — these are the aggregates ETL sums for runs table columns:
         # l1d_cache_misses_total, l2_cache_misses_total, l3_cache_hits_total, l3_cache_misses_total
         "l1d_cache_misses": perf.get("l1d_cache_misses", 0),
@@ -91,7 +95,7 @@ def _build_arm_cpu_sample_row(run_id, result):
         # Note: cpu_samples table has no instructions/cycles columns (confirmed
         # via pragma_table_info on both platforms) — ipc is the only derived
         # value from these counters that has a real column to land in.
-        "ipc":              perf.get("ipc", 0.0),
+        "ipc":              perf.get("ipc"),   # NULL when unread (MIC-1)
         # package_temp: NULL on ARM at this call site.
         # ThermalAggregator writes thermal columns via update_run_stats() separately.
         "package_temp":     None,

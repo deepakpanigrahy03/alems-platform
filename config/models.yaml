@@ -252,6 +252,16 @@ providers:
     models:
       - id: tinyllama
         name: TinyLlama (GN100 llama-cpp-python)
+      # llama-server GGUF models; start the server with --alias <id> so it reports this id
+      - id: qwen3-4b-instruct-2507-q8_0
+        name: Qwen3 4B Instruct 2507 Q8_0 (llama-server)
+        gguf_path: /home/dpani/.cache/huggingface/hub/models--ggml-org--Qwen3-4B-Instruct-2507-Q8_0-GGUF/snapshots/e6f794d44f9395d0184a966c27b5ae99ea356fcb/qwen3-4b-instruct-2507-q8_0.gguf
+      - id: qwen3-4b-instruct-2507-q4_k_m
+        name: Qwen3 4B Instruct 2507 Q4_K_M (llama-server)
+        gguf_path: /home/dpani/.cache/huggingface/hub/models--lmstudio-community--Qwen3-4B-Instruct-2507-GGUF/snapshots/4edb920b6f14e3b9284d4502a6485103d72cde05/Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+      - id: mistral-7b-instruct-v0.3-q8_0
+        name: Mistral 7B Instruct v0.3 Q8_0 (llama-server)
+        gguf_path: /home/dpani/.cache/huggingface/hub/models--bartowski--Mistral-7B-Instruct-v0.3-GGUF/snapshots/61fd4167fff3ab01ee1cfe0da183fa27a944db48/Mistral-7B-Instruct-v0.3-Q8_0.gguf
 
   # ---------------------------------------------------------------------------
   ollama_remote:

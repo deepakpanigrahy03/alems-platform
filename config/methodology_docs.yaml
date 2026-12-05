@@ -203,6 +203,31 @@ methods:
     method_anchor: "dcgm-energy-v1"
     section: "DCGM Backend (GN100)"
 
+  dcgm_power_fb_v1:
+    doc: "gpu-energy.md"
+    method_anchor: "dcgm-power-fb-v1"
+    section: "GPU Power and Memory Signals"
+
+  gpu_process_mem_v1:
+    doc: "gpu-energy.md"
+    method_anchor: "gpu-process-mem-v1"
+    section: "GPU Process Memory"
+
+  llm_engine_timings_v1:
+    doc: "gpu-energy.md"
+    method_anchor: "llm-engine-timings-v1"
+    section: "LLM Engine Timings"
+
+  rescore_v1:
+    doc: "goal-success.md"
+    method_anchor: "rescore-v1"
+    section: "Post Run Rescore"
+
+  success_assessment_v1:
+    doc: "goal-success.md"
+    method_anchor: "success-assessment-v1"
+    section: "Success Assessment"
+
   nvtx_span_agreement_v1:
     doc: "../developer/nvtx-span-markers.md"
     method_anchor: "nvtx-span-agreement"

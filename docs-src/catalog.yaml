@@ -22,6 +22,12 @@ catalog:
     status: current
     last_validated: "2026-10-03"
     nav_entry: "Energy Accounting: research/energy-accounting.md"
+  - topic: "Goal success under a declared criterion, success_assessed, success_criterion, alems rescore, rescore rules"
+    file: research/goal-success.md
+    audience: researcher
+    status: current
+    last_validated: "2026-12-05"
+    nav_entry: "Goal Success: research/goal-success.md"
   - topic: "Task energy standard, task_energy_v1, SoC and wall energy, marginal energy, agent overhead, goal task energy"
     file: research/task-energy-standard.md
     audience: researcher

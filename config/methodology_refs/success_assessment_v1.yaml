@@ -1,0 +1,7 @@
+method_id: success_assessment_v1
+references:
+  - title: "A-LEMS implementation record"
+    authors: "Deepak Panigrahy"
+    year: 2026
+    ref_type: "internal"
+    relevance: "success as a judgment under a declared criterion, kept apart from completion"

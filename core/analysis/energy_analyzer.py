@@ -121,7 +121,8 @@ class EnergyAnalyzer:
         if package_uj - idle_uj < 0:
             logger.error("dynamic energy negative: package %d uJ, idle %d uJ; baseline above run power",
                          package_uj, idle_uj)
-        workload_uj = max(0, package_uj - idle_uj)
+        # NULL, never a clamped 0 (MIC-1): a baseline above the run does not fit it
+        workload_uj = package_uj - idle_uj if package_uj >= idle_uj else None
 
         # Reasoning energy = core energy - min core baseline
         reasoning_uj = max(0, core_uj - idle_core_uj)
@@ -155,8 +156,8 @@ class EnergyAnalyzer:
         # (model resident), so they are not idle and never replace it.
         if True:
             gpu_dynamic_uj = (
-                max(0, gpu_total_uj - gpu_baseline_uj)
-                if gpu_total_uj is not None else None
+                gpu_total_uj - gpu_baseline_uj
+                if gpu_total_uj is not None and gpu_total_uj >= gpu_baseline_uj else None
             )
             gpu_dynamic_method  = "EXTERNAL_IDLE_BASELINE" if gpu_dynamic_uj is not None else None
             gpu_idle_power_used = (
@@ -164,7 +165,7 @@ class EnergyAnalyzer:
             )
         gpu_pct = (
             round(gpu_dynamic_uj / max(1, workload_uj) * 100, 2)
-            if gpu_dynamic_uj is not None and workload_uj > 0 else None
+            if gpu_dynamic_uj is not None and workload_uj else None
         )
 
         # ====================================================================
@@ -485,6 +486,8 @@ class EnergyAnalyzer:
         Returns:
             int: attributed energy in µJ (always ≤ dynamic_energy_uj)
         """
+        if dynamic_energy_uj is None:
+            return None                           # no dynamic energy measured: nothing attributed
         if dynamic_energy_uj <= 0 or cpu_fraction <= 0.0:
             return 0                              # guard: no energy to attribute
         return int(cpu_fraction * dynamic_energy_uj)
