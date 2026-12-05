@@ -1,0 +1,154 @@
+"""
+core/cli/cmd_rescore.py: `alems rescore` - score stored answers and assess goal success.
+
+Author: Deepak Panigrahy
+Date: 2026-12-04
+Version: 1.0.0
+
+    alems rescore [--store DB] [--criterion pass_fail] [--rules FILE] [--benchmark-cache DIR]
+                  [--audit CSV] [--reassess] [--apply --backup FILE]
+
+Dry run by default: the store is opened read only, every goal is scored, the counts of
+success under the criterion are printed before and after, and an audit CSV (goal, task,
+rule used, pass, answer excerpt) is written when asked. --apply first copies the whole
+store to --backup (refused if that file exists), then writes the winning attempt's
+pass_fail and normalized_score (a value already there is kept unless --reassess) and
+assesses each goal (core/attribution/success_assessment.py). CPU only.
+"""
+
+import argparse
+import csv
+import json
+import os
+import sqlite3
+import sys
+from collections import Counter
+from pathlib import Path
+
+ENGINE_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_RULES = ENGINE_ROOT / "config" / "rescore_rules.json"
+SQL_GOALS = ("SELECT e.goal_id, e.task_id, e.workflow_type, e.winning_run_id, e.success_assessed, "
+             "e.success_criterion, a.attempt_id, a.pass_fail, "
+             "(SELECT COUNT(DISTINCT g2.goal_id) FROM goal_attempt g2 WHERE g2.run_id = e.winning_run_id) shared "
+             "FROM goal_execution e LEFT JOIN goal_attempt a ON a.goal_id = e.goal_id AND a.is_winning = 1 "
+             "ORDER BY e.goal_id")
+
+
+def _args(argv):
+    p = argparse.ArgumentParser(prog="alems rescore", description=__doc__.split("\n")[3])
+    p.add_argument("--store", help="store path (default: the resolved store, as for alems run)")
+    p.add_argument("--criterion", default=None, help="success criterion (default: the platform default)")
+    p.add_argument("--rules", default=str(DEFAULT_RULES), help="rule file (default config/rescore_rules.json)")
+    p.add_argument("--benchmark-cache", help="cached datasets for gsm8k_d_, mmlu_d_, humaneval_d_ goals")
+    p.add_argument("--audit", help="write the per goal audit CSV here")
+    p.add_argument("--reassess", action="store_true", help="replace values already assessed or scored")
+    p.add_argument("--apply", action="store_true", help="write to the store (default: dry run)")
+    p.add_argument("--backup", help="full copy of the store written before any change (required with --apply)")
+    return p.parse_args(argv)
+
+
+def _store(path):
+    if path:
+        return path
+    from core.storage.resolver import resolve_store
+    return str(resolve_store())
+
+
+def _score_goal(con, g, rules, ax, bench):
+    """(pass 1, 0 or None, how, answer text) of one goal from its winning run."""
+    from core.attribution import rescore as rs
+    if g["winning_run_id"] is None:
+        return None, "not_completed", None     # success 0 by the criterion; nothing to score
+    if g["shared"] and g["shared"] > 1:
+        return None, "shared_run_ambiguous", None
+    rule = rs.rule_for(g["task_id"] or "", rules)
+    if rule is None:
+        return None, "no_rule", None
+    if "dataset" in rule and bench is None:
+        return None, "no_benchmark_cache", None
+    if rule["type"] == "tools_ok":
+        p, how = rs.score_tools(con, g["winning_run_id"], rule)
+        return p, how, None
+    r = con.execute(rs.SQL_LAST, (g["winning_run_id"],)).fetchone()
+    text = r[0] if r else None
+    p, how = rs.score(ax, rule, text, bench)
+    return p, how, text
+
+
+def _plan(con, rules, ax, bench, criterion, reassess):
+    """Per goal: the scored pass and the success value before and after (nothing written)."""
+    from core.attribution.success_assessment import criterion_value
+    rows = []
+    for g in (dict(zip([d[0] for d in cur.description], r)) for cur in [con.execute(SQL_GOALS)] for r in cur):
+        p, how, text = _score_goal(con, g, rules, ax, bench)
+        keep = g["pass_fail"] is not None and not reassess
+        pf = g["pass_fail"] if keep or p is None else p
+        after = criterion_value(criterion, g["winning_run_id"] is not None, pf, None if pf is None else float(pf))
+        before = g["success_assessed"] if g["success_criterion"] == criterion else None
+        rows.append(dict(g, new_pass=p, how=how, text=text, write_pass=(p is not None and not keep),
+                         before=before, after=after if (before is None or reassess) else before))
+    return rows
+
+
+def _report(rows, criterion, scorer_ver):
+    print("criterion %s · scorer %s · %d goals" % (criterion, scorer_ver, len(rows)))
+    for label, key in (("before", "before"), ("after", "after")):
+        c = Counter("NULL" if r[key] is None else str(r[key]) for r in rows)
+        print("  %-6s success 1: %5d   0: %5d   NULL: %5d" % (label, c["1"], c["0"], c["NULL"]))
+    print("  rules used:", dict(Counter(r["how"].split(":")[0] for r in rows).most_common()))
+    print("  pass_fail to write: %d" % sum(1 for r in rows if r["write_pass"]))
+
+
+def _write_audit(path, rows):
+    keys = ["goal_id", "task_id", "workflow_type", "winning_run_id", "how", "new_pass", "before", "after"]
+    with open(path, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(keys + ["answer_excerpt"])
+        for r in rows:
+            w.writerow([r[k] for k in keys] + [(r["text"] or "")[:300].replace("\n", " ")])
+    print("audit %s" % path)
+
+
+def _apply(con, rows, criterion, assessed_by, reassess):
+    from core.attribution.success_assessment import assess_success
+    for r in rows:
+        if r["write_pass"] and r["attempt_id"] is not None:
+            con.execute("UPDATE goal_attempt SET pass_fail = ?, normalized_score = ? WHERE attempt_id = ?",
+                        (r["new_pass"], float(r["new_pass"]), r["attempt_id"]))
+        assess_success(con, r["goal_id"], criterion, assessed_by, reassess)
+    con.commit()
+
+
+def handle_rescore(argv):
+    """CLI entry; returns a process exit code."""
+    from core.attribution import rescore as rs
+    from core.attribution.success_assessment import DEFAULT_CRITERION
+    a = _args(argv)
+    if a.apply and not a.backup:
+        print("STOP  --apply needs --backup FILE"); return 2
+    store, criterion = _store(a.store), a.criterion or DEFAULT_CRITERION
+    rules = json.load(open(a.rules))
+    ax, ver = rs.load_scorer(str(ENGINE_ROOT))
+    bench = rs.Benchmarks(a.benchmark_cache) if a.benchmark_cache else None
+    con = sqlite3.connect("file:%s?mode=ro" % store, uri=True)
+    rows = _plan(con, rules, ax, bench, criterion, a.reassess)
+    print("store %s" % store)
+    _report(rows, criterion, ver)
+    if a.audit:
+        _write_audit(a.audit, rows)
+    if not a.apply:
+        print("dry run: nothing written. Add --apply --backup FILE."); return 0
+    if os.path.exists(a.backup):
+        print("STOP  backup file exists: %s" % a.backup); return 2
+    con.close()
+    con = sqlite3.connect(store)
+    with sqlite3.connect(a.backup) as dst:
+        con.backup(dst)                         # whole store copied before any write
+    print("backup %s" % a.backup)
+    _apply(con, rows, criterion, "rescore:%s:%s" % (rs.RESCORE_VERSION, ver), a.reassess)
+    print("applied: %d goals assessed" % len(rows))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(handle_rescore(sys.argv[1:]))

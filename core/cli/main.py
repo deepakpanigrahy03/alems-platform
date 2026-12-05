@@ -102,6 +102,7 @@ def _load_builtin_commands() -> None:
     from core.cli.cmd_thermal import handle_thermal
     from core.cli.cmd_validate import handle_validate
     from core.cli.cmd_show import handle_show
+    from core.cli.cmd_rescore import handle_rescore
     _COMMANDS["lock"] = handle_lock
     _COMMANDS["dev"] = handle_dev
     _COMMANDS["sandbox"] = handle_sandbox
@@ -110,6 +111,7 @@ def _load_builtin_commands() -> None:
     _COMMANDS["plugins"] = handle_plugins
     _COMMANDS["sequence"] = handle_sequence
     _COMMANDS["thermal"] = handle_thermal
+    _COMMANDS["rescore"] = handle_rescore
     _COMMANDS["profile"] = handle_profile
     _COMMANDS["validate"] = handle_validate
     _COMMANDS["show"] = handle_show
