@@ -134,6 +134,23 @@ class SamplesRepository:
     # =========================================================================
     # GPU SAMPLES — per-sample energy from GPUCollector (Chunk 15-A)
     # =========================================================================
+    def insert_gpu_process_samples(self, run_id, samples):
+        # type: (int, list) -> None
+        """
+        Bulk INSERT gpu_process_samples: processes holding the GPU during the run (schema 140).
+
+        Args:
+            run_id:  Foreign key to runs table.
+            samples: dicts from gpu_collector.take_process_samples().
+        """
+        if not samples:
+            return
+        rows = [(run_id, s["timestamp_ns"], s.get("gpu_index", 0), s["pid"], s.get("process_name"),
+                 s.get("used_mem_mb"), s.get("kind"), s.get("source")) for s in samples]
+        self.db.execute_many(
+            "INSERT INTO gpu_process_samples (run_id, timestamp_ns, gpu_index, pid, process_name, "
+            "used_mem_mb, kind, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+
     def insert_gpu_samples(self, run_id: int, samples) -> None:
         """
         Bulk INSERT gpu_samples for a completed run.

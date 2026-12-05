@@ -374,6 +374,7 @@ class NVMLBackend:
             signals['power_mw'] = int(self._pynvml.nvmlDeviceGetPowerUsage(self._handle))
         except Exception:
             pass
+        _process_mem_mb(gpu_index)   # logs the processes holding the GPU (once per second)
         try:
             signals['temperature_c'] = int(
                 self._pynvml.nvmlDeviceGetTemperature(
@@ -477,6 +478,37 @@ def _dcgm_installed():
 
 _PROC_CACHE = {"t": 0.0, "mb": None}   # one NVML process query per second at most
 _NVML_INIT = []
+_PROC_LOG = []   # processes holding the GPU, one entry per process per query (schema 140)
+
+
+def _proc_name(pid):
+    # type: (int) -> Optional[str]
+    """Process name from /proc (cheaper than NVML); None when the process is gone or not visible."""
+    try:
+        with open("/proc/%d/comm" % pid) as fh:
+            return fh.read().strip()
+    except OSError:
+        return None
+
+
+def _log_processes(gpu_index, comp, graph):
+    # type: (int, list, list) -> None
+    """Append one entry per process holding the GPU, stamped with the wall clock of the query."""
+    ts = time.time_ns()
+    for kind, plist in (("compute", comp), ("graphics", graph)):
+        for p in plist:
+            mem = getattr(p, "usedGpuMemory", None)
+            _PROC_LOG.append({"timestamp_ns": ts, "gpu_index": gpu_index, "pid": int(p.pid),
+                              "process_name": _proc_name(int(p.pid)), "kind": kind, "source": "nvml",
+                              "used_mem_mb": None if mem is None else mem / (1024.0 * 1024.0)})
+
+
+def take_process_samples(t0_ns, t1_ns):
+    # type: (int, int) -> list
+    """Entries inside [t0, t1]; every entry up to t1 leaves the log (no growth across runs)."""
+    got = [s for s in _PROC_LOG if t0_ns <= s["timestamp_ns"] <= t1_ns]
+    _PROC_LOG[:] = [s for s in _PROC_LOG if s["timestamp_ns"] > t1_ns]
+    return got
 
 
 def _process_mem_mb(gpu_index=0):
@@ -493,8 +525,10 @@ def _process_mem_mb(gpu_index=0):
             pynvml.nvmlInit()
             _NVML_INIT.append(1)
         h = pynvml.nvmlDeviceGetHandleByIndex(gpu_index)
-        procs = list(pynvml.nvmlDeviceGetComputeRunningProcesses(h))
-        procs += list(pynvml.nvmlDeviceGetGraphicsRunningProcesses(h))
+        comp = list(pynvml.nvmlDeviceGetComputeRunningProcesses(h))
+        graph = list(pynvml.nvmlDeviceGetGraphicsRunningProcesses(h))
+        procs = comp + graph
+        _log_processes(gpu_index, comp, graph)
         used = [p.usedGpuMemory for p in procs if p.usedGpuMemory is not None]
         _PROC_CACHE["mb"] = int(sum(used) / (1024 * 1024)) if used else (0 if not procs else None)
     except Exception as e:
@@ -685,8 +719,9 @@ class DCGMBackend:
                 signals['mem_used_mb'] = int(fv_fb.value)
         except Exception:
             pass
+        proc_mb = _process_mem_mb(gpu_index)   # also logs the processes holding the GPU
         if 'mem_used_mb' not in signals:
-            signals['mem_used_mb'] = _process_mem_mb(gpu_index)
+            signals['mem_used_mb'] = proc_mb
         return signals
  
     def get_gpu_info(self):

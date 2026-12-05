@@ -762,7 +762,7 @@ class ExperimentHarness:
                 "run_queue_length": derived.run_queue_length,
                 "kernel_time_ms": derived.kernel_time_ms,
                 "user_time_ms": derived.user_time_ms,
-                "frequency_mhz": derived.frequency_mhz if derived.frequency_mhz else 0,
+                "frequency_mhz": derived.frequency_mhz if derived.frequency_mhz else None,   # frequency_mhz NULL when unread (MIC-1)
                 "cpu_active_ratio": derived.cpu_active_ratio,
                 "package_temp_celsius": derived.package_temp_celsius,
                 "baseline_temp_celsius": (
@@ -1396,7 +1396,7 @@ class ExperimentHarness:
                 "run_queue_length": derived.run_queue_length,
                 "kernel_time_ms": derived.kernel_time_ms,
                 "user_time_ms": derived.user_time_ms,
-                "frequency_mhz": derived.frequency_mhz if derived.frequency_mhz else 0,
+                "frequency_mhz": derived.frequency_mhz if derived.frequency_mhz else None,   # frequency_mhz NULL when unread (MIC-1)
                 "cpu_active_ratio": derived.cpu_active_ratio,
                 "package_temp_celsius": derived.package_temp_celsius,
                 "baseline_temp_celsius": (
