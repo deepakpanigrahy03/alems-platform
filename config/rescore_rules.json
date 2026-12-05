@@ -75,5 +75,46 @@
       "file_processor",
       "api_query"
     ]
+  },
+  "tg_parallel_2": {
+    "type": "tools_ok",
+    "required": [
+      "database_query",
+      "api_query"
+    ]
+  },
+  "tg_deep_chain_4": {
+    "type": "tools_ok",
+    "required": [
+      "database_query",
+      "calculator",
+      "file_processor",
+      "api_query"
+    ]
+  },
+  "tg_code_execute": {
+    "type": "tools_ok",
+    "required": [
+      "code_executor"
+    ]
+  },
+  "tg_search_synthesize": {
+    "type": "tools_ok",
+    "required": [
+      "web_search"
+    ]
+  },
+  "tg_multi_search": {
+    "type": "tools_ok",
+    "required": [
+      "web_search",
+      "file_processor"
+    ]
+  },
+  "tg_error_recovery": {
+    "type": "tools_ok",
+    "required": [
+      "database_query"
+    ]
   }
 }
