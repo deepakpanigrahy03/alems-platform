@@ -127,40 +127,52 @@ class LlamaCppAdapter(CapabilityDiscoveryMixin, ServingEngineAdapter):
         return RequestMetrics(request_id=request_id)
 
     def get_cache_state(self) -> CacheState:
-        # Unavailable with llama-cpp-python. Auto-active with llama-server binary.
-        if not self._caps.kv_cache_metrics:
-            return CacheState()
-
+        # llama-server b13017 publishes no KV cache metrics: occupancy and capacity stay None, never 0
+        # (MIC-1); the prompt cache hit rate comes from the prompt token counters it does publish.
         metrics = self._fetch_metrics()
         if not metrics:
             return CacheState()
-
-        occupancy = _get(metrics, "llamacpp:kv_cache_usage_fraction")   # None when not reported (MIC-1)
-        capacity  = int(_get(metrics, "llamacpp:kv_cache_tokens_total") or 0)
-        occupied  = int(capacity * occupancy) if capacity is not None and occupancy is not None else None
+        occ = _get(metrics, "llamacpp:kv_cache_usage_ratio")
+        if occ is None:
+            occ = _get(metrics, "llamacpp:kv_cache_usage_fraction")   # older builds
+        cap = _get(metrics, "llamacpp:kv_cache_tokens")
+        total = _get(metrics, "llamacpp:prompt_tokens_total")
+        cached = _get(metrics, "llamacpp:prompt_tokens_cached_total")
         return CacheState(
             cache_type="kv",
-            capacity_tokens=capacity,
-            occupied_tokens=occupied,
-            occupancy_fraction=round(float(occupancy), 6) if occupancy is not None else None,
-            hit_rate_aggregate=0.0,
-            num_evictions=0,
+            capacity_tokens=int(cap) if cap is not None else None,
+            occupied_tokens=int(cap * occ) if cap is not None and occ is not None else None,
+            occupancy_fraction=round(float(occ), 6) if occ is not None else None,
+            hit_rate_aggregate=round(cached / total, 6) if cached is not None and total else None,
+            num_evictions=None,
         )
 
     def get_expert_tier_state(self) -> ExpertTierState:
         return ExpertTierState()
 
     def get_queue_state(self) -> QueueState:
-        if not self._caps.queue_metrics:
-            return QueueState()
-
+        # running from requests_processing, waiting from requests_deferred; /slots when /metrics is off
         metrics = self._fetch_metrics()
-        if not metrics:
-            return QueueState()
+        if metrics:
+            act = _get(metrics, "llamacpp:requests_processing")
+            wait = _get(metrics, "llamacpp:requests_deferred")
+            return QueueState(active=int(act) if act is not None else None,
+                              waiting=int(wait) if wait is not None else None)
+        busy = self._slots_busy()
+        return QueueState(active=busy) if busy is not None else QueueState()
 
-        _act = _get(metrics, "llamacpp:requests_processing")
-        active = int(_act) if _act is not None else None
-        return QueueState(active=active)
+    def _slots_busy(self):
+        """Running requests from /slots (is_processing); None when unreadable (server without --slots)."""
+        if not self._endpoint:
+            return None
+        try:
+            import requests
+            r = requests.get(self._endpoint.rstrip("/") + "/slots", timeout=self._probe_timeout)
+            if r.status_code == 200:
+                return sum(1 for s in r.json() if s.get("is_processing"))
+        except Exception as exc:
+            logger.debug("LlamaCppAdapter._slots_busy: %s", exc)
+        return None
 
     def get_engine_info(self) -> EngineInfo:
         model_loaded = ""
