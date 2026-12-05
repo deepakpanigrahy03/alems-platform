@@ -251,3 +251,14 @@ def score(ax, rule, text, bench=None):
     if p == 1 and rule.get("no_option_lists") and is_option_list(text):
         return 0, "option_list"
     return p, how
+
+
+def apply_rows(con, rows, criterion, assessed_by, reassess):
+    """Write the scored pass of each planned row to its winning attempt and assess the goal; one commit."""
+    from core.attribution.success_assessment import assess_success
+    for r in rows:
+        if r["write_pass"] and r["attempt_id"] is not None:
+            con.execute("UPDATE goal_attempt SET pass_fail = ?, normalized_score = ? WHERE attempt_id = ?",
+                        (r["new_pass"], float(r["new_pass"]), r["attempt_id"]))
+        assess_success(con, r["goal_id"], criterion, assessed_by, reassess)
+    con.commit()

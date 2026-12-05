@@ -109,16 +109,6 @@ def _write_audit(path, rows):
     print("audit %s" % path)
 
 
-def _apply(con, rows, criterion, assessed_by, reassess):
-    from core.attribution.success_assessment import assess_success
-    for r in rows:
-        if r["write_pass"] and r["attempt_id"] is not None:
-            con.execute("UPDATE goal_attempt SET pass_fail = ?, normalized_score = ? WHERE attempt_id = ?",
-                        (r["new_pass"], float(r["new_pass"]), r["attempt_id"]))
-        assess_success(con, r["goal_id"], criterion, assessed_by, reassess)
-    con.commit()
-
-
 def handle_rescore(argv):
     """CLI entry; returns a process exit code."""
     from core.attribution import rescore as rs
@@ -145,7 +135,7 @@ def handle_rescore(argv):
     with sqlite3.connect(a.backup) as dst:
         con.backup(dst)                         # whole store copied before any write
     print("backup %s" % a.backup)
-    _apply(con, rows, criterion, "rescore:%s:%s" % (rs.RESCORE_VERSION, ver), a.reassess)
+    rs.apply_rows(con, rows, criterion, "rescore:%s:%s" % (rs.RESCORE_VERSION, ver), a.reassess)
     print("applied: %d goals assessed" % len(rows))
     return 0
 
