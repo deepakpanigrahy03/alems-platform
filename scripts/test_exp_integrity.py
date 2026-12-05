@@ -557,6 +557,39 @@ def _safety_guard_sample_problems(conn, eid) -> list:
     return out
 
 
+def _cols(conn, table):
+    """Column names of a table; empty when the table is absent (older stores)."""
+    return {r[1] for r in conn.execute("PRAGMA table_info(%s)" % table)}
+
+
+def check_gpu_completeness(conn, run_ids: list) -> list:
+    """GPU power, memory and process rows, and engine timings (EIC-4, MIC-3, FAD-3): all zero
+    fails; all NULL warns, naming the field (NULL before schema 140 is expected)."""
+    if not run_ids:
+        return []
+    results, ph = [], ",".join("?" * len(run_ids))
+    if {"power_mw", "mem_used_mb"} <= _cols(conn, "gpu_samples"):
+        n, pw, mem, pw0 = conn.execute(
+            "SELECT COUNT(*), COUNT(power_mw), COUNT(mem_used_mb), SUM(power_mw = 0) "
+            "FROM gpu_samples WHERE run_id IN (%s)" % ph, run_ids).fetchone()
+        if n and pw and pw0 == pw:
+            results.append(fail("gpu_samples.power_mw: all zero (sentinel)"))
+        for name, got in (("power_mw", pw), ("mem_used_mb", mem)):
+            if n and not got:
+                results.append(warn("gpu_samples.%s: NULL on all %d rows" % (name, n)))
+    if _cols(conn, "gpu_process_samples"):
+        k = conn.execute("SELECT COUNT(*) FROM gpu_process_samples WHERE run_id IN (%s)" % ph,
+                         run_ids).fetchone()[0]
+        results.append(ok("gpu_process_samples: %d rows" % k) if k else
+                       warn("gpu_process_samples: 0 rows"))
+    if "engine_timings_json" in _cols(conn, "llm_interactions"):
+        k = conn.execute("SELECT COUNT(*) FROM llm_interactions WHERE run_id IN (%s) AND "
+                         "provider LIKE 'llama%%' AND engine_timings_json IS NULL" % ph, run_ids).fetchone()[0]
+        if k:
+            results.append(warn("llm_interactions: %d llama.cpp calls without engine timings" % k))
+    return results or [ok("gpu completeness: power, memory and timings present")]
+
+
 def check_dcgm_coverage(conn, run_ids: list) -> list:
     """GPU sampling coverage per run (EIC-4, MIC-3): one row per run with DCGM
     samples, no cap, run window coverage at least 0.99, gaps reported."""
@@ -1534,6 +1567,7 @@ def main():
     all_results += check_orchestration_events(conn, run_ids, workflow)
     all_results += check_llm_interactions(conn, run_ids)
     all_results += check_dcgm_coverage(conn, run_ids)
+    all_results += check_gpu_completeness(conn, run_ids)
     all_results += check_wall_energy(conn, run_ids)
     all_results += check_engine_provenance(conn, exp_id)
     all_results += check_server_age(conn, run_ids)

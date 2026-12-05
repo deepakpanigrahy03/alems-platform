@@ -49,7 +49,7 @@ from .schema import (CREATE_STAGE_GRAPH, CREATE_STAGE_EVENT, CREATE_SANDBOX_IDEN
                      CREATE_V_RUNS_CLEAN_SYSTEM, CREATE_V_RUNS_MEASURED_SYSTEM,
                      CREATE_IDLE_BASELINE_DOMAINS, CREATE_V_IDLE_BASELINES,
                      CREATE_V_IDLE_BASELINE_DOMAINS, CREATE_V_PLATFORM_BASELINE_SUMMARY,
-                     CREATE_GPU_SAMPLES, CREATE_GPU_CONFIG,
+                     CREATE_GPU_SAMPLES, CREATE_GPU_CONFIG, CREATE_GPU_PROCESS_SAMPLES,
                      CREATE_ENERGY_SOURCES, CREATE_ENERGY_DOMAINS,
                      CREATE_ENERGY_SAMPLES_V2, CREATE_ENERGY_SAMPLE_DOMAINS,
                      CREATE_ENERGY_DERIVED_METRICS, CREATE_DEVICE_TELEMETRY,
@@ -337,6 +337,13 @@ class SQLiteAdapter(DatabaseInterface):
             ("goal_execution",       "success_assessed",          "INTEGER CHECK(success_assessed IS NULL OR success_assessed IN (0, 1))"),
             ("goal_execution",       "success_criterion",         "TEXT"),
             ("goal_execution",       "success_assessed_by",       "TEXT"),
+            # v140: engine timings per LLM call
+            ("llm_interactions",     "prompt_cached_tokens",      "INTEGER CHECK(prompt_cached_tokens IS NULL OR prompt_cached_tokens >= 0)"),
+            ("llm_interactions",     "prompt_eval_tokens",        "INTEGER CHECK(prompt_eval_tokens IS NULL OR prompt_eval_tokens >= 0)"),
+            ("llm_interactions",     "prompt_eval_ms",            "REAL CHECK(prompt_eval_ms IS NULL OR prompt_eval_ms >= 0)"),
+            ("llm_interactions",     "decode_ms",                 "REAL CHECK(decode_ms IS NULL OR decode_ms >= 0)"),
+            ("llm_interactions",     "decode_tok_s",              "REAL CHECK(decode_tok_s IS NULL OR decode_tok_s >= 0)"),
+            ("llm_interactions",     "engine_timings_json",       "TEXT"),
             ("goal_execution",       "wall_dynamic_uj",           "INTEGER"),
             ("runs",                 "rapl_at_t0_uj",    "INTEGER"),
             ("thermal_samples",      "sensors_json",         "TEXT"),   # v129
@@ -438,6 +445,7 @@ class SQLiteAdapter(DatabaseInterface):
         self.conn.executescript(CREATE_ENERGY_SAMPLES)
         self.conn.executescript(CREATE_CPU_SAMPLES)
         self.conn.executescript(CREATE_GPU_SAMPLES)
+        self.conn.executescript(CREATE_GPU_PROCESS_SAMPLES)   # v140 (SC-6)
         # Unified multi-platform energy schema (SPEC_ENERGY_SCHEMA_V2)
         self.conn.executescript(CREATE_ENERGY_SOURCES)
         self.conn.executescript(CREATE_ENERGY_DOMAINS)

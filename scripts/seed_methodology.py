@@ -387,6 +387,73 @@ def _load_measured_methods() -> List[Dict]:
             "section":       "DCGM Backend (GN100)",
         },
         {
+            "id":            "dcgm_power_fb_v1",
+            "name":          "GPU Power and Memory Signals",
+            "provenance":    "MEASURED",
+            "layer":         "silicon",
+            "confidence":    0.95,
+            "description":   (
+                "Board power (DCGM field 155 in W, or NVML power in mW) and GPU memory in use "
+                "(DCGM field 252, NVML memory info, or the process sum on unified memory), "
+                "stored with each GPU sample. Never added to energy totals."
+            ),
+            "formula_latex": r"P_{mW} = P_{W,f155} \times 1000",
+            "parameters":    {"dcgm_fields": [155, 252]},
+        },
+        {
+            "id":            "gpu_process_mem_v1",
+            "name":          "GPU Process Memory",
+            "provenance":    "MEASURED",
+            "layer":         "os",
+            "confidence":    0.9,
+            "description":   (
+                "Sum of usedGpuMemory over the compute and graphics processes holding the GPU "
+                "(NVML), read at most once per second; 0 when none, NULL when unreadable."
+            ),
+            "formula_latex": r"M = \sum_{p} \text{usedGpuMemory}_p",
+            "parameters":    {"cache_s": 1.0},
+        },
+        {
+            "id":            "llm_engine_timings_v1",
+            "name":          "LLM Engine Timings",
+            "provenance":    "MEASURED",
+            "layer":         "application",
+            "confidence":    0.95,
+            "description":   (
+                "Per response timings reported by the serving engine (llama-server timings: "
+                "cache_n, prompt_n, prompt_ms, predicted_ms, predicted_per_second), stored under "
+                "engine neutral names in llm_interactions."
+            ),
+            "formula_latex": r"r_{decode} = n_{predicted} / t_{predicted}",
+            "parameters":    {},
+        },
+        {
+            "id":            "rescore_v1",
+            "name":          "Post Run Rescore",
+            "provenance":    "CALCULATED",
+            "layer":         "application",
+            "confidence":    0.9,
+            "description":   (
+                "Deterministic scoring of the winning run's last answer by per task rules "
+                "(config/rescore_rules.json), CPU only; writes pass_fail and normalized_score."
+            ),
+            "formula_latex": r"\text{pass} = \text{rule}_{task}(\text{answer})",
+            "parameters":    {"rules": "config/rescore_rules.json"},
+        },
+        {
+            "id":            "success_assessment_v1",
+            "name":          "Success Assessment",
+            "provenance":    "CALCULATED",
+            "layer":         "application",
+            "confidence":    1.0,
+            "description":   (
+                "Goal success under a declared criterion (completed, pass_fail, score>=X); "
+                "0 when the goal did not complete, NULL when the needed fact is missing."
+            ),
+            "formula_latex": r"S = \mathbb{1}[\text{completed}] \cdot c(\text{facts})",
+            "parameters":    {"default_criterion": "pass_fail"},
+        },
+        {
             "id":            "dcgm_shared_window_coverage_v1",
             "name":          "DCGM Readiness and Shared Window Coverage",
             "provenance":    "CALCULATED",
