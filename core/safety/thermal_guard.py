@@ -414,6 +414,9 @@ class ThermalGuard(object):
         # type: (float, Optional[Dict[str, Any]]) -> Dict[str, Any]
         """Block until work may start (unbounded wait); raise GuardRefused only for an invalid idle reference."""
         links = links or {}
+        if self.episode.get("ended_mono_ns") is not None:
+            # an ended episode has no watchdog and no fresh readings: never wait on it
+            raise GuardRefused("episode_ended", "admission on an ended guard episode")
         self._wait_rest(requested_rest_s, links)
         if self.no_source:
             self._admitted += 1
@@ -446,6 +449,8 @@ class ThermalGuard(object):
         stable_ns = int(self.cfg["start_stable_s"] * 1e9)
         stable_since = None
         while True:
+            if self._watchdog is None or not self._watchdog.is_alive():
+                self.tick()              # no watchdog: read the sensors here, never wait on frozen readings
             now = self._mono()
             stable_since = self._stable_since(level, stable_since, now)
             admitted = None
@@ -485,8 +490,8 @@ class ThermalGuard(object):
         code = "idle_headroom_insufficient" if self._admitted == 0 else "gate_timeout"
         self._emit(code, value_c=st["min"], threshold_c=level, links=links, reading=st["reading"],
                    quality=st["quality"], detail={"waited_s": waited_s, "blind": st["blind"], "action": "keep_waiting"})
-        logger.warning("safety guard: still waiting for headroom >= %.1f C (%s, %.0f s this period)",
-                       level, code, waited_s)
+        logger.warning("safety guard: still waiting for headroom >= %.1f C (%s, %.0f s this period%s)",
+                       level, code, waited_s, ", blind: no fresh reading" if st["blind"] else "")
 
     # ------------------------------------------------------------ watchdog
     def tick(self):

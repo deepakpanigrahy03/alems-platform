@@ -124,6 +124,10 @@ def ensure_guard(entry_path="harness"):
     global _guard, _disabled, _atexit_done
     with _lock:
         _raise_if_halted()
+        if _guard is not None and (getattr(_guard, "episode", None) or {}).get("ended_mono_ns") is not None:
+            # an ended episode has no watchdog and no fresh readings: open a new one (Dec 4, Dec 5 hangs)
+            logger.info("safety guard: episode %s ended; opening a new episode", _guard.episode.get("episode_id"))
+            _guard = None
         if _guard is not None or _disabled:
             return _guard
         try:
