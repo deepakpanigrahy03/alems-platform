@@ -454,6 +454,20 @@ def _load_measured_methods() -> List[Dict]:
             "parameters":    {"default_criterion": "pass_fail"},
         },
         {
+            "id":            "rescore_judge_v1",
+            "name":          "Judge Assessment for Open Tasks",
+            "provenance":    "CALCULATED",
+            "layer":         "application",
+            "confidence":    0.8,
+            "description":   (
+                "Judge model verdict (pass, score, reason) on open task answers under a rubric per task "
+                "type; blind to the producer; a judge never grades its own model family; a second judge "
+                "on a stratified 10 percent sample gives Cohen's kappa."
+            ),
+            "formula_latex": r"\kappa = \frac{p_o - p_e}{1 - p_e}",
+            "parameters":    {"config": "config/rescore_judge.yaml", "sample": 0.1},
+        },
+        {
             "id":            "dcgm_shared_window_coverage_v1",
             "name":          "DCGM Readiness and Shared Window Coverage",
             "provenance":    "CALCULATED",

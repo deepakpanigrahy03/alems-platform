@@ -49,7 +49,7 @@ from .schema import (CREATE_STAGE_GRAPH, CREATE_STAGE_EVENT, CREATE_SANDBOX_IDEN
                      CREATE_V_RUNS_CLEAN_SYSTEM, CREATE_V_RUNS_MEASURED_SYSTEM,
                      CREATE_IDLE_BASELINE_DOMAINS, CREATE_V_IDLE_BASELINES,
                      CREATE_V_IDLE_BASELINE_DOMAINS, CREATE_V_PLATFORM_BASELINE_SUMMARY,
-                     CREATE_GPU_SAMPLES, CREATE_GPU_CONFIG, CREATE_GPU_PROCESS_SAMPLES,
+                     CREATE_GPU_SAMPLES, CREATE_GPU_CONFIG, CREATE_GPU_PROCESS_SAMPLES, CREATE_RESCORE_JUDGMENTS,
                      CREATE_ENERGY_SOURCES, CREATE_ENERGY_DOMAINS,
                      CREATE_ENERGY_SAMPLES_V2, CREATE_ENERGY_SAMPLE_DOMAINS,
                      CREATE_ENERGY_DERIVED_METRICS, CREATE_DEVICE_TELEMETRY,
@@ -446,6 +446,7 @@ class SQLiteAdapter(DatabaseInterface):
         self.conn.executescript(CREATE_CPU_SAMPLES)
         self.conn.executescript(CREATE_GPU_SAMPLES)
         self.conn.executescript(CREATE_GPU_PROCESS_SAMPLES)   # v140 (SC-6)
+        self.conn.executescript(CREATE_RESCORE_JUDGMENTS)     # v141 (SC-6)
         # Unified multi-platform energy schema (SPEC_ENERGY_SCHEMA_V2)
         self.conn.executescript(CREATE_ENERGY_SOURCES)
         self.conn.executescript(CREATE_ENERGY_DOMAINS)

@@ -1,0 +1,17 @@
+method_id: rescore_judge_v1
+references:
+  - title: "A-LEMS implementation record"
+    authors: "Deepak Panigrahy"
+    year: 2026
+    ref_type: "internal"
+    relevance: "judge model verdicts for open tasks under a rubric per task type, family exclusion, second judge agreement"
+  - title: "A Coefficient of Agreement for Nominal Scales"
+    authors: "Jacob Cohen"
+    year: 1960
+    ref_type: "paper"
+    relevance: "Cohen's kappa for the agreement of the primary and second judge"
+  - title: "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena"
+    authors: "Lianmin Zheng et al."
+    year: 2023
+    ref_type: "paper"
+    relevance: "known judge biases (self preference, verbosity) that the family rule and the rubric address"

@@ -44,6 +44,14 @@ def _args(argv):
     p.add_argument("--reassess", action="store_true", help="replace values already assessed or scored")
     p.add_argument("--apply", action="store_true", help="write to the store (default: dry run)")
     p.add_argument("--backup", help="full copy of the store written before any change (required with --apply)")
+    p.add_argument("--judge", choices=["primary", "second"], help="judge model verdicts for goals without a rule")
+    p.add_argument("--judge-config", help="judge config (default config/rescore_judge.yaml)")
+    p.add_argument("--sample", type=float, default=0.10, help="second judge: fraction per task category")
+    p.add_argument("--seed", type=int, default=1212, help="second judge: sample seed")
+    p.add_argument("--limit", type=int, help="judge only the first N goals (pilot)")
+    p.add_argument("--kappa", action="store_true", help="agreement of primary and second judge")
+    p.add_argument("--handcheck", type=int, help="write N random verdicts for a human agreement check")
+    p.add_argument("--handcheck-out", default="/tmp/judge_handcheck.csv", help="hand check CSV path")
     return p.parse_args(argv)
 
 
@@ -114,6 +122,9 @@ def handle_rescore(argv):
     from core.attribution import rescore as rs
     from core.attribution.success_assessment import DEFAULT_CRITERION
     a = _args(argv)
+    if a.kappa or a.judge:                 # judge path: core/attribution/rescore_judge.py (writer module)
+        from core.attribution import rescore_judge as rj
+        return rj.handle(a, _store(a.store))
     if a.apply and not a.backup:
         print("STOP  --apply needs --backup FILE"); return 2
     store, criterion = _store(a.store), a.criterion or DEFAULT_CRITERION
