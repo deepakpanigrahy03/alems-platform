@@ -369,6 +369,10 @@ class NVMLBackend:
             mem = self._pynvml.nvmlDeviceGetMemoryInfo(self._handle)
             signals['mem_used_mb'] = int(mem.used / (1024 * 1024))
         except Exception:
+            signals['mem_used_mb'] = _process_mem_mb(gpu_index)   # GB10: NotSupported
+        try:
+            signals['power_mw'] = int(self._pynvml.nvmlDeviceGetPowerUsage(self._handle))
+        except Exception:
             pass
         try:
             signals['temperature_c'] = int(
@@ -471,6 +475,34 @@ def _dcgm_installed():
     return shutil.which("nv-hostengine") is not None
 
 
+_PROC_CACHE = {"t": 0.0, "mb": None}   # one NVML process query per second at most
+_NVML_INIT = []
+
+
+def _process_mem_mb(gpu_index=0):
+    # type: (int) -> Optional[int]
+    """GPU memory held by compute and graphics processes in MB (GB10 unified memory has no
+    framebuffer counter); 0 when no process holds the GPU, None when NVML cannot tell. Never raises."""
+    now = time.monotonic()
+    if now - _PROC_CACHE["t"] < 1.0:
+        return _PROC_CACHE["mb"]
+    _PROC_CACHE["t"] = now
+    try:
+        import pynvml
+        if not _NVML_INIT:
+            pynvml.nvmlInit()
+            _NVML_INIT.append(1)
+        h = pynvml.nvmlDeviceGetHandleByIndex(gpu_index)
+        procs = list(pynvml.nvmlDeviceGetComputeRunningProcesses(h))
+        procs += list(pynvml.nvmlDeviceGetGraphicsRunningProcesses(h))
+        used = [p.usedGpuMemory for p in procs if p.usedGpuMemory is not None]
+        _PROC_CACHE["mb"] = int(sum(used) / (1024 * 1024)) if used else (0 if not procs else None)
+    except Exception as e:
+        logger.debug("process GPU memory not readable: %s", e)
+        _PROC_CACHE["mb"] = None
+    return _PROC_CACHE["mb"]
+
+
 class DCGMBackend:
     """
     NVIDIA DCGM backend for DGX/HGX systems.
@@ -494,6 +526,9 @@ class DCGMBackend:
     FIELD_GPU_TEMP = 150
     # DCGM_FI_DEV_SM_CLOCK — SM clock in MHz (GB10 uses this backend, so the clock comes from here)
     FIELD_SM_CLOCK = 100
+    # DCGM_FI_DEV_POWER_USAGE (W) and DCGM_FI_DEV_FB_USED (MiB); FB is blank on GB10 (unified memory)
+    FIELD_POWER = 155
+    FIELD_FB_USED = 252
  
     def __init__(self):
         self._handle = None
@@ -527,7 +562,7 @@ class DCGMBackend:
             self._field_group = pydcgm.DcgmFieldGroup(
                 self._handle, 'alems_fields_' + _tag,
                 [self.FIELD_TOTAL_ENERGY, self.FIELD_GPU_UTIL, self.FIELD_GPU_TEMP,
-                 self.FIELD_SM_CLOCK])
+                 self.FIELD_SM_CLOCK, self.FIELD_POWER, self.FIELD_FB_USED])
             # Watch at 100ms interval — GPUCollector samples at 10Hz so this is fine
             self._group.samples.WatchFields(self._field_group, 100000, 1.0, 0)
             logger.info("DCGMBackend: connected to DCGM daemon, watching field 156")
@@ -638,6 +673,20 @@ class DCGMBackend:
                 signals['sm_clock_mhz'] = int(fv_clock.value)
         except Exception:
             pass
+        try:
+            fv_pw = collection.values[gpu_index][self.FIELD_POWER].values[0]
+            if not fv_pw.isBlank:
+                signals['power_mw'] = int(float(fv_pw.value) * 1000)   # DCGM reports W
+        except Exception:
+            pass
+        try:
+            fv_fb = collection.values[gpu_index][self.FIELD_FB_USED].values[0]
+            if not fv_fb.isBlank:
+                signals['mem_used_mb'] = int(fv_fb.value)
+        except Exception:
+            pass
+        if 'mem_used_mb' not in signals:
+            signals['mem_used_mb'] = _process_mem_mb(gpu_index)
         return signals
  
     def get_gpu_info(self):
