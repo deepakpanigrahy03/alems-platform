@@ -94,3 +94,52 @@ alems rescore --audit /tmp/rescore_audit.csv     # dry run: counts before and af
 ### Known Limitations
 - **Open tasks**: research, planning and synthesis answers have no deterministic rule. Workaround: a fixed judge model, never judging its own answers (not yet implemented).
 - **Shared runs**: a run shared by more than one goal is ambiguous and stays NULL. Workaround: None, accept NULL.
+
+## Judge Assessment for Open Tasks { #rescore-judge-v1 }
+
+### Overview
+Goals without a deterministic rule (open research, planning, analysis, debugging and coding tasks) are graded by a judge model under a rubric for their task type (`config/rescore_judge.yaml`).
+The judge sees the task prompt and the final answer only, never the model name or provider.
+A judge never grades an answer of its own model family.
+A second judge from another family grades a stratified random 10 % sample, and the agreement is reported as Cohen's kappa next to any success figure that uses the judge criterion.
+
+### Platform Coverage
+| Platform | Architecture | Source | Canonical Role | Confidence | Status |
+|----------|-------------|--------|---------------|------------|--------|
+| Any (hosted primary judge) | any | NVIDIA NIM API | CORRECTNESS | 0.8 | PENDING |
+| NVIDIA Grace GB10 (local second judge) | aarch64 | vLLM | CORRECTNESS | 0.8 | PLANNED |
+
+### Schema
+| Column (rescore_judgments) | Meaning |
+|---|---|
+| goal_id, judge_role | the goal and primary or second |
+| judge_model, judge_rev, judge_family, answer_family | who judged whom; rev is the weights revision, or the date for a hosted judge |
+| rubric_version, prompt_sha256 | what the judge was asked |
+| pass, score, reason, raw_json | the verdict, kept in full |
+| null_reason | why there is no verdict (judge_unavailable, judge_invalid_output, http_NNN) |
+
+Primary verdicts also set `goal_execution.success_assessed` with `success_criterion = judge` and `success_assessed_by = rescore:v1:judge=<model>:rev=<rev>:thinking=<on|off>:rubric=<ver>:prompt=<sha>:date=<day>`.
+Introduced in schema version 141.
+
+### Method Provenance
+method_id `rescore_judge_v1`, CALCULATED, layer application, confidence 0.8.
+Confidence is not 1.0 because a judge model can misgrade: it may prefer longer answers or miss an error in code it cannot run.
+The rubric names checkable criteria, the judge is blind to the producer, the family rule removes self preference, and the second judge measures how often two independent judges agree; a reported kappa near 1 would justify a higher value.
+
+### Query Reference
+**Judge verdicts per task type and agreement pairs**: answers how many open goals passed under the judge and how many have a second verdict.
+```sql
+SELECT rubric_version, judge_role, SUM(pass = 1) AS pass, SUM(pass = 0) AS fail, SUM(pass IS NULL) AS no_verdict
+FROM rescore_judgments GROUP BY rubric_version, judge_role;
+```
+
+### Verification
+```bash
+alems rescore --judge primary --limit 20 --audit /tmp/judge_pilot.csv   # dry run: 20 verdicts with reasons, nothing written
+alems rescore --kappa                                                    # agreement report
+```
+
+### Known Limitations
+- **Judge error**: a judge can misgrade an answer. Workaround: the second judge and kappa; review of the pilot reasons.
+- **Hosted judge changes**: a hosted model can change or be retired behind its name. Workaround: the date and the full reply are stored with every verdict.
+

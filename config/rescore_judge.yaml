@@ -1,0 +1,129 @@
+# Judge configuration for open tasks (core/attribution/rescore_judge.py, SPEC_rescore_judge_v1).
+# Read by: alems rescore --judge primary|second, alems rescore --kappa.
+# A judge never grades an answer of its own family; a model name that no pattern matches is refused.
+
+criterion: judge                 # success_criterion written by primary verdicts (one per analysis set, law G10)
+max_chars: 12000                 # task prompt and answer each cut to this many characters
+
+families:                        # answer and judge families by model name pattern (case insensitive)
+  qwen: ["qwen"]
+  mistral: ["mistral"]
+  granite: ["granite"]
+  gpt-oss: ["gpt-oss"]
+  nemotron: ["nemotron"]
+  llama: ["llama"]
+  gemma: ["gemma"]
+
+judges:
+  primary:
+    model: nvidia/nemotron-3-ultra-550b-a55b
+    family: nemotron
+    base_url: https://integrate.api.nvidia.com/v1
+    api_key_env: NVIDIA_API_KEY
+    thinking: "off"
+    rev: null                    # hosted: no revision exists; the date is recorded instead
+    max_tokens: 400
+    extra_body: {chat_template_kwargs: {enable_thinking: false}}
+  mistral_small:                 # second judge for answers of Qwen models (local, after the Dec 12 freeze)
+    model: mistralai/Mistral-Small-3.2-24B-Instruct-2506
+    family: mistral
+    base_url: http://localhost:8000/v1
+    api_key_env: null
+    thinking: "off"
+    rev: null                    # set to the HF revision hash of the served weights before the run
+    max_tokens: 400
+  qwen3_30b:                     # second judge for all other answers (local, after the Dec 12 freeze)
+    model: Qwen/Qwen3-30B-A3B-Instruct-2507-FP8
+    family: qwen
+    base_url: http://localhost:8000/v1
+    api_key_env: null
+    thinking: "off"
+    rev: null                    # set to the HF revision hash of the served weights before the run
+    max_tokens: 400
+    extra_body: {chat_template_kwargs: {enable_thinking: false}}
+  second_by_answer_family:
+    qwen: mistral_small
+    default: qwen3_30b
+
+pace:
+  max_requests_per_min: 30
+  timeout_s: 120
+  backoff_s: [2, 4, 8, 16, 32]   # on HTTP 429 and 5xx; Retry-After is honoured as well
+
+exclude_tasks:                   # measurement tasks with no correct answer: never judged
+  - orchestration_overhead_measure
+  - calibration_steady_decode
+
+category_rubric:                 # task category (config/tasks.yaml) -> rubric key
+  coding: coding
+  debugging: debugging
+  planning: planning
+  data_analysis: data_analysis
+  web_search: research
+  multi_tool: multi_tool
+  orchestration: multi_tool
+default_rubric: general
+
+prompt_template: |
+  You grade one answer to a task. Judge only whether the answer meets the criteria below.
+  Do not reward length or style. If the answer refuses, is empty, or only restates the task, it fails.
+
+  Criteria (all must hold for pass = 1):
+  {criteria}
+
+  Task:
+  <<<
+  {task}
+  >>>
+
+  Answer:
+  <<<
+  {answer}
+  >>>
+
+  Reply with one JSON object and nothing else:
+  {{"pass": 0 or 1, "score": a number from 0 to 1, "reason": "one or two sentences naming the decisive criterion"}}
+
+rubrics:
+  coding:
+    version: coding_v1
+    criteria:
+      - "The answer contains code that implements what the task asks."
+      - "The code would run as written (no missing definitions, no syntax errors)."
+      - "The logic gives correct results for ordinary inputs, including the edge cases the task names."
+  debugging:
+    version: debugging_v1
+    criteria:
+      - "The answer identifies the actual cause of the defect described in the task."
+      - "The proposed fix removes that cause without breaking the stated behaviour."
+      - "Claims about the code or files are consistent with what the task provides."
+  planning:
+    version: planning_v1
+    criteria:
+      - "The plan addresses the goal and every constraint stated in the task."
+      - "The steps are concrete, ordered and feasible."
+      - "Numbers or resources in the plan are consistent with the task's figures."
+  data_analysis:
+    version: data_analysis_v1
+    criteria:
+      - "The answer uses the data or figures given in the task."
+      - "Computed values and comparisons are arithmetically correct."
+      - "The conclusion follows from the numbers and answers the question asked."
+  research:
+    version: research_v1
+    criteria:
+      - "The answer responds to every part of the question."
+      - "Factual statements are plausible and not contradicted by the task; nothing is invented as a source."
+      - "The synthesis gives a clear conclusion, not only a list of facts."
+  multi_tool:
+    version: multi_tool_v1
+    criteria:
+      - "The answer completes the requested end result, not only intermediate steps."
+      - "Values reported from tool results are used consistently in the final answer."
+      - "The answer states a clear final result."
+  general:
+    version: general_v1
+    criteria:
+      - "The answer does what the task asks."
+      - "Its statements are correct and consistent with the task."
+      - "It gives a clear final result."

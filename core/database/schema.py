@@ -1149,6 +1149,29 @@ CREATE INDEX IF NOT EXISTS idx_ple_run_time
     ON power_limit_events(run_id, timestamp_ns);
 """
 
+CREATE_RESCORE_JUDGMENTS = """
+CREATE TABLE IF NOT EXISTS rescore_judgments (
+    judgment_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id          INTEGER NOT NULL REFERENCES goal_execution(goal_id),
+    judge_role       TEXT    NOT NULL CHECK(judge_role IN ('primary', 'second')),
+    judge_model      TEXT    NOT NULL,
+    judge_rev        TEXT,
+    judge_family     TEXT    NOT NULL,
+    answer_family    TEXT    NOT NULL,
+    rubric_version   TEXT    NOT NULL,
+    prompt_sha256    TEXT    NOT NULL,
+    pass             INTEGER CHECK(pass IS NULL OR pass IN (0, 1)),
+    score            REAL    CHECK(score IS NULL OR (score >= 0 AND score <= 1)),
+    reason           TEXT,
+    raw_json         TEXT,
+    assessed_at_utc  INTEGER NOT NULL,
+    assessed_by      TEXT    NOT NULL,
+    null_reason      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_rj_goal ON rescore_judgments(goal_id, judge_role);
+"""
+
+
 CREATE_GPU_PROCESS_SAMPLES = """
 -- Processes holding the GPU, sampled with gpu_samples (schema version 140).
 CREATE TABLE IF NOT EXISTS gpu_process_samples (

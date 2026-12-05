@@ -14,3 +14,4 @@ Merge in number order. Never reuse a number, even if the migration is dropped (m
 | v139 | v139_goal_success_assessed.sql | chunk 45 | 2026-12-04 | reserved |
 | s027 | s027_goal_success_backfill.sql | chunk 45 | 2026-12-04 | reserved |
 | v140 | v140_llm_timings_gpu_process.sql | chunk 45 llama.cpp timings, GPU processes | 2026-12-05 | reserved |
+| v141 | v141_rescore_judgments.sql | chunk 45 rescore judge verdicts | 2026-12-05 | reserved |

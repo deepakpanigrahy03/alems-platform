@@ -562,6 +562,20 @@ def _cols(conn, table):
     return {r[1] for r in conn.execute("PRAGMA table_info(%s)" % table)}
 
 
+def check_rescore_judgments(conn, run_ids: list) -> list:
+    """Judge verdicts of the selection's goals (EIC-4): count, and verdicts missing with a reason."""
+    if not run_ids or not _cols(conn, "rescore_judgments"):
+        return []
+    ph = ",".join("?" * len(run_ids))
+    n, nulls = conn.execute("SELECT COUNT(*), SUM(j.pass IS NULL) FROM rescore_judgments j JOIN goal_execution g "
+                            "USING(goal_id) WHERE g.winning_run_id IN (%s)" % ph, run_ids).fetchone()
+    if not n:
+        return []
+    if nulls:
+        return [warn("rescore_judgments: %d verdicts, %d without a verdict (see null_reason)" % (n, nulls))]
+    return [ok("rescore_judgments: %d verdicts" % n)]
+
+
 def check_gpu_completeness(conn, run_ids: list) -> list:
     """GPU power, memory and process rows, and engine timings (EIC-4, MIC-3, FAD-3): all zero
     fails; all NULL warns, naming the field (NULL before schema 140 is expected)."""
@@ -1568,6 +1582,7 @@ def main():
     all_results += check_llm_interactions(conn, run_ids)
     all_results += check_dcgm_coverage(conn, run_ids)
     all_results += check_gpu_completeness(conn, run_ids)
+    all_results += check_rescore_judgments(conn, run_ids)
     all_results += check_wall_energy(conn, run_ids)
     all_results += check_engine_provenance(conn, exp_id)
     all_results += check_server_age(conn, run_ids)

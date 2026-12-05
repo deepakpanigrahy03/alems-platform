@@ -228,6 +228,11 @@ methods:
     method_anchor: "success-assessment-v1"
     section: "Success Assessment"
 
+  rescore_judge_v1:
+    doc: "goal-success.md"
+    method_anchor: "rescore-judge-v1"
+    section: "Judge Assessment for Open Tasks"
+
   nvtx_span_agreement_v1:
     doc: "../developer/nvtx-span-markers.md"
     method_anchor: "nvtx-span-agreement"
