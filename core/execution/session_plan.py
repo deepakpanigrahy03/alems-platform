@@ -400,9 +400,12 @@ def _make_unit(rt, task_id, provider):
         workflow_mode="comparison")
     task_dict = dict(task, id=task.get("id"), name=task.get("name"), prompt=task["prompt"],
                      meta=task.get("meta", {}), tool_graph=task.get("tool_graph"))
-    check_framework(task_dict)
+    framework = check_framework(task_dict)
     executors = {"linear": LinearExecutor(cfg), "agentic": AgenticExecutor(cfg)}
-    attach_prepare(executors, cfg, provider, getattr(rt.args, "session_plan", None), task_id)
+    # A prepare hook belongs to a plugin agent framework (for example BFCL tool state); builtin goals in
+    # the same session get none.
+    attach_prepare(executors, cfg, provider,
+                   getattr(rt.args, "session_plan", None) if framework else None, task_id)
     return {"exp_id": exp_id, "task": task_dict, "goals": 0, "executors": executors}
 
 
