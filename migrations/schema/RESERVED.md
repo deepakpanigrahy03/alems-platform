@@ -11,3 +11,5 @@ Merge in number order. Never reuse a number, even if the migration is dropped (m
 | v137 | v137_run_energy_parts.sql | chunk 45 energy audit | 2026-11-29 | reserved |
 | s026 | s026_energy_domain_meanings.sql | chunk 45 | 2026-11-30 | reserved |
 | v138 | v138_task_energy_fields.sql | chunk 45 | 2026-11-30 | reserved |
+| v139 | v139_goal_success_assessed.sql | chunk 45 | 2026-12-04 | reserved |
+| s027 | s027_goal_success_backfill.sql | chunk 45 | 2026-12-04 | reserved |
