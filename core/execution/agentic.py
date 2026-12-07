@@ -844,6 +844,24 @@ class AgenticExecutor:
             if name not in self.supported_tools:
                 self.supported_tools.append(name)
 
+    def _unregistered_tools(self, names: list) -> list:
+        """
+        Declared tool names that no registered tool provider defines.
+
+        Args:
+            names: tool names from tasks.yaml tool_sequence.
+
+        Returns:
+            Unknown names in declared order; empty when all are defined.
+        """
+        from core.execution.tools.bootstrap import (
+            tool_registry as _tool_registry,
+            register_all_tool_providers as _register_all_tool_providers,
+        )
+        _register_all_tool_providers()  # idempotent; the registry is empty in a fresh process
+        known = {t.name for p_cls in _tool_registry.get_all().values() for t in p_cls().get_tools()}
+        return [n for n in names if n not in known]
+
     def _require_declared_tools_offered(self) -> None:
         """
         Fail the run when a task declares tools and none reach the planner.
@@ -854,6 +872,12 @@ class AgenticExecutor:
         declared = getattr(self, "_declared_tools", [])
         if not declared:
             return  # task declares no tools: nothing to enforce
+        unknown = self._unregistered_tools(declared)
+        if unknown:
+            # A misspelled or removed tool in tasks.yaml would be offered by name and
+            # fail only when called; stop before any energy is measured.
+            logger.error("declared tools not defined by any tool provider: %s", unknown)
+            raise ToolsNotOfferedError("task declares unknown tools %s" % unknown)
         missing = [t for t in declared if t not in self.supported_tools]
         if not missing:
             return

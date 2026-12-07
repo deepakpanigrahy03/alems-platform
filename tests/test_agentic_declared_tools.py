@@ -78,3 +78,33 @@ def test_config_tool_list_is_not_mutated():
     executor = _bare_executor(config_tools)
     executor._offer_declared_tools(["database_query"])
     assert config_tools == ["calculator"]
+
+
+
+def _tool_sequence_task_ids():
+    """Every task in tasks.yaml that declares tool_sequence, read at collection time."""
+    return sorted(i for i, t in _load_tasks().items() if t.get("tool_sequence"))
+
+
+def test_all_fourteen_known_tasks_are_found():
+    """Guard: the generic list holds at least the 14 tool_sequence tasks of 2026-12-06."""
+    assert len(_tool_sequence_task_ids()) >= 14
+
+
+@pytest.mark.parametrize("task_id", _tool_sequence_task_ids())
+def test_every_tool_sequence_task_is_offered_and_registered(task_id):
+    """Any task that declares tools gets them offered, and every name is a registered tool."""
+    declared = _load_tasks()[task_id]["tool_sequence"]
+    executor = _bare_executor([])
+    executor._offer_declared_tools(declared)
+    assert set(declared) <= set(executor.supported_tools)
+    assert executor._unregistered_tools(declared) == []
+    executor._require_declared_tools_offered()
+
+
+def test_misspelled_tool_fails_loudly():
+    """A tool name no provider defines raises before the run starts."""
+    executor = _bare_executor([])
+    executor._offer_declared_tools(["databse_query"])
+    with pytest.raises(ToolsNotOfferedError):
+        executor._require_declared_tools_offered()
