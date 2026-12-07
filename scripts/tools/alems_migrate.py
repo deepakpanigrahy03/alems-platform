@@ -646,6 +646,53 @@ def generate_manifest(conn, hostname: str) -> None:
 # Shared preflight, spec Section 5.5 steps 3 through 5
 # ---------------------------------------------------------------------------
 
+# Statement starts that never remove or rewrite stored data: a migration made only of
+# these can be applied out of version order (a lower number merged after higher ones).
+_GAP_SAFE_PREFIXES = (
+    "CREATE TABLE", "CREATE INDEX", "CREATE UNIQUE INDEX", "CREATE VIEW", "CREATE TRIGGER",
+    "DROP TRIGGER", "DROP VIEW", "DROP INDEX", "INSERT INTO SCHEMA_VERSION",
+)
+
+
+def _strip_sql_comments(stmt: str) -> str:
+    """Statement without -- and /* */ comments, whitespace collapsed, upper case."""
+    import re
+    stmt = re.sub(r"/\*.*?\*/", " ", stmt, flags=re.S)
+    stmt = re.sub(r"--[^\n]*", " ", stmt)
+    return " ".join(stmt.split()).upper()
+
+
+def _is_additive_statement(stmt: str) -> bool:
+    """True when the statement only adds schema or replaces a trigger, view or index."""
+    s = _strip_sql_comments(stmt)
+    if not s:
+        return True  # comment only
+    if s.startswith("ALTER TABLE"):
+        # ADD COLUMN only; RENAME and DROP COLUMN rewrite what existing code reads
+        return " ADD COLUMN " in s and " RENAME " not in s and " DROP " not in s
+    return s.startswith(_GAP_SAFE_PREFIXES)
+
+
+def _unsafe_gap_statements(repo_files: dict, gaps: set) -> list:
+    """
+    Statements in gap migrations that are not additive.
+
+    Args:
+        repo_files: version -> Path of each migration file.
+        gaps: missing versions below the highest applied one.
+
+    Returns:
+        "file: statement" strings; empty when every gap file is safe to apply out of order.
+    """
+    unsafe = []
+    for version in sorted(gaps):
+        path = repo_files[version]
+        for stmt in _split_sql_statements(path.read_text()):
+            if not _is_additive_statement(stmt):
+                unsafe.append("%s: %s" % (path.name, " ".join(stmt.split())[:120]))
+    return unsafe
+
+
 def preflight(conn, mtype: str, repo_files: dict, env_mode: str = "prod"):
     """Runs the interrupted check, checksum verification, and set
     comparison for one migration type. Raises MigrationError on any
@@ -672,12 +719,19 @@ def preflight(conn, mtype: str, repo_files: dict, env_mode: str = "prod"):
     repo = set(repo_files.keys())
     gaps, extra = check_gaps_and_extras(applied, repo)
     if gaps:
-        raise MigrationError(
-            f"Migration gap detected ({mtype}).\n"
-            f"  Applied: {sorted(applied)}\n"
-            f"  Missing: {sorted(gaps)}\n"
-            f"Cannot proceed with gaps in migration history."
-        )
+        # Lower versions merged after higher ones (branch merge order). Safe to fill
+        # when they only add; anything else still stops, naming what blocks it.
+        unsafe = _unsafe_gap_statements(repo_files, gaps)
+        if unsafe:
+            raise MigrationError(
+                f"Migration gap detected ({mtype}).\n"
+                f"  Applied: {sorted(applied)}\n"
+                f"  Missing: {sorted(gaps)}\n"
+                f"Cannot fill the gap out of order: these statements are not additive:\n  "
+                + "\n  ".join(unsafe)
+            )
+        print(f"WARNING: {mtype} migrations {sorted(gaps)} are older than applied ones "
+              f"(merge order); all statements are additive, applying them in version order.")
     if extra:
         raise MigrationError(
             f"Applied {mtype} migrations not found in repository: {sorted(extra)}\n"
