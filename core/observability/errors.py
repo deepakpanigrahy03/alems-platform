@@ -205,7 +205,14 @@ def _write_one(directory: Path, record: Dict[str, Any]) -> None:
 
 def _write_records(records: List[Dict[str, Any]]) -> None:
     """Gate consumer: persist records; a failing record is counted, others continue."""
-    directory = locations.error_dir()
+    try:
+        directory = locations.error_dir()
+    except ValueError as exc:
+        # refused location (inside the engine): records count as failed below,
+        # the gate consumer itself must never take the process down
+        import sys  # local: this module does not import sys at top level
+        sys.stderr.write("alems: error directory refused: %s\n" % exc)
+        directory = None
     for rec in records:
         try:
             if directory is None:

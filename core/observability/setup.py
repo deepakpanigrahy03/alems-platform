@@ -113,8 +113,17 @@ def setup_logging(
     from core.observability import locations as _loc
     if entry == "run":
         _loc.require_host_dirs()
-    elif not _loc.host_dirs_configured():
-        sys.stderr.write(_loc.missing_data_root_message() + "\n")
+    else:
+        try:
+            configured = _loc.host_dirs_configured()
+        except ValueError as exc:
+            # Data root inside the engine (setups older than the guard): the CLI must
+            # still reach status and doctor, so report the fix instead of exiting.
+            sys.stderr.write("alems: %s\n  fix: set ALEMS_DATA_ROOT outside the engine "
+                             "(for example ~/alems-data) in ~/.alemsrc and .alems-env\n" % exc)
+            configured = True  # already reported; no second message
+        if not configured:
+            sys.stderr.write(_loc.missing_data_root_message() + "\n")
     # Legacy A_LEMS_DEBUG* sits below ALEMS_LOG_* (39.5.2e).
     ordered = list(layers or []) + [
         levels.legacy_debug_layer(), levels.env_layer(), dict(cli or {}),
