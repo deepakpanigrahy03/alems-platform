@@ -1,2 +1,5 @@
 # nvidia_grace platform pip deps (beyond core requirements.txt)
 nvidia-ml-py>=13.0.0
+# heatguard thermal watchdog (A-LEMS safety guard source), pinned v0.3.3
+heatguard @ git+https://github.com/deepakpanigrahy03/heatguard@v0.3.3
+heatguard-gb10 @ git+https://github.com/deepakpanigrahy03/heatguard@v0.3.3#subdirectory=packages/heatguard-gb10

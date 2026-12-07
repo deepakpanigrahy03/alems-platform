@@ -62,6 +62,9 @@ def default_factory(cfg, entry_path):
         extra = SensorLimitSource.build(load_sensor_limit(cfg["sensor_limit"]))
         if extra is not None:
             sources.append(extra)
+    import time as _time
+    from core.safety.heatguard_source import add_if_needed
+    add_if_needed(cfg, sources, _time.monotonic_ns())   # heatguard only where no other source reads
     guard = ThermalGuard(cfg, sources, JsonlEventLog(host_log_path(store)), sink, entry_path=entry_path)
     sink.attach(guard)
     return guard

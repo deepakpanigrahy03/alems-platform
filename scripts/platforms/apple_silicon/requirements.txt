@@ -1,1 +1,4 @@
 # No platform-specific pip deps beyond core requirements.txt
+# heatguard thermal watchdog (A-LEMS safety guard source), pinned v0.3.3
+heatguard @ git+https://github.com/deepakpanigrahy03/heatguard@v0.3.3
+heatguard-mac @ git+https://github.com/deepakpanigrahy03/heatguard@v0.3.3#subdirectory=packages/heatguard-mac
