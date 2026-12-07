@@ -22,6 +22,7 @@ Author: A-LEMS Chunk 7
 ================================================================================
 """
 
+import json as _json  # module level: engine timings are serialised outside the streaming function
 import logging
 import time
 from typing import Any, Dict, Optional, Tuple
