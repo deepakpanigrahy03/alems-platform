@@ -237,17 +237,25 @@ db.create_tables()
                 # G10: SDK first; the runtime depends on it.
                 venv/bin/pip install -e "${ALEMS_ROOT}/alems-sdk"
                 venv/bin/pip install -e "${ALEMS_ROOT}"
+                missing_plugin_args=()
                 for pkg_dir in alems-plugin-*/; do
                     if [ -f "${pkg_dir}/pyproject.toml" ]; then
                         pkg_name=$(grep "^name" ${pkg_dir}/pyproject.toml | cut -d= -f2 | tr -d ' "' | tr - _)
                         if ! venv/bin/pip show "$pkg_name" > /dev/null 2>&1; then
-                            echo "  Installing: ${pkg_dir}"
-                            venv/bin/pip install -e "${pkg_dir}"
+                            echo "  Missing: ${pkg_dir}"
+                            missing_plugin_args+=(-e "${pkg_dir}")
                         else
                             echo "  OK: ${pkg_dir}"
                         fi
                     fi
                 done
+                # One pip call for every missing plugin: pip then finds plugin to plugin
+                # dependencies in the local folders (bfcl needs ear) instead of searching
+                # the public index, where these packages do not exist.
+                if [ ${#missing_plugin_args[@]} -gt 0 ]; then
+                    echo "  Installing ${#missing_plugin_args[@]} arguments in one pip call"
+                    venv/bin/pip install "${missing_plugin_args[@]}"
+                fi
                 echo "  Done. Run 'alems dev status' to verify."
                 ;;
 
