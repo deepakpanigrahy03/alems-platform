@@ -110,11 +110,51 @@ def handle_sequence(argv):
             if not row:
                 print("no session %s" % a.resume, file=sys.stderr)
                 return 2
-            return _with_integrity(lambda: seq.resume(a.resume, json.loads(row[0])))
-        return _with_integrity(lambda: seq.start(plan))
+            code = _with_integrity(lambda: seq.resume(a.resume, json.loads(row[0])))
+            return _treatment_gate(db, a.resume, code)
+        code = _with_integrity(lambda: seq.start(plan))
+        return _treatment_gate(db, _latest_session_id(db), code)
     except plan_mod.PlanError as exc:
         print("plan error: %s" % exc, file=sys.stderr)
         return 2
     except ResourceBusy as exc:
         print("busy: %s" % exc, file=sys.stderr)
         return 3
+
+
+def _latest_session_id(db):
+    """Newest sequencer session; safe because the store lock allows one session at a time."""
+    row = db.db.conn.execute(
+        "SELECT session_id FROM energy_validation_seq_sessions ORDER BY session_id DESC LIMIT 1").fetchone()
+    return row[0] if row else None
+
+
+def _treatment_gate(db, session_id, code):
+    """
+    Turn a clean exit into exit 4 when no treatment step completed.
+
+    Before this, a session whose every task was skipped (provider missing from the
+    sandbox models.yaml, 2026-12-05) ended as completed with exit 0.
+
+    Args:
+        db: open store handle (db.db.conn).
+        session_id: session to check, or None.
+        code: exit code from the sequencer.
+
+    Returns:
+        code unchanged unless it is 0 and no treatment step completed.
+    """
+    import logging
+    if code != 0 or session_id is None:
+        return code  # crashes, interrupts and busy keep their own codes
+    rows = db.db.conn.execute(
+        "SELECT a.execution_status, COALESCE(a.reason_code, ''), COUNT(*) "
+        "FROM energy_validation_seq_steps s JOIN energy_validation_seq_attempts a USING(step_id) "
+        "WHERE s.session_id = ? AND s.role = 'treatment' GROUP BY 1, 2", (session_id,)).fetchall()
+    if any(r[0] == "completed" for r in rows):
+        return code
+    summary = ", ".join("%s/%s x%d" % (r[0], r[1] or "-", r[2]) for r in rows) or "no treatment attempts"
+    logging.getLogger(__name__).error(
+        "sequence session %s: no treatment step completed (%s); exit 4", session_id, summary)
+    print("error: session %s: no treatment step completed (%s)" % (session_id, summary), file=sys.stderr)
+    return 4

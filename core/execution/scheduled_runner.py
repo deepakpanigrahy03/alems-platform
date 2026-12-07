@@ -231,7 +231,8 @@ def remeasure_baseline(harness, bcfg: Dict[str, Any]) -> Any:
 # ── runner ───────────────────────────────────────────────────────────────
 def _cache_reset_path(provider: str) -> Optional[str]:
     """cache_reset.path of the provider in config/models.yaml, or None (vLLM default)."""
-    with open(ENGINE / "config" / "models.yaml") as fh:
+    from core.storage.resolver import resolve_config_file  # sandbox copy first, like models_loader
+    with open(resolve_config_file("models.yaml")) as fh:
         prov = (yaml.safe_load(fh).get("providers") or {}).get(provider) or {}
     return (prov.get("cache_reset") or {}).get("path")
 
