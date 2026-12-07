@@ -391,12 +391,21 @@ def _cmd_info(argv: List[str]) -> int:
 
 def _cmd_doctor(argv: List[str]) -> int:
     """Run health checks on the current sandbox."""
+    from core.cli import machine_checks as mc
     sandbox_path, manifest, lock, store_path = _load_current_sandbox()
     if manifest is None:
-        print("no sandbox found. cd into a sandbox directory first.", file=sys.stderr)
-        return 1
-
-    issues = 0
+        # No sandbox here: the engine repo gets the machine checks; anywhere else
+        # is refused, so a doctor run always says which store it judged.
+        scope = mc.engine_scope()
+        if scope is None:
+            print("not inside an A-LEMS repo or sandbox: cd into one", file=sys.stderr)
+            return 2
+        print("doctor: engine %s" % scope)
+        return 1 if mc.run_all() else 0
+    print("doctor: sandbox %s" % sandbox_path)
+    # the sandbox runs on the venv of the engine it is pinned to (alems.lock python)
+    issues = mc.run_all(store=str(store_path), sandbox=sandbox_path,
+                        pinned_python=(lock or {}).get("python"))
 
     # Check 1: manifest sandbox_id matches lock
     if manifest.get("sandbox_id") != lock.get("sandbox_id"):

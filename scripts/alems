@@ -406,6 +406,11 @@ print(resolve_store())
         ;;
 
     # ── PYTHON CLI COMMANDS (delegated to core/cli) ───────────────────
+    doctor)
+        # one health check; scope follows the caller dir (sandbox, engine repo, or refused)
+        _python_cli sandbox doctor "$@"
+        exit $?
+        ;;
     lock|sandbox|engine|plugins|sequence|profile|thermal|show|rescore)
         _python_cli "$CMD" "$@"
         exit $?
