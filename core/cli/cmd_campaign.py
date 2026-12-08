@@ -249,5 +249,11 @@ def main(argv=None):
     return {"done": 0, "paused_for_review": 3}.get(state, 1)
 
 
+def handle_campaign(argv):
+    # type: (List[str]) -> int
+    """CLI entry for the command table in core/cli/main.py; returns a process exit code."""
+    return main(argv)
+
+
 if __name__ == "__main__":
     sys.exit(main())
