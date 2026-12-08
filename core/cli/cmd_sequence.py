@@ -90,6 +90,13 @@ def handle_sequence(argv):
     a = _args(argv)
     if a.kernel_pass is not None:
         return _kernel_pass(a.kernel_pass)
+    # One experiment per machine: the machine lock is shared with `alems campaign run`.
+    from core.campaign.lock import hold_for_sequence
+    _lock_refusal = None if (not a.plan and a.resume is None) else hold_for_sequence(
+        dry_run=bool(getattr(a, "dry_run", False)))
+    if _lock_refusal:
+        print(_lock_refusal, file=sys.stderr)
+        return 2
     if not a.plan and a.resume is None:
         print("usage: alems sequence <plan.yaml> [--dry-run] [--seed N] | --resume SESSION_ID", file=sys.stderr)
         return 2
