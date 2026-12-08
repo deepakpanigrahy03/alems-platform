@@ -69,6 +69,7 @@ nav:
     - Plugin Architecture: developer/plugin-packaging.md
     - Serving Engine Adapters: developer/serving-engine-adapters.md
     - Sequencer and Step Kinds: developer/sequencer-and-step-kinds.md
+    - Campaign Supervisor: developer/campaign-supervisor.md
     - NVTX Span Markers: developer/nvtx-span-markers.md
     - Kernel Traffic Pass (Nsight Compute): developer/kernel-traffic-pass.md
     - Quality Scoring System: developer/quality-scoring-system.md
