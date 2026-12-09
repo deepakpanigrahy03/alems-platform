@@ -90,6 +90,9 @@ _OPEN_IN_PROCESS: set = set()
 # its own data never waits behind the recorder for the store lock
 RESUME_SETTLE_S = 3.0
 
+# rows held in memory during a run before they are written anyway (counted, never dropped)
+MAX_BUFFER_ROWS = 1_000_000
+
 # a run slot is linked to the runs row whose start_time_ns lies within this
 # distance of the slot start (pause is aligned to the run's own start stamp;
 # measured mapping error about 0.001 ms, shortest real run far above 5 ms)
@@ -213,6 +216,8 @@ class ExperimentRecorder:
         self._workload_start: Optional[int] = None
         self._workload_end: Optional[int] = None
         self._closed = False
+        self._write_gate = threading.Lock()   # store writes and pause() never overlap
+        self._cap_flushes = 0
         self._gen = 0                       # bumped at every pause: detects in-flight reads
         self._resume_mono: Optional[int] = None
         self._fail_counts: Dict[str, int] = {k: 0 for k in self.rates}
@@ -299,9 +304,34 @@ class ExperimentRecorder:
         t.start()
         self._threads.append(t)
 
+    def _pause_in_run(self) -> frozenset:
+        """Sources that stay paused during runs: readers marked uses_subprocess."""
+        s = getattr(self, "_pause_set", None)
+        if s is None:
+            s = frozenset(k for k, f in self.readers.items() if getattr(f, "uses_subprocess", False))
+            self._pause_set = s
+        return s
+
+    def _over_cap(self) -> bool:
+        with self._lock:
+            n = sum(len(v) for v in self._buffers.values())
+        return n >= getattr(self, "max_buffer_rows", MAX_BUFFER_ROWS)
+
+    def _cap_flush(self) -> None:
+        """Buffer cap reached during a run: write now (counted and logged) rather than drop samples."""
+        self._cap_flushes += 1
+        logger.warning("recording session %s: buffer cap %d rows reached during a run; writing now "
+                       "(cap flush %d)", self.session_id, getattr(self, "max_buffer_rows", MAX_BUFFER_ROWS),
+                       self._cap_flushes)
+        try:
+            with self._write_gate:
+                self._flush_strict()
+        except Exception as exc:
+            logger.warning("recorder cap flush failed: %s", exc)
+
     def pause(self) -> None:
         """A run starts: stop storing samples from this instant (run owns them)."""
-        with self._lock:
+        with self._write_gate, self._lock:     # a write in progress finishes before the run's measurement
             if self._paused:
                 return
             self._paused = True
@@ -370,8 +400,8 @@ class ExperimentRecorder:
         interval_ns = int(1e9 / self.rates[name])
         next_due = self.clock.mono_ns()
         while not self._stop.is_set():
-            if not self._active.is_set():
-                self._active.wait()                       # sleep for the whole run
+            if not self._active.is_set() and name in self._pause_in_run():
+                self._active.wait()                       # only sources that stay paused during runs
                 next_due = self.clock.mono_ns()           # restart the schedule at resume
                 continue
             wait_ns = next_due - self.clock.mono_ns()
@@ -392,7 +422,7 @@ class ExperimentRecorder:
 
     def _tick_once(self, name: str, interval_ns: int) -> None:
         """One read; rows stamped with the read-start time."""
-        if self._paused:
+        if self._paused and name in self._pause_in_run():
             return
         if name == "ENERGY" and not self.idle.energy_active():
             return                       # counters are read only inside idle windows
@@ -403,7 +433,7 @@ class ExperimentRecorder:
             rows, failed = [], str(exc)[:200]
             logger.warning("recorder %s read failed: %s", name, exc)
         with self._lock:
-            if gen != self._gen or self._paused:
+            if (gen != self._gen or self._paused) and name in self._pause_in_run():
                 # a run began during this read: keep the rows only if the read
                 # started before the run, and never count it in the gap statistics
                 if self._pause_ts is None or t0 >= self._pause_ts or failed is not None:
@@ -491,7 +521,9 @@ class ExperimentRecorder:
                 if self._stop.wait(RESUME_SETTLE_S):   # let the run save first
                     self._write_anchor(prev_drift)
                     return
-            prev_drift = self._write_anchor(prev_drift)
+            with self._write_gate:
+                if not self._paused:
+                    prev_drift = self._write_anchor(prev_drift)
             if self._stop.wait(self.anchor_s):
                 self._write_anchor(prev_drift)        # final anchor at close
                 return
@@ -523,7 +555,10 @@ class ExperimentRecorder:
         last_log = self.clock.mono_ns()
         while not self._stop.wait(self.flush_s):
             if not self._active.is_set():
-                self._active.wait()       # rows read before the run stay buffered until after it
+                if self._over_cap():
+                    self._cap_flush()             # cap reached during a run: written, counted
+                else:
+                    self._stop.wait(0.2)           # samples stay buffered until the run ends
                 continue
             if self._settling():
                 continue                  # the run is saving; write a few seconds later
@@ -542,7 +577,10 @@ class ExperimentRecorder:
     def _flush(self) -> None:
         """Write buffered samples, one batch per source; never raises."""
         try:
-            self._flush_strict()
+            with self._write_gate:
+                if self._paused:
+                    return                     # a run started: write after it
+                self._flush_strict()
         except Exception as exc:
             logger.warning("recorder flush failed: %s", exc)
 

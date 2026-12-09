@@ -122,19 +122,25 @@ def _rec(store, readers=None, clock=None, fail=None):
         clock=clock, offset_fn=lambda: (None, None))
 
 
-def test_no_samples_stored_during_a_run(store):
+def test_samples_taken_during_a_run_are_written_after_it(store):
     rec = _rec(store)
     rec.open()
     time.sleep(0.3)
     rec.pause()
+    n_at_pause = store.execute("SELECT COUNT(*) FROM te_thermal_samples").fetchone()[0]
     time.sleep(0.3)
+    assert store.execute("SELECT COUNT(*) FROM te_thermal_samples").fetchone()[0] == n_at_pause, \
+        "a sample was written during the run"
     rec.resume()
     time.sleep(0.3)
     rec.close()
     start, end = rec._workload_start, rec._workload_end
-    ts = [r[0] for r in store.execute("SELECT timestamp_ns FROM te_thermal_samples")]
-    assert ts, "between-runs samples were written"
-    assert not [t for t in ts if start <= t < end], "a sample was stored inside the run"
+    ts = sorted(r[0] for r in store.execute("SELECT timestamp_ns FROM te_thermal_samples WHERE zone_id = 1"))
+    assert ts, "samples were written"
+    inside = [t for t in ts if start <= t < end]
+    assert len(inside) >= 10, "samples taken during the run are missing"
+    gaps = [b - a for a, b in zip(inside, inside[1:])]
+    assert max(gaps) < 3 * 20_000_000, "a gap over two intervals inside the run"
     row = store.execute("SELECT status, run_id, workload_start_ns, workload_end_ns "
                         "FROM te_session").fetchone()
     assert row == ("closed", None, start, end)
@@ -238,7 +244,7 @@ def test_hook_is_noop_without_recording_and_never_raises():
     assert hook.get_active() is None
 
 
-def test_no_reads_and_no_writes_while_paused(store):
+def test_reads_continue_but_nothing_is_written_while_paused(store):
     calls = {"n": 0}
 
     def counting():
@@ -251,9 +257,11 @@ def test_no_reads_and_no_writes_while_paused(store):
     time.sleep(0.1)                      # let an in-flight tick finish
     reads_at_pause = calls["n"]
     anchors_at_pause = store.execute("SELECT COUNT(*) FROM te_clock_anchor").fetchone()[0]
-    time.sleep(0.5)                      # a 'run': nothing may be read or written
-    assert calls["n"] == reads_at_pause, "a sensor was read during a run"
+    samples_at_pause = store.execute("SELECT COUNT(*) FROM te_thermal_samples").fetchone()[0]
+    time.sleep(0.5)                      # a 'run': sensors are read, nothing is written
+    assert calls["n"] > reads_at_pause, "sampling stopped during a run"
     assert store.execute("SELECT COUNT(*) FROM te_clock_anchor").fetchone()[0] == anchors_at_pause
+    assert store.execute("SELECT COUNT(*) FROM te_thermal_samples").fetchone()[0] == samples_at_pause
     rec.resume()
     time.sleep(0.2)
     assert calls["n"] > reads_at_pause, "recording did not resume"

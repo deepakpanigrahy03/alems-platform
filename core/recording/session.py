@@ -186,6 +186,8 @@ def build_readers() -> Tuple[Dict[str, Callable[[], List[Dict]]], Callable[[], N
             return [{"gpu_index": 0, "temperature_c": t, "source": gpu.source,
                      "quality_flag": "VALID" if t is not None else "MISSING",
                      "invalid_reason": None if t is not None else "NO_TEMPERATURE_SIGNAL"}]
+        # a subprocess backend (nvidia-smi) must not run during a run's measurement; DCGM/NVML are in-process
+        _gpu_temp.uses_subprocess = "smi" in str(getattr(gpu, "source", "")).lower()
         readers["GPU_TEMP"] = _gpu_temp
 
     energy = _energy()
