@@ -251,6 +251,12 @@ def open_recording(pre_window_s: float = 30.0, cooldown_max_s: float = 0.0,
 
     Returns the recorder (call close() to end it earlier).
     """
+    prev = hook.get_active()
+    if prev is not None and getattr(prev, "is_sequence_gap", False):
+        try:
+            prev.close_and_cleanup()      # a sequence gap recording hands over to this session
+        except Exception as exc:
+            logger.warning("recording: closing the sequence gap recording failed: %s", exc)
     settings = dict(settings or {})
     readers, cleanup = build_readers()
     readers.update(extra_readers or {})

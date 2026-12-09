@@ -5,11 +5,14 @@ Switched on by the plan key record_between_sessions: true. After each step, if n
 recording opens; before a `profile` step it closes (the session opens its own); it closes when dispatch ends.
 Settings for the gap recording come from the plan key between_sessions_recording (cool-down is never used).
 """
+import hashlib
 import logging
 
 logger = logging.getLogger(__name__)
 
 GAP_PROFILE = "sequence_gap"
+GAP_PROFILE_SHA = hashlib.sha256(GAP_PROFILE.encode()).hexdigest()   # te_session.profile_sha256 is NOT NULL
+OWN_RECORDING_KINDS = ("profile", "thermal_session")             # steps that open their own recording
 
 
 class GapRecorder:
@@ -38,19 +41,23 @@ class GapRecorder:
 
     def before_step(self, step):
         """Close the gap recording before a step that opens its own recording (a thermal session)."""
-        if self.rec is not None and step.get("kind") == "profile":
+        if self.rec is not None and (step.get("kind") in OWN_RECORDING_KINDS
+                                     or "profile" in (step.get("params") or {})):
             self.close()
 
     def after_step(self):
         """Open a gap recording when none is open (a session just closed its own)."""
+        if self.rec is not None and getattr(self.rec, "_closed", False):
+            self.rec = None                 # closed by the next session's open_recording (hand-over)
         if not self.on or self.rec is not None or self._get_active() is not None:
             return
         try:
             rec = self._open_recording()
             try:
-                rec.record_plan(GAP_PROFILE, None, "none", {"sequence_session_id": self.sid})
+                rec.record_plan(GAP_PROFILE, GAP_PROFILE_SHA, "none", {"sequence_session_id": self.sid})
             except Exception as exc:        # the samples still count; the label is what failed
                 logger.warning("sequence gap: plan label not written: %s", exc)
+            rec.is_sequence_gap = True
             self.rec = rec
             self.opened += 1
             logger.info("sequence gap recording opened (session %s)", getattr(rec, "session_id", None))
