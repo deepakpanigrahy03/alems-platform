@@ -194,6 +194,17 @@ class LlamaCppAdapter(BaseAdapterMixin, TextGenABC):
             thread_kwargs.get("n_threads", "library default"),
             thread_kwargs.get("n_threads_batch", "library default"),
         )
+        # 45.8 bug 7: reuse the process wide model when load settings match;
+        # building a new Llama per run leaked memory until the OS killed us.
+        # Thread counts are load settings too, so they are part of the key.
+        key = (self._model_path, self.model_config.get("n_ctx", 512),
+               self.model_config.get("n_gpu_layers", -1),
+               tuple(sorted(thread_kwargs.items())))
+        if _LLAMA_CACHE.get("key") == key:
+            self._llm = _LLAMA_CACHE["llm"]
+            logger.info("Reusing loaded GGUF model: %s (rss_mb=%s)", self._model_path, _rss_mb())
+            return
+        release_shared_models()  # a changed key frees the old model before loading
         self._llm = Llama(
             model_path=self._model_path,
             n_ctx=self.model_config.get("n_ctx", 512),
@@ -205,6 +216,9 @@ class LlamaCppAdapter(BaseAdapterMixin, TextGenABC):
             n_gpu_layers=self.model_config.get("n_gpu_layers", -1),
             **thread_kwargs,
         )
+        _LLAMA_CACHE["key"] = key
+        _LLAMA_CACHE["llm"] = self._llm
+        logger.info("Loaded GGUF model once for this process (rss_mb=%s)", _rss_mb())
  
 
     def _error_result(self, error_msg: str, preprocess_ms: float) -> Dict:
@@ -243,3 +257,51 @@ class LlamaCppAdapter(BaseAdapterMixin, TextGenABC):
             # error_type enables FailureClassifier Layer 2 — avoids brittle string matching
             "execution": {"status": "failure", "error_type": _error_type, "error_message": error_msg},
         }
+
+
+# ---------------------------------------------------------------------------
+# 45.8 bug 7: process wide model cache.
+# One model per process, keyed by (path, n_ctx, n_gpu_layers, threads). Freed when the
+# key changes, when a session ends (release_shared_models), and at exit.
+# ---------------------------------------------------------------------------
+import atexit as _atexit
+import gc as _gc
+
+_LLAMA_CACHE = {}  # {"key": tuple, "llm": Llama}
+
+
+def _rss_mb():
+    """Return current resident memory in MB, or None if unreadable.
+
+    Why: bug 7 is verified by flat memory across runs, so log it per run.
+    """
+    try:
+        import psutil
+        return round(psutil.Process().memory_info().rss / 1048576.0, 1)
+    except Exception as exc:  # psutil missing: say so, never fake a number
+        logger.debug("rss unavailable: %s", exc)
+        return None
+
+
+def release_shared_models():
+    """Free the process wide llama_cpp model, if any.
+
+    Called on key change, at session end, and at process exit. Safe to call
+    twice. Adapters keep a reference only until their next _ensure_loaded.
+    """
+    llm = _LLAMA_CACHE.pop("llm", None)
+    _LLAMA_CACHE.pop("key", None)
+    if llm is None:
+        return
+    close = getattr(llm, "close", None)
+    if callable(close):
+        try:
+            close()
+        except Exception as exc:  # log, do not hide: a failed free can leak
+            logger.warning("llama_cpp model close failed: %s", exc)
+    del llm
+    _gc.collect()
+    logger.info("Freed shared GGUF model (rss_mb=%s)", _rss_mb())
+
+
+_atexit.register(release_shared_models)

@@ -239,6 +239,7 @@ def _load() -> Dict:
     global_defaults = raw.get("_defaults", {})
     # raw_providers is the researcher-authored provider dict from models.yaml
     raw_providers = raw.get("providers", {})
+    _warn_sandbox_provider_drift(yaml_path, raw_providers)
 
     # -------------------------------------------------------------------------
     # 8.6-B5: Discover plugin fragments and merge into raw_providers BEFORE
@@ -466,3 +467,28 @@ def _log_provenance(registry: dict, provenance: dict) -> None:
                 "models_loader: provider '%s' source=%s entry_point=%s",
                 provider, meta["source"], meta["entry_point"],
             )
+
+
+def _warn_sandbox_provider_drift(yaml_path, raw_providers):
+    """
+    Warn when a sandbox models.yaml lacks providers that the engine copy has.
+
+    A stale sandbox copy made every llama.cpp task skip on 2026-12-05 with no warning.
+    Sandbox edits to existing providers are intentional and are not reported.
+
+    Args:
+        yaml_path: models.yaml this process reads.
+        raw_providers: provider dict read from it.
+    """
+    if Path(yaml_path).resolve() == Path(_ENGINE_YAML_PATH).resolve():
+        return  # reading the engine copy itself: nothing to compare
+    try:
+        with open(_ENGINE_YAML_PATH, "r") as fh:
+            engine_providers = (yaml.safe_load(fh) or {}).get("providers", {}) or {}
+    except Exception as exc:
+        logger.warning("models.yaml drift check skipped: engine copy unreadable: %s", exc)
+        return
+    missing = sorted(set(engine_providers) - set(raw_providers or {}))
+    if missing:
+        logger.warning("sandbox models.yaml %s lacks providers present in the engine copy %s: %s",
+                       yaml_path, _ENGINE_YAML_PATH, missing)

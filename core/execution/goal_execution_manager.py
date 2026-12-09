@@ -259,6 +259,7 @@ def _execute_goal_impl(
                         is_cloud=is_cloud,
                         run_number=rep_num,
                         tool_graph=task.get("tool_graph"),
+                        declared_tools=task.get("tool_sequence"),
                         # Plugin frameworks; the default keeps the builtin path.
                         framework_type=task.get("framework", "builtin"),
                     )

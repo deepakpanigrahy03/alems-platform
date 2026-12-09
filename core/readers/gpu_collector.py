@@ -564,9 +564,12 @@ class DCGMBackend:
     FIELD_POWER = 155
     FIELD_FB_USED = 252
  
+    _SHARED = None  # (handle, system, group, field_group), one per process (45.8 bug 11)
+
     def __init__(self):
         self._handle = None
         self._system = None
+        self._is_shared = False
         self._init_dcgm()
  
     def _init_dcgm(self):
@@ -584,6 +587,14 @@ class DCGMBackend:
             self._pydcgm = pydcgm
             self._dcgm_fields = dcgm_fields
             # Connect to daemon — must be running (nvidia-dcgm.service)
+            # 45.8 bug 11: reuse the process wide DCGM objects. One backend per run
+            # created a new group each time; DCGM caps groups, so later runs failed.
+            shared = DCGMBackend._SHARED
+            if shared is not None:
+                self._handle, self._system, self._group, self._field_group = shared
+                self._is_shared = True
+                logger.debug("DCGMBackend: reusing process wide DCGM group")
+                return
             self._handle = pydcgm.DcgmHandle(ipAddress='127.0.0.1')
             self._system = self._handle.GetSystem()
             # Create group containing GPU 0 for field watching
@@ -600,6 +611,10 @@ class DCGMBackend:
             # Watch at 100ms interval — GPUCollector samples at 10Hz so this is fine
             self._group.samples.WatchFields(self._field_group, 100000, 1.0, 0)
             logger.info("DCGMBackend: connected to DCGM daemon, watching field 156")
+            DCGMBackend._SHARED = (self._handle, self._system, self._group, self._field_group)
+            self._is_shared = True
+            import atexit as _ax
+            _ax.register(DCGMBackend.release_shared)  # frees the shared objects once, at exit
             # G191: register cleanup when the connection exists, not when sampling
             # starts, so an exit before any measurement (preflight failure) also
             # releases the field group before the handle. cleanup() is idempotent,
@@ -617,6 +632,13 @@ class DCGMBackend:
                 "DCGMBackend: DCGM installed but unusable: %s. bindings=%s; searched %s. "
                 "GPU energy (DCGM field 156) will be missing from this run.",
                 e, self._bindings_path, _dcgm_binding_candidates())
+            if "Max limit" in str(e):
+                # 45.8 bug 11: say why and how to recover, not just that it failed
+                logger.error(
+                    "DCGMBackend: DCGM group limit reached, usually groups left by killed "
+                    "A-LEMS processes. Count: dcgmi group -l | grep -c 'Group ID'. Fix: "
+                    "delete groups named alems_gpu_energy_<pid>_* whose pid is not running "
+                    "(dcgmi group -d <id>), and the matching alems_fields_* field groups.")
  
     def cleanup(self):
         # type: () -> None
@@ -627,6 +649,10 @@ class DCGMBackend:
         on stderr. Safe to call multiple times.
         """
         if self._handle is None:
+            return
+        if getattr(self, "_is_shared", False):
+            # Shared objects belong to the process; release_shared frees them at exit.
+            self._handle = None
             return
         try:
             self._field_group.Delete()
@@ -643,6 +669,25 @@ class DCGMBackend:
             pass
         self._handle = None
         logger.debug("DCGMBackend: cleanup complete")
+
+    @classmethod
+    def release_shared(cls):
+        # type: () -> None
+        """Delete the process wide field group and group, then disconnect.
+
+        Each step has its own try so one failure cannot skip the group delete
+        (that skip is how groups leaked). Safe to call more than once.
+        """
+        shared, cls._SHARED = cls._SHARED, None
+        if shared is None:
+            return
+        handle, _system, group, field_group = shared
+        for name, fn in (("field group", field_group.Delete), ("group", group.Delete),
+                         ("handle", handle.Disconnect)):
+            try:
+                fn()
+            except Exception as exc:  # logged: a failed delete is a future leak
+                logger.warning("DCGMBackend: release of %s failed: %s", name, exc)
 
     def is_available(self):
         # type: () -> bool

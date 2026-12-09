@@ -402,6 +402,30 @@ EOF
 fi
 
 # Always export for this session
+# A data root inside the engine folder is refused at run time (stores, logs).
+# Stop here with the fix instead of installing into it; existing config is never
+# edited by this script. Symlinks are followed, so a link into the engine is caught.
+_alems_realpath() { python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
+_ALEMS_ENGINE_REAL="$(_alems_realpath "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)")"
+_ALEMSRC_ROOT=""
+if [ -f "$ALEMSRC" ]; then
+    _ALEMSRC_ROOT="$(grep -E '^export ALEMS_DATA_ROOT=' "$ALEMSRC" | tail -1 | cut -d= -f2-)"
+fi
+for _alems_root_value in "${DATA_ROOT}" "${_ALEMSRC_ROOT}"; do
+    [ -z "${_alems_root_value}" ] && continue
+    _alems_root_real="$(_alems_realpath "${_alems_root_value}")"
+    case "${_alems_root_real}/" in
+        "${_ALEMS_ENGINE_REAL}/"*)
+            echo ""
+            echo "  ERROR: ALEMS_DATA_ROOT=${_alems_root_value} is inside the engine folder ${_ALEMS_ENGINE_REAL}."
+            echo "  Fix: set ALEMS_DATA_ROOT to a folder outside it (for example ${HOME}/alems-data)"
+            echo "       in .alems-env and ~/.alemsrc, move any existing store there with mv,"
+            echo "       then rerun: bash scripts/install.sh"
+            exit 1
+            ;;
+    esac
+done
+
 export ALEMS_DATA_ROOT="${DATA_ROOT}"
 export ALEMS_ENV="${ALEMS_ENV}"
 

@@ -928,6 +928,7 @@ class ExperimentHarness:
         tool_graph: list = None,
         framework_type: str = "builtin",
         tool_selector_config: Dict[str, Any] = None,
+        declared_tools: list = None,
     ) -> Dict[str, Any]:
         """
         Run agentic executor with synchronized energy measurement.
@@ -1013,6 +1014,7 @@ class ExperimentHarness:
                 "model_config": getattr(executor, "config", {}),
                 "task": task,
                 "tool_graph": tool_graph,
+                "tool_sequence": declared_tools,  # plugin frameworks read the task's declared tools
                 # Injector, attempt identity and run context
                 # for plugin frameworks; the builtin branch is unchanged.
                 "executor": executor,
@@ -1041,6 +1043,7 @@ class ExperimentHarness:
                 executor._db = DatabaseManager(ConfigLoader().get_db_config())
             exec_result = self._run_task(lambda: executor.execute_comparison(
                 task, tool_graph=tool_graph, tool_selector_config=tool_selector_config,
+                declared_tools=declared_tools,
             ))
 
         # t1: task boundary — agentic executor has returned, all phases complete.

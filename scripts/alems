@@ -202,31 +202,50 @@ db.create_tables()
                 ;;
 
             sync)
-                # Full sync without pulling. Safe to run after accidental git pull.
-                # Applies all pending migrations, reseeds, reinstalls plugin entry points.
-                echo "  Syncing schema and configs..."
-                DB_DIR=$(python3 -c "from scripts.tools.path_loader import get_alems_db_path; import os; print(os.path.dirname(get_alems_db_path()))")
-                mkdir -p "$DB_DIR"
-                DB_PATH=$(python3 -c "from scripts.tools.path_loader import get_alems_db_path; print(get_alems_db_path())")
-                python3 -c "
+                # Doctor, safe repairs, doctor. Uses only this checkout's own venv, so a
+                # shared venv (a worktree on another checkout's venv) is never written.
+                # Each step stops on failure; never sudo, never moves data or settings.
+                SYNC_PY="${ALEMS_ROOT}/venv/bin/python"
+                SYNC_PIP="${ALEMS_ROOT}/venv/bin/pip"
+                if [ ! -x "$SYNC_PY" ]; then
+                    echo "  ERROR: no venv in this checkout (${ALEMS_ROOT}/venv)."
+                    echo "  Fix: python3 -m venv venv && source venv/bin/activate, then rerun alems dev sync"
+                    exit 1
+                fi
+                echo "  [1/5] doctor (before)"
+                "$SYNC_PY" -m core.cli.main sandbox doctor || true
+                echo "  [2/5] store tables"
+                DB_PATH=$("$SYNC_PY" -c "from scripts.tools.path_loader import get_alems_db_path; print(get_alems_db_path())") \
+                    || { echo "  ERROR: store path did not resolve"; exit 1; }
+                mkdir -p "$(dirname "$DB_PATH")"
+                "$SYNC_PY" -c "
 from core.database.sqlite_adapter import SQLiteAdapter
-db = SQLiteAdapter({'path': '${DB_PATH}'})
-db.create_tables()
-"
-                python3 scripts/tools/alems_migrate.py --run
-                python3 scripts/migrate_yaml_to_db.py
-                python3 scripts/seed_methodology.py
-                venv/bin/pip install -e "${ALEMS_ROOT}"
+SQLiteAdapter({'path': '${DB_PATH}'}).create_tables()
+" || { echo "  ERROR: create_tables failed for ${DB_PATH}"; exit 1; }
+                echo "  [3/5] migrations and seeds (${DB_PATH})"
+                "$SYNC_PY" scripts/tools/alems_migrate.py --store "$DB_PATH" --run \
+                    || { echo "  ERROR: migrations failed; see the message above"; exit 1; }
+                "$SYNC_PY" scripts/migrate_yaml_to_db.py || { echo "  ERROR: migrate_yaml_to_db failed"; exit 1; }
+                "$SYNC_PY" scripts/seed_methodology.py || { echo "  ERROR: seed_methodology failed"; exit 1; }
+                echo "  [4/5] SDK, engine and missing plugins (one pip call)"
+                sync_args=(-e "${ALEMS_ROOT}/alems-sdk" -e "${ALEMS_ROOT}")
                 for pkg_dir in alems-plugin-*/; do
                     if [ -f "${pkg_dir}/pyproject.toml" ]; then
                         pkg_name=$(grep "^name" ${pkg_dir}/pyproject.toml | cut -d= -f2 | tr -d ' "' | tr - _)
-                        if ! venv/bin/pip show "$pkg_name" > /dev/null 2>&1; then
-                            echo "  New plugin: ${pkg_dir} — installing..."
-                            venv/bin/pip install -e "${pkg_dir}"
+                        if ! "$SYNC_PIP" show "$pkg_name" > /dev/null 2>&1; then
+                            echo "  Missing plugin: ${pkg_dir}"
+                            sync_args+=(-e "${pkg_dir}")
                         fi
                     fi
                 done
-                echo "  Sync complete. Schema: v$(_schema_version)"
+                "$SYNC_PIP" install "${sync_args[@]}" || { echo "  ERROR: pip install failed"; exit 1; }
+                echo "  [5/5] doctor (after)"
+                if "$SYNC_PY" -m core.cli.main sandbox doctor; then
+                    echo "  Sync complete. Schema: v$(_schema_version)"
+                else
+                    echo "  Sync finished with problems left: fix the FAIL lines above (they need you)."
+                    exit 1
+                fi
                 ;;
 
             install-plugins)
@@ -237,17 +256,25 @@ db.create_tables()
                 # G10: SDK first; the runtime depends on it.
                 venv/bin/pip install -e "${ALEMS_ROOT}/alems-sdk"
                 venv/bin/pip install -e "${ALEMS_ROOT}"
+                missing_plugin_args=()
                 for pkg_dir in alems-plugin-*/; do
                     if [ -f "${pkg_dir}/pyproject.toml" ]; then
                         pkg_name=$(grep "^name" ${pkg_dir}/pyproject.toml | cut -d= -f2 | tr -d ' "' | tr - _)
                         if ! venv/bin/pip show "$pkg_name" > /dev/null 2>&1; then
-                            echo "  Installing: ${pkg_dir}"
-                            venv/bin/pip install -e "${pkg_dir}"
+                            echo "  Missing: ${pkg_dir}"
+                            missing_plugin_args+=(-e "${pkg_dir}")
                         else
                             echo "  OK: ${pkg_dir}"
                         fi
                     fi
                 done
+                # One pip call for every missing plugin: pip then finds plugin to plugin
+                # dependencies in the local folders (bfcl needs ear) instead of searching
+                # the public index, where these packages do not exist.
+                if [ ${#missing_plugin_args[@]} -gt 0 ]; then
+                    echo "  Installing ${#missing_plugin_args[@]} arguments in one pip call"
+                    venv/bin/pip install "${missing_plugin_args[@]}"
+                fi
                 echo "  Done. Run 'alems dev status' to verify."
                 ;;
 
@@ -398,6 +425,11 @@ print(resolve_store())
         ;;
 
     # ── PYTHON CLI COMMANDS (delegated to core/cli) ───────────────────
+    doctor)
+        # one health check; scope follows the caller dir (sandbox, engine repo, or refused)
+        _python_cli sandbox doctor "$@"
+        exit $?
+        ;;
     lock|sandbox|engine|plugins|sequence|profile|thermal|show|rescore)
         _python_cli "$CMD" "$@"
         exit $?

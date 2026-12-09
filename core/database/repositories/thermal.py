@@ -99,6 +99,12 @@ class ThermalRepository:
                         quality_flag = "OUT_OF_RANGE"
                         invalid_reason = f"TEMP={temp:.1f}C"
                         temp_val = temp
+                    elif temp <= DEAD_ZONE_MAX_C:
+                        # 45.8 bug 5: a live chip is never at or below 1 C; such a
+                        # zone is dead or unwired (x86 SEN4 0.1, TCPU 0.0).
+                        quality_flag = "OUT_OF_RANGE"
+                        invalid_reason = f"DEAD_ZONE TEMP={temp:.1f}C method={DEAD_ZONE_METHOD}"
+                        temp_val = temp
                     else:
                         quality_flag = "VALID"
                         invalid_reason = None
@@ -568,3 +574,8 @@ class CPUIdleRepository:
  
         return len(rows)
  
+
+# 45.8 bug 5: readings at or below this are physically impossible for a
+# powered chip, so the zone is marked invalid. Versioned for the data README.
+DEAD_ZONE_MAX_C = 1.0
+DEAD_ZONE_METHOD = "dead_zone_v1"

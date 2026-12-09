@@ -94,6 +94,38 @@ def _schema(store: str) -> Optional[int]:
         return None
 
 
+def _schema_reason(store: str) -> str:
+    """
+    Why no schema version could be read, in words with the next step.
+
+    Args:
+        store: store path shown by status.
+
+    Returns:
+        A short reason such as 'store file not found'.
+    """
+    p = Path(store) if store else None
+    if p is None:
+        return "no store resolved"
+    if p.is_symlink() and not p.exists():
+        # a dangling link: the file it points to was moved or deleted
+        return "symlink target missing: %s" % p.readlink()
+    if not p.exists():
+        return "store file not found; create it with scripts/install.sh or alems dev migrate --run"
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % p, uri=True)
+        try:
+            has = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                              "AND name='migration_history'").fetchone()
+            if not has:
+                return "no migration_history table; run alems dev migrate --run"
+            return "no applied schema migrations; run alems dev migrate --run"
+        finally:
+            con.close()
+    except Exception as exc:  # noqa: BLE001  status reports, never raises
+        return "store unreadable: %s" % exc
+
+
 def _plugins(root: Path) -> List[Tuple[str, bool]]:
     """Every alems-plugin-* directory with whether its distribution is installed."""
     from importlib.metadata import PackageNotFoundError, version
@@ -133,7 +165,8 @@ def format_status(s: DevStatus) -> List[str]:
         "  Store:     %s" % s.store,
         "  Branch:    %s" % s.branch,
         "  Commit:    %s" % s.commit,
-        "  Schema:    v%s" % ("unknown" if s.schema is None else s.schema),
+        ("  Schema:    unknown (%s)" % _schema_reason(s.store)) if s.schema is None
+        else "  Schema:    v%s" % s.schema,
         "  Python:    %s (%s)" % (s.env.python_version, s.env.python),
         "  User site: %s" % ("ENABLED" if s.env.user_site_enabled else "disabled"),
         "  alems_sdk: %s" % s.env.sdk_location,

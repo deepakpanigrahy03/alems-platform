@@ -111,6 +111,10 @@ def _detect_error_type(msg: str) -> str:
         return "network_error"
     return "api_error"
 
+class ToolsNotOfferedError(RuntimeError):
+    """A task declares tools (tasks.yaml tool_sequence) and the agent was offered none of them."""
+
+
 class AgenticExecutor:
     """
     Executes agentic AI workflows with tool support.
@@ -286,7 +290,8 @@ class AgenticExecutor:
         }
 
     def execute(self, task: str, planning_temperature: float = 0.0, tool_graph: list = None,
-                tool_selector_config: Dict[str, Any] = None) -> Dict[str, Any]:
+                tool_selector_config: Dict[str, Any] = None,
+                declared_tools: list = None) -> Dict[str, Any]:
         """
         Execute agentic workflow with phase-level timing.
 
@@ -323,6 +328,7 @@ class AgenticExecutor:
         self._effective_kbps_list = []
         self._tool_latencies = []
         self.pending_interactions = []      # calls of this run only: the run's tokens are their sum
+        self._offer_declared_tools(declared_tools)
 
         logger.info("agentic execution %s, task length %d chars", experiment_id, len(task))
 
@@ -407,6 +413,7 @@ class AgenticExecutor:
                     ),                )
                 self.supported_tools = [t.name for t in sel_result.selected]
 
+            self._require_declared_tools_offered()
             plan = self._create_plan(
                 task, temperature=planning_temperature, call_counter=call_counter
             )
@@ -821,8 +828,74 @@ class AgenticExecutor:
         logger.info("agentic complete %.0f ms, %s tokens", execution_time_ms, result["tokens"].get("total"))
         return result
 
+    def _offer_declared_tools(self, declared_tools: list = None) -> None:
+        """
+        Start the run's tool list from a fresh copy of the config tools plus the task's declared tools.
+
+        Args:
+            declared_tools: tool names from tasks.yaml tool_sequence, or None.
+        """
+        # Fresh copy: the config list is shared across runs, and the tool_graph branch
+        # appends to supported_tools, which leaked tools into later tasks and retries.
+        self.supported_tools = list(self.config.get("tools", []) or [])
+        # Order kept, duplicates dropped (tool_sequence may repeat a tool per step).
+        self._declared_tools = list(dict.fromkeys(declared_tools or []))
+        for name in self._declared_tools:
+            if name not in self.supported_tools:
+                self.supported_tools.append(name)
+
+    def _unregistered_tools(self, names: list) -> list:
+        """
+        Declared tool names that no registered tool provider defines.
+
+        Args:
+            names: tool names from tasks.yaml tool_sequence.
+
+        Returns:
+            Unknown names in declared order; empty when all are defined.
+        """
+        from core.execution.tools.bootstrap import (
+            tool_registry as _tool_registry,
+            register_all_tool_providers as _register_all_tool_providers,
+        )
+        _register_all_tool_providers()  # idempotent; the registry is empty in a fresh process
+        known = {t.name for p_cls in _tool_registry.get_all().values() for t in p_cls().get_tools()}
+        return [n for n in names if n not in known]
+
+    def _require_declared_tools_offered(self) -> None:
+        """
+        Fail the run when a task declares tools and none reach the planner.
+
+        Raises:
+            ToolsNotOfferedError: the task declares tools and none are offered.
+        """
+        declared = getattr(self, "_declared_tools", [])
+        if not declared:
+            return  # task declares no tools: nothing to enforce
+        unknown = self._unregistered_tools(declared)
+        if unknown:
+            # A misspelled or removed tool in tasks.yaml would be offered by name and
+            # fail only when called; stop before any energy is measured.
+            logger.error("declared tools not defined by any tool provider: %s", unknown)
+            raise ToolsNotOfferedError("task declares unknown tools %s" % unknown)
+        missing = [t for t in declared if t not in self.supported_tools]
+        if not missing:
+            return
+        if len(missing) < len(declared):
+            # A selector may narrow the list; partial offers are logged, not fatal.
+            logger.error("declared tools partly not offered: missing %s (offered %s)",
+                         missing, self.supported_tools)
+            return
+        # None offered: a silent run here looks complete but measures an LLM imitating
+        # the tools (95 attempts on seven tasks, Nov 30 to Dec 6 2026).
+        logger.error("declared tools not offered to the agent: %s (offered %s)",
+                     declared, self.supported_tools)
+        raise ToolsNotOfferedError(
+            "task declares tools %s but the agent was offered none of them" % declared)
+
     def execute_comparison(self, task: str, tool_graph: list = None,
-                            tool_selector_config: Dict[str, Any] = None) -> Dict[str, Any]:
+                            tool_selector_config: Dict[str, Any] = None,
+                            declared_tools: list = None) -> Dict[str, Any]:
         """
         Execute with standardized prompt for fair comparison with linear.
 
@@ -846,7 +919,8 @@ To solve this effectively, break it down into steps.
 You can use tools like calculator or web search if needed.
 """
         return self.execute(planning_prompt, tool_graph=tool_graph,
-                             tool_selector_config=tool_selector_config)
+                             tool_selector_config=tool_selector_config,
+                             declared_tools=declared_tools)
 
     def _create_plan(
         self, task: str, temperature: float = 0.0, call_counter: int = None

@@ -84,7 +84,8 @@ class BuiltinFrameworkAdapter(FrameworkAdapterABC):
         tool_graph = task_config.get("tool_graph")
 
         executor = AgenticExecutor(model_config)
-        exec_result = executor.execute_comparison(task, tool_graph=tool_graph)
+        exec_result = executor.execute_comparison(
+            task, tool_graph=tool_graph, declared_tools=task_config.get("tool_sequence"))
 
         # Real field mapping, confirmed against agentic.py's execute() return
         # dict (SPEC 35G — no more placeholders):

@@ -40,6 +40,15 @@ def boot_time_s():
             return float(next(l.split()[1] for l in fh if l.startswith("btime")))
     except (OSError, StopIteration, ValueError, IndexError) as exc:
         logger.debug("server age: btime unavailable: %s", exc)
+    # 45.8 bug 1: macOS has no /proc; ask the kernel (kern.boottime) instead.
+    try:
+        import subprocess
+        out = subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True,
+                             text=True, timeout=2).stdout
+        # format: "{ sec = 1733700000, usec = 123 } Mon Dec ..."
+        return float(out.split("sec =")[1].split(",")[0])
+    except Exception as exc:  # not Linux and not macOS: NULL with a reason, never 0
+        logger.debug("server age: kern.boottime unavailable: %s", exc)
         return None
 
 

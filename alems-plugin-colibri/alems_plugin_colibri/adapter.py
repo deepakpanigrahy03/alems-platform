@@ -206,3 +206,10 @@ class ColibriAdapter(CapabilityDiscoveryMixin, ServingEngineAdapter):
 
     def is_available(self) -> bool:
         return self._caps.request_execution
+
+
+# 45.8 bug 6: declare the SDK range so the manifest never depends on
+# install metadata (missing on the Mac, so every start refused this plugin).
+# Same form as alems-plugin-nvtx; other fields stay derived.
+ColibriAdapter.ALEMS_PLUGIN_META = dict(getattr(ColibriAdapter, "ALEMS_PLUGIN_META", None) or {},
+                            sdk_range=">=1.0,<2.0")
