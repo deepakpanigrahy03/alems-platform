@@ -397,7 +397,8 @@ def check_llm_interactions(conn, run_ids: list) -> list:
 
 def check_recording(conn, run_ids: list) -> list:
     """Continuous recording (EIC-4): recordings covering these runs are closed or
-    aborted, store no between-runs sample inside a run, and have no failed check."""
+    aborted and have no failed check. Samples inside runs are expected: the recorder samples during runs and
+    writes after them; holes in that coverage are found by the coverage check, not here."""
     if not run_ids or not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
                                        "AND name='te_thermal_samples'").fetchone():
         return []
@@ -411,12 +412,7 @@ def check_recording(conn, run_ids: list) -> list:
     for sid, status in sessions:
         if status == "open":
             results.append(warn(f"recording session={sid}: still open"))
-        inside = conn.execute(
-            f"SELECT COUNT(*) FROM te_thermal_samples t JOIN runs r ON t.timestamp_ns >= "
-            f"r.start_time_ns AND t.timestamp_ns < r.end_time_ns WHERE t.session_id = ? "
-            f"AND r.run_id IN ({ph})", [sid] + list(run_ids)).fetchone()[0]
-        if inside:
-            results.append(fail(f"recording session={sid}: {inside} samples inside runs"))
+        # in-run samples are allowed in continuous recordings (sampled during runs, written after them)
         failed = conn.execute("SELECT GROUP_CONCAT(check_name) FROM te_session_check "
                               "WHERE session_id = ? AND result = 'fail'", (sid,)).fetchone()[0]
         if failed:

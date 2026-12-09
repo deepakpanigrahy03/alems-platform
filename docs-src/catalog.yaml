@@ -16,6 +16,18 @@
 
 catalog:
 
+  - topic: "Campaign supervisor: run sequence plans unattended, resume after kills and stalls, status file, event log of interruptions"
+    file: developer/campaign-supervisor.md
+    audience: developer
+    status: current
+    last_validated: "2026-12-08"
+    nav_entry: "Campaign Supervisor: developer/campaign-supervisor.md"
+  - topic: "Campaign runner: run sequence plans unattended, resume after kills and stalls, status file, event log of interruptions"
+    file: developer/campaign-runner.md
+    audience: developer
+    status: current
+    last_validated: "2026-12-08"
+    nav_entry: "Campaign Runner: developer/campaign-runner.md"
   - topic: "Goal, attempt, run accounting; one run per attempt; retries; pre and post task windows; v_runs_goal"
     file: research/energy-accounting.md
     audience: researcher

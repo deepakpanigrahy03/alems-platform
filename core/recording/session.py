@@ -186,6 +186,8 @@ def build_readers() -> Tuple[Dict[str, Callable[[], List[Dict]]], Callable[[], N
             return [{"gpu_index": 0, "temperature_c": t, "source": gpu.source,
                      "quality_flag": "VALID" if t is not None else "MISSING",
                      "invalid_reason": None if t is not None else "NO_TEMPERATURE_SIGNAL"}]
+        # a subprocess backend (nvidia-smi) must not run during a run's measurement; DCGM/NVML are in-process
+        _gpu_temp.uses_subprocess = "smi" in str(getattr(gpu, "source", "")).lower()
         readers["GPU_TEMP"] = _gpu_temp
 
     energy = _energy()
@@ -249,6 +251,12 @@ def open_recording(pre_window_s: float = 30.0, cooldown_max_s: float = 0.0,
 
     Returns the recorder (call close() to end it earlier).
     """
+    prev = hook.get_active()
+    if prev is not None and getattr(prev, "is_sequence_gap", False):
+        try:
+            prev.close_and_cleanup()      # a sequence gap recording hands over to this session
+        except Exception as exc:
+            logger.warning("recording: closing the sequence gap recording failed: %s", exc)
     settings = dict(settings or {})
     readers, cleanup = build_readers()
     readers.update(extra_readers or {})

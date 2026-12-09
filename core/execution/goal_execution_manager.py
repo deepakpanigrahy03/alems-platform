@@ -154,9 +154,9 @@ def _execute_goal_impl(
         exp_id=exp_id,
         task_id=task_id,
         task_name=task_name,
-        goal_type=task_meta.get("category", "custom"),
+        goal_type=goal_labels(task)[0],
         workflow_type=workflow_type,
-        difficulty_level=task_meta.get("level"),
+        difficulty_level=goal_labels(task)[1],
         first_run_id=-1,
     )
     if goal_id is None:
@@ -1131,3 +1131,14 @@ def _record_attempt_failure(
     )
 
 
+def goal_labels(task):
+    """(goal_type source category, difficulty level) of a task.
+
+    Tasks carry category and level either under task["meta"] (older callers) or at the
+    top level (session plans). Meta wins when present; the fallback category "custom"
+    is unchanged, so the goal tracker still maps unknown categories to 'other'.
+    """
+    meta = task.get("meta", {}) or {}
+    category = meta.get("category") or task.get("category") or "custom"
+    level = meta.get("level") if meta.get("level") is not None else task.get("level")
+    return category, level

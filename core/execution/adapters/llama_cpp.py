@@ -182,6 +182,18 @@ class LlamaCppAdapter(BaseAdapterMixin, TextGenABC):
         from llama_cpp import Llama
         logger.info("Loading GGUF model: %s", self._model_path)
         
+        # CPU thread counts: passed only when the model settings name them, so
+        # runs without them keep the library default exactly as before.
+        thread_kwargs = {
+            key: self.model_config[key]
+            for key in ("n_threads", "n_threads_batch")
+            if self.model_config.get(key) is not None
+        }
+        logger.info(
+            "llama_cpp threads: n_threads=%s n_threads_batch=%s",
+            thread_kwargs.get("n_threads", "library default"),
+            thread_kwargs.get("n_threads_batch", "library default"),
+        )
         self._llm = Llama(
             model_path=self._model_path,
             n_ctx=self.model_config.get("n_ctx", 512),
@@ -191,6 +203,7 @@ class LlamaCppAdapter(BaseAdapterMixin, TextGenABC):
             # so a specific run can still override it if there's ever a real
             # reason to force CPU-only.
             n_gpu_layers=self.model_config.get("n_gpu_layers", -1),
+            **thread_kwargs,
         )
  
 

@@ -1429,6 +1429,8 @@ class ExperimentRunner:
                             "UPDATE goal_attempt SET started_at_ns = ?, finished_at_ns = ? WHERE attempt_id = ?",
                             (_agentic_run_ts[0], _agentic_run_ts[1], _agentic_attempt[0])
                         )
+                        from core.execution.goal_tracker import sync_goal_window_from_attempts
+                        sync_goal_window_from_attempts(_wconn, _agentic_attempt[0])   # goal row written after the run: real window
                     _wconn.commit()
             # G142: the linear attempt needs the same backfill as agentic above; it
             # was created post run, so its times were bookkeeping times, not the
@@ -1452,6 +1454,8 @@ class ExperimentRunner:
                             "UPDATE goal_attempt SET started_at_ns = ?, finished_at_ns = ? WHERE attempt_id = ?",
                             (_linear_run_ts[0], _linear_run_ts[1], _linear_attempt[0])
                         )
+                        from core.execution.goal_tracker import sync_goal_window_from_attempts
+                        sync_goal_window_from_attempts(_wconn, _linear_attempt[0])   # goal row written after the run: real window
                     _wconn.commit()
             # ETL runs sync — after both goals recorded so normalization_factors
             # sees the full picture for this experiment repetition.
@@ -1607,6 +1611,8 @@ class ExperimentRunner:
                 "UPDATE goal_attempt SET started_at_ns = ?, finished_at_ns = ? WHERE attempt_id = ?",
                 (_ts[0], _ts[1], attempt_id),
             )
+            from core.execution.goal_tracker import sync_goal_window_from_attempts
+            sync_goal_window_from_attempts(conn, attempt_id)   # goal row written after the run: real window
             conn.commit()
 
         success = (outcome == "success")
@@ -1766,6 +1772,8 @@ class ExperimentRunner:
                                     "UPDATE goal_attempt SET started_at_ns = ?, finished_at_ns = ? WHERE attempt_id = ?",
                                     (_run_ts[0], _run_ts[1], _attempt[0])
                                 )
+                                from core.execution.goal_tracker import sync_goal_window_from_attempts
+                                sync_goal_window_from_attempts(_wconn, _attempt[0])   # goal row written after the run: real window
                             _wconn.commit()
 
             except BaseException:

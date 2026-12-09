@@ -1,0 +1,18 @@
+# Example campaign file for `alems campaign run` (copy into <sandbox>/campaigns/).
+# Paths are relative to the sandbox and must stay inside it.
+campaign: example_two_plans
+machine_profile: example_profile          # logical machine profile name, never a hostname
+steps:
+  - server: {engine: vllm, model: Mistral-7B-Instruct-v0.3, settings: default}
+  - plan: sequence_plans/example_block_1.yaml
+  - wait: {seconds: 600}                  # fixed pause between plans
+  - plan: sequence_plans/example_block_2.yaml
+checks: [memory, stall, model_server, other_users]   # thermal is the watchdog, always on where supported
+retries: {per_plan: 5, per_campaign: 20}
+thermal: {max_interruptions: 12, max_elapsed_h: 48}
+# server_recovery: {attempts: 1, restart: true}      # absent: a dead server stops the campaign
+settings:
+  memory_floor_pct: 30
+  memory_stop_floor_pct: 12
+  stall_min: 30
+  server_url: http://127.0.0.1:8000

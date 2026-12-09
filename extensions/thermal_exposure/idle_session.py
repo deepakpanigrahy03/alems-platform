@@ -276,6 +276,8 @@ class IdleSession:
 
     def energy_active(self) -> bool:
         """Energy counters are read only inside idle windows (pre and post)."""
+        if self.measure and (self.raw.get("idle") or {}).get("energy_during_runs"):
+            return True                  # profile setting: counters read during goals too
         return self.measure and self.phase() in ("pre", "post")
 
     def observe(self, source: str, row: Dict[str, Any], ts: int) -> None:

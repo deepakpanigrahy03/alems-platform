@@ -75,6 +75,11 @@ def resolve(doc, known_kinds, seed_override=None):
         "settle_s": float(seq.get("settle_s", _env_default("ALEMS_SEQ_SETTLE_S"))),
         "baseline": baseline,
         "on_baseline_failure": seq.get("on_baseline_failure", "skip_treatment"),
+        # recording of the time between thermal sessions (only when set, so other plans keep their fingerprint)
+        **({"record_between_sessions": bool(seq["record_between_sessions"])}
+           if "record_between_sessions" in seq else {}),
+        **({"between_sessions_recording": dict(seq["between_sessions_recording"] or {})}
+           if "between_sessions_recording" in seq else {}),
         "gate": seq.get("gate") or {},
         "blocks": blocks,
         # Source hash: of the plan document; load() replaces it with the file bytes hash

@@ -7,7 +7,8 @@ runs in the recorder's tables (te_thermal_samples, te_gpu_temp_samples,
 te_power_rail_samples, te_sensor_samples, te_energy_samples). Both use the
 same time base (session wall time at open plus monotonic time), so the two
 parts are joined by time. Invalid rows are kept with valid=False; nothing is
-interpolated or filled.
+interpolated. Per-run samples are used only inside gaps of the recorder's part, after the
+clock check below (method session_hole_fill_from_run, v1); each Series carries .fill.
 
 Keys (the same names the idle windows use):
   zone:<zone_id>        Linux thermal zone
@@ -35,6 +36,7 @@ class Series:
         self.value = np.asarray(value, dtype=float)[order][keep]
         self.valid = np.asarray(valid, dtype=bool)[order][keep] & np.isfinite(self.value)
         self.inside_run = np.asarray(inside_run, dtype=bool)[order][keep]
+        self.fill = dict(_NO_FILL)
 
     def __len__(self):
         return len(self.t_ns)
@@ -44,6 +46,7 @@ class Series:
         s = Series.__new__(Series)
         s.key, s.kind = self.key, self.kind
         s.t_ns, s.value, s.valid, s.inside_run = self.t_ns[m], self.value[m], self.valid[m], self.inside_run[m]
+        s.fill = getattr(self, "fill", dict(_NO_FILL))
         return s
 
     def t_s(self, origin_ns):
@@ -97,7 +100,7 @@ def _ids(runs):
     return [r["run_id"] for r in runs] or [-1]
 
 
-def load(con, session_id, key):
+def load(con, session_id, key, fill_gap_s=None, max_spread_ms=None):
     """Series for one key over the whole session (runs inside it plus between runs)."""
     w = session_window(con, session_id)
     end = w["end_ns"] or 2 ** 62
@@ -146,12 +149,19 @@ def load(con, session_id, key):
         unit = "energy_uj"
     else:
         raise ValueError("unknown key kind %r" % key)
+    rows_in, fill = _fill_rows(con, session_id, rows_in, rows_out,
+                               FILL_GAP_S if fill_gap_s is None else fill_gap_s,
+                               FILL_MAX_SPREAD_MS if max_spread_ms is None else max_spread_ms)
     rows = [(r[0], r[1], r[2], True) for r in rows_in] + [(r[0], r[1], r[2], False) for r in rows_out]
     if not rows:
-        return Series(key, [], [], [], [], unit)
+        s = Series(key, [], [], [], [], unit)
+        s.fill = fill
+        return s
     t, v, q, inside = zip(*rows)
     v = [np.nan if x is None else float(x) for x in v]
-    return Series(key, t, v, [x == "VALID" for x in q], inside, unit)
+    s = Series(key, t, v, [x == "VALID" for x in q], inside, unit)
+    s.fill = fill
+    return s
 
 
 def resolve_key(con, logical, profile):
@@ -200,3 +210,93 @@ def spans(con, kind, start_ns, end_ns):
             for r in con.execute("SELECT span_id, name, start_ns, end_ns, status FROM spans WHERE kind=? "
                                  "AND vocabulary='thermal_session' AND start_ns >= ? AND start_ns <= ? "
                                  "ORDER BY start_ns", (kind, start_ns, end_ns))]
+
+
+# ── hole fill from per-run samples (method session_hole_fill_from_run, v1) ────
+# The recorder pauses during a run; the run's own tables hold those samples. A per-run sample is used only
+# where the recorder's part has a gap longer than FILL_GAP_S (never where the recorder has a sample). Run
+# times are wall clock; the recorder's time line is wall-at-open plus monotonic time. The offset between them
+# comes from te_clock_anchor (wall - mono per anchor, relative to the first); a session whose offset spread
+# exceeds FILL_MAX_SPREAD_MS, or with a stepped anchor, is not filled (status refused_unstable_offset).
+METHOD_FILL = "session_hole_fill_from_run"
+FILL_VERSION = "1"
+FILL_GAP_S = 0.2
+FILL_MAX_SPREAD_MS = 5.0
+_NO_FILL = {"status": "not_needed", "offset_ms": None, "spread_ms": None, "anchors": 0,
+            "run_kept": 0, "run_dropped": 0}
+_BIG = np.iinfo(np.int64).max // 4
+
+
+def _anchor_offset(con, session_id):
+    """(offset_ns, spread_ms, stepped, n) from te_clock_anchor; (None, None, False, 0) without anchors."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='te_clock_anchor'").fetchone():
+        return None, None, False, 0
+    rows = con.execute("SELECT wall_ns, mono_ns, COALESCE(stepped, 0) FROM te_clock_anchor WHERE session_id=? "
+                       "ORDER BY mono_ns", (session_id,)).fetchall()
+    if not rows:
+        return None, None, False, 0
+    d = np.array([int(w) - int(m) for w, m, _ in rows], dtype=np.int64)
+    rel = d - d[0]
+    return (int(np.median(rel)), float((d.max() - d.min()) / 1e6), any(int(s or 0) for _, _, s in rows),
+            len(rows))
+
+
+def _fill_rows(con, session_id, rows_in, rows_out, gap_s, max_spread_ms):
+    """Per-run rows kept for the fill (times moved to the session time line) and the fill record."""
+    info = dict(_NO_FILL)
+    if not rows_in:
+        return [], info
+    off_ns, spread_ms, stepped, n = _anchor_offset(con, session_id)
+    info.update(offset_ms=None if off_ns is None else off_ns / 1e6, spread_ms=spread_ms, anchors=n)
+    if n and (stepped or spread_ms > max_spread_ms):
+        info.update(status="refused_unstable_offset", run_dropped=len(rows_in))
+        return [], info
+    tin = np.array([int(r[0]) for r in rows_in], dtype=np.int64) - (off_ns or 0)
+    sess = np.sort(np.array([int(r[0]) for r in rows_out], dtype=np.int64))
+    if len(sess):
+        j = np.searchsorted(sess, tin, side="left")
+        jc = np.minimum(j, len(sess) - 1)
+        left = np.where(j > 0, sess[np.maximum(j - 1, 0)], -_BIG)
+        right = np.where(j < len(sess), sess[jc], _BIG)
+        exact = (j < len(sess)) & (sess[jc] == tin)
+        keep = ~exact & ((right - left) > int(gap_s * 1e9))
+    else:
+        keep = np.ones(len(tin), dtype=bool)
+    kept = [(int(tin[i]), r[1], r[2]) for i, r in enumerate(rows_in) if keep[i]]
+    status = ("filled" if n else "filled_without_anchors") if kept else "not_needed"
+    info.update(status=status, run_kept=len(kept), run_dropped=len(rows_in) - len(kept))
+    return kept, info
+
+
+def source_cols(series, start_ns, end_ns, max_interval_s, prefix):
+    """Seconds of [start, end] covered from the recorder, from per-run samples, and still missing.
+
+    An interval between consecutive valid samples counts when it is at most max_interval_s long (the same rule
+    as the integrals) and is credited to the source of its first sample.
+    """
+    keys = ("%s_from_session_s" % prefix, "%s_from_run_s" % prefix, "%s_missing_s" % prefix)
+    if end_ns is None or start_ns is None or end_ns <= start_ns:
+        return dict.fromkeys(keys)
+    window = (end_ns - start_ns) / 1e9
+    t = series.t_ns[series.valid]
+    src = series.inside_run[series.valid]
+    if len(t) < 2:
+        return dict(zip(keys, (0.0, 0.0, window)))
+    tl, tr = t[:-1], t[1:]
+    dur = np.minimum(tr, end_ns) - np.maximum(tl, start_ns)
+    ok = (dur > 0) & ((tr - tl) <= max_interval_s * 1e9)
+    run_s = float(dur[ok & src[:-1]].sum() / 1e9)
+    sess_s = float(dur[ok & ~src[:-1]].sum() / 1e9)
+    return dict(zip(keys, (sess_s, run_s, max(0.0, window - run_s - sess_s))))
+
+
+def combine_status(statuses):
+    """One fill status for a result from the statuses of the series it used."""
+    st = [s for s in statuses if s]
+    if "refused_unstable_offset" in st:
+        return "refused_unstable_offset"
+    if "filled" in st:
+        return "filled"
+    if "filled_without_anchors" in st:
+        return "filled_without_anchors"
+    return "not_needed"

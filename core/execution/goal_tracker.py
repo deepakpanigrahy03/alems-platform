@@ -445,6 +445,7 @@ class GoalTracker:
                 first_run_id   = ?,
                 total_attempts = ?,
                 finished_at    = ?,
+                wall_time_ms   = ROUND((julianday(?) - julianday(started_at)) * 86400000),
                 updated_at     = ?
             WHERE goal_id = ?
         """
@@ -456,7 +457,7 @@ class GoalTracker:
             conn.execute(sql, (
                 status, success_int, winning_run_id, goal_id,
                 first_run_id, total_attempts,
-                now, now,
+                now, now, now,
                 goal_id,
             ))
             conn.commit()
@@ -585,3 +586,25 @@ class GoalTracker:
         if winning_run_id is not None and winning_run_id > 0:
             return winning_run_id
         return 0
+
+
+def sync_goal_window_from_attempts(conn, attempt_id):
+    """
+    Goal start, finish and wall time from its attempts (first start to last end, ns), for goal rows written after
+    the run (older paths store one time for both). Only rows whose start equals finish are changed.
+    """
+    conn.execute(
+        """
+        UPDATE goal_execution SET
+            started_at = (SELECT strftime('%Y-%m-%d %H:%M:%S', MIN(started_at_ns) / 1e9, 'unixepoch') || '+00:00'
+                          FROM goal_attempt WHERE goal_id = goal_execution.goal_id),
+            finished_at = (SELECT strftime('%Y-%m-%d %H:%M:%S', MAX(finished_at_ns) / 1e9, 'unixepoch') || '+00:00'
+                           FROM goal_attempt WHERE goal_id = goal_execution.goal_id),
+            wall_time_ms = (SELECT ROUND((MAX(finished_at_ns) - MIN(started_at_ns)) / 1e6)
+                            FROM goal_attempt WHERE goal_id = goal_execution.goal_id)
+        WHERE goal_id = (SELECT goal_id FROM goal_attempt WHERE attempt_id = ?)
+          AND started_at = finished_at
+          AND (SELECT MIN(started_at_ns) FROM goal_attempt WHERE goal_id = goal_execution.goal_id) IS NOT NULL
+          AND (SELECT MAX(finished_at_ns) FROM goal_attempt WHERE goal_id = goal_execution.goal_id) >
+              (SELECT MIN(started_at_ns) FROM goal_attempt WHERE goal_id = goal_execution.goal_id)
+        """, (attempt_id,))
