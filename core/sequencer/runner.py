@@ -91,27 +91,33 @@ class Sequencer:
         # type: (int, Dict[str, Any], List[Dict[str, Any]]) -> int
         """Run steps; returns 0 completed, 1 stopped, 130 interrupted."""
         failed_pre = set()  # type: set
+        from core.sequencer.gap_recording import GapRecorder
+        gap = GapRecorder(plan, sid)
         treatments = {s["bracket_id"]: s for s in steps if s["role"] == "treatment"}
         self.ctx["prepared"] = {}
         try:
             for step in steps:
                 if step["role"] == "pre" and step["bracket_id"] in treatments:
                     self._prepare(treatments[step["bracket_id"]])
-                self._one(plan, step, failed_pre)
+                self._one(plan, step, failed_pre, gap)
+                gap.after_step()
         except SequencerStoreError as exc:
             logger.error("sequencer: store failure, dispatch stopped: %s", exc)
+            gap.close()
             self._safe_end(sid, "stopped", str(exc))
             return 1
         except KeyboardInterrupt:
             # The step in progress is closed as interrupted; committed runs keep their links.
             for aid in self.store.running_attempts(sid):
                 self.store.finish_attempt(aid, "interrupted", {"reason_code": "keyboard_interrupt"})
+            gap.close()
             self._safe_end(sid, "interrupted", "keyboard interrupt")
             return 130
+        gap.close()
         self.store.end_session(sid, "completed")
         return 0
 
-    def _one(self, plan, step, failed_pre):
+    def _one(self, plan, step, failed_pre, gap=None):
         # type: (Dict[str, Any], Dict[str, Any], set) -> None
         """Settle, attempt, run, close; applies the skip rule for failed pre idle."""
         if step["bracket_id"] in failed_pre and step["role"] != "pre":
@@ -130,6 +136,8 @@ class Sequencer:
             return
         aid = self.store.begin_attempt(step["step_id"], settle_start, settle_end, gate)
         pop_link_failure(aid)   # clear any stale entry for this id before the step runs
+        if gap is not None:
+            gap.before_step(step)      # a thermal session opens its own recording
         outcome = self._run_kind(step, aid)
         link_failure = pop_link_failure(aid)
         if link_failure:
