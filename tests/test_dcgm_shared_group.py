@@ -31,7 +31,8 @@ def test_fifty_backends_one_group(monkeypatch):
     monkeypatch.setitem(sys.modules, "pydcgm", fake)
     monkeypatch.setitem(sys.modules, "dcgm_fields", types.SimpleNamespace())
     monkeypatch.setattr(mod, "_ensure_dcgm_bindings", lambda: None)
-    mod.DCGMBackend.release_shared()
+    # Start clean whatever an earlier test left in the shared slot.
+    monkeypatch.setattr(mod.DCGMBackend, "_SHARED", None)
     for k in COUNTS: COUNTS[k] = 0
     for _ in range(50):  # one backend per run
         b = mod.DCGMBackend()
@@ -40,3 +41,10 @@ def test_fifty_backends_one_group(monkeypatch):
     assert (COUNTS["handle"], COUNTS["group"], COUNTS["fg"], COUNTS["del"]) == (1, 1, 1, 0)
     mod.DCGMBackend.release_shared()
     assert COUNTS["del"] == 2 and mod.DCGMBackend._SHARED is None
+
+
+def test_release_shared_never_raises(monkeypatch):
+    """A shared object missing Delete is logged, not raised (45.9)."""
+    monkeypatch.setattr(mod.DCGMBackend, "_SHARED", (object(), None, object(), object()))
+    mod.DCGMBackend.release_shared()
+    assert mod.DCGMBackend._SHARED is None

@@ -682,10 +682,13 @@ class DCGMBackend:
         if shared is None:
             return
         handle, _system, group, field_group = shared
-        for name, fn in (("field group", field_group.Delete), ("group", group.Delete),
-                         ("handle", handle.Disconnect)):
+        # Method lookup sits inside the try: a missing method is a logged
+        # failure of that step, never an exception out of cleanup.
+        for name, obj, meth in (("field group", field_group, "Delete"),
+                                ("group", group, "Delete"),
+                                ("handle", handle, "Disconnect")):
             try:
-                fn()
+                getattr(obj, meth)()
             except Exception as exc:  # logged: a failed delete is a future leak
                 logger.warning("DCGMBackend: release of %s failed: %s", name, exc)
 
