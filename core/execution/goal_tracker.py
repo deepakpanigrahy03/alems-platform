@@ -445,6 +445,8 @@ class GoalTracker:
                 first_run_id   = ?,
                 total_attempts = ?,
                 finished_at    = ?,
+                -- 45.8 bug 4: wall time from the row's own start; NULL if start unknown
+                wall_time_ms   = (julianday(?) - julianday(started_at)) * 86400000.0,
                 updated_at     = ?
             WHERE goal_id = ?
         """
@@ -456,7 +458,7 @@ class GoalTracker:
             conn.execute(sql, (
                 status, success_int, winning_run_id, goal_id,
                 first_run_id, total_attempts,
-                now, now,
+                now, now, now,
                 goal_id,
             ))
             conn.commit()
