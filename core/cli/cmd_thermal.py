@@ -168,6 +168,11 @@ def _caller_path(path):
 def handle_thermal(argv):
     # type: (List[str]) -> int
     """CLI entry; returns a process exit code (2 = invalid profile or plan)."""
+    if argv and argv[0] == "analyze":
+        # offline analysis (calibrate, exposure, historical): reads a snapshot of a recording store, writes
+        # only to the analysis store; same arguments as extensions/thermal_exposure/analysis/cli.py
+        from extensions.thermal_exposure.analysis import cli as analysis_cli
+        return analysis_cli.main(list(argv[1:]))
     from core.execution.session_plan import SessionPlanError
     a = _args(argv)
     a.profile = _caller_path(a.profile)

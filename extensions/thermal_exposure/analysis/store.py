@@ -21,7 +21,13 @@ import time
 
 log = logging.getLogger(__name__)
 
-ANALYSIS_SCHEMA_VERSION = 1
+ANALYSIS_SCHEMA_VERSION = 3
+# Schema history of the analysis store (created here; not applied by the migration tool):
+#   1  calibration, exposure, bootstrap and historical result tables
+#   2  per result: seconds of temperature and power from the recorder, from per-run samples and still missing;
+#      fill status and clock offset; goal unit per_completed_goal (success = completed until rescored)
+#   3  te_block_result: exposure and energy over a whole block of back-to-back sessions (additive: a version 2
+#      store is upgraded in place)
 
 ANALYSIS_DDL = """
 CREATE TABLE IF NOT EXISTS te_analysis_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -124,6 +130,14 @@ CREATE TABLE IF NOT EXISTS te_session_result (
     tae_rest_s      REAL,
     coverage        REAL,
     gap_s           REAL,
+    temp_from_session_s REAL,
+    temp_from_run_s REAL,
+    temp_missing_s  REAL,
+    power_from_session_s REAL,
+    power_from_run_s REAL,
+    power_missing_s REAL,
+    fill_status     TEXT,
+    fill_offset_ms  REAL,
     complete        INTEGER NOT NULL CHECK(complete IN (0, 1)),
     successful_goals INTEGER,
     goals           INTEGER,
@@ -138,11 +152,14 @@ CREATE TABLE IF NOT EXISTS te_goal_result (
     workflow        TEXT,
     level           TEXT NOT NULL CHECK(level IN ('session', 'isolated_goal', 'model_attributed')),
     goal_group      TEXT CHECK(goal_group IS NULL OR goal_group IN ('A', 'B', 'C')),
-    unit            TEXT NOT NULL CHECK(unit IN ('per_successful_goal', 'per_failed_goal', 'per_goal_slot')),
+    unit            TEXT NOT NULL CHECK(unit IN ('per_successful_goal', 'per_failed_goal', 'per_goal_slot', 'per_completed_goal')),
     sensor_name     TEXT NOT NULL,
     ea_ev           REAL NOT NULL,
     tae_exact_s     REAL,
     energy_above_idle_j REAL,
+    temp_from_session_s REAL,
+    temp_from_run_s REAL,
+    temp_missing_s  REAL,
     success         INTEGER,
     available       INTEGER NOT NULL CHECK(available IN (0, 1)),
     reason          TEXT,
@@ -161,6 +178,36 @@ CREATE TABLE IF NOT EXISTS te_bootstrap (
     eligible_goals  INTEGER,
     excluded        TEXT,
     method_id       TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS te_block_result (
+    analysis_run_id INTEGER NOT NULL REFERENCES te_analysis_run(analysis_run_id),
+    block_name      TEXT NOT NULL,
+    session_ids     TEXT NOT NULL,
+    start_ns        INTEGER NOT NULL,
+    end_ns          INTEGER NOT NULL,
+    sensor_name     TEXT NOT NULL,
+    ea_ev           REAL NOT NULL,
+    t_idle_c        REAL,
+    idle_mode       TEXT,
+    energy_above_idle_j TEXT,
+    r_e_c_s         REAL,
+    integral_rise_c_s REAL,
+    tae_exact_s     REAL,
+    tae_exact_trapz_s REAL,
+    tae_energy_s    REAL,
+    tae_2nd_s       REAL,
+    tae_rest_s      REAL,
+    coverage        REAL,
+    gap_s           REAL,
+    temp_from_session_s REAL,
+    temp_from_run_s REAL,
+    temp_missing_s  REAL,
+    fill_status     TEXT,
+    complete        INTEGER NOT NULL CHECK(complete IN (0, 1)),
+    goals           INTEGER,
+    completed_goals INTEGER,
+    method_id       TEXT NOT NULL,
+    note            TEXT
 );
 CREATE TABLE IF NOT EXISTS te_historical_result (
     analysis_run_id INTEGER NOT NULL REFERENCES te_analysis_run(analysis_run_id),
@@ -254,6 +301,11 @@ def open_analysis_store(path):
     cur = con.execute("SELECT value FROM te_analysis_meta WHERE key='schema_version'").fetchone()
     if cur is None:
         con.execute("INSERT INTO te_analysis_meta VALUES ('schema_version', ?)", (str(ANALYSIS_SCHEMA_VERSION),))
+    elif int(cur[0]) == 2 and ANALYSIS_SCHEMA_VERSION == 3:
+        # additive upgrade: version 3 only adds te_block_result
+        con.executescript(BLOCK_DDL)
+        con.execute("UPDATE te_analysis_meta SET value='3' WHERE key='schema_version'")
+        con.commit()
     elif int(cur[0]) != ANALYSIS_SCHEMA_VERSION:
         raise RuntimeError("analysis store schema %s, code expects %s" % (cur[0], ANALYSIS_SCHEMA_VERSION))
     con.commit()
@@ -286,3 +338,58 @@ def insert(con, table, row):
     keys = list(row)
     con.execute("INSERT INTO %s (%s) VALUES (%s)" % (table, ",".join(keys), ",".join("?" * len(keys))),
                 [row[k] for k in keys])
+
+
+def frozen_source(path):
+    """A store that is not being written, read in place: returns (path, sha256).
+
+    Refuses a file with a -journal file, a non-empty -wal file, or whose size or time changes over 2 s.
+    """
+    if not os.path.exists(path):
+        raise FileNotFoundError(path)
+    if os.path.exists(path + "-journal"):
+        raise RuntimeError("store has a -journal file (interrupted write): %s" % path)
+    wal = path + "-wal"
+    if os.path.exists(wal) and os.path.getsize(wal) > 0:
+        raise RuntimeError("store has a non-empty -wal file, so it may still be written: %s" % path)
+    before = _side_state(path)
+    time.sleep(2)
+    if _side_state(path) != before:
+        raise RuntimeError("store changed during the check; use a snapshot instead of --frozen: %s" % path)
+    log.info("frozen store %s: computing sha256", path)
+    digest = sha256_file(path)
+    log.info("frozen store sha256 %s", digest[:16])
+    return path, digest
+
+
+BLOCK_DDL = """CREATE TABLE IF NOT EXISTS te_block_result (
+    analysis_run_id INTEGER NOT NULL REFERENCES te_analysis_run(analysis_run_id),
+    block_name      TEXT NOT NULL,
+    session_ids     TEXT NOT NULL,
+    start_ns        INTEGER NOT NULL,
+    end_ns          INTEGER NOT NULL,
+    sensor_name     TEXT NOT NULL,
+    ea_ev           REAL NOT NULL,
+    t_idle_c        REAL,
+    idle_mode       TEXT,
+    energy_above_idle_j TEXT,
+    r_e_c_s         REAL,
+    integral_rise_c_s REAL,
+    tae_exact_s     REAL,
+    tae_exact_trapz_s REAL,
+    tae_energy_s    REAL,
+    tae_2nd_s       REAL,
+    tae_rest_s      REAL,
+    coverage        REAL,
+    gap_s           REAL,
+    temp_from_session_s REAL,
+    temp_from_run_s REAL,
+    temp_missing_s  REAL,
+    fill_status     TEXT,
+    complete        INTEGER NOT NULL CHECK(complete IN (0, 1)),
+    goals           INTEGER,
+    completed_goals INTEGER,
+    method_id       TEXT NOT NULL,
+    note            TEXT
+);
+"""

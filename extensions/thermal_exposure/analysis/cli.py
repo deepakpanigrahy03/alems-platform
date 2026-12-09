@@ -43,13 +43,19 @@ def main(argv=None):
     p.add_argument("--sessions")
     p.add_argument("--scratch", default=None)
     p.add_argument("--allow-live", action="store_true", help="snapshot a store that is still being written")
+    p.add_argument("--frozen", action="store_true",
+                   help="read a store that is not being written (an earlier snapshot) directly: no copy, no "
+                        "quick_check; its sha256 is still recorded")
     p.add_argument("--report", default=None, help="Markdown file for the G3 summary (calibrate)")
     p.add_argument("--name", default=None, help="label of an old store (historical)")
     p.add_argument("--rails", default="", help="rail ids summed for run energy (historical)")
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     scratch = a.scratch or os.path.join(os.path.dirname(os.path.abspath(a.out)), "snapshots")
-    snap, digest = ST.snapshot(a.store, scratch, a.allow_live)
+    if a.frozen:
+        snap, digest = ST.frozen_source(a.store)
+    else:
+        snap, digest = ST.snapshot(a.store, scratch, a.allow_live)
     src = ST.open_snapshot(snap)
     out = ST.open_analysis_store(a.out)
     cfg = _load_yaml(a.config) if a.config else {}
