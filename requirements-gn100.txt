@@ -4,3 +4,6 @@
 nvidia-ml-py>=13.0.0
 llama-cpp-python  # must be built with CMAKE_ARGS="-DGGML_CUDA=on"
 pravaha-mem>=1.1,<2
+
+# heatguard sensors and levels for NVIDIA Grace GB10
+heatguard-gb10 @ git+https://github.com/deepakpanigrahy03/heatguard@v0.4.0.dev11#subdirectory=packages/heatguard-gb10
