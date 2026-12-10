@@ -347,6 +347,10 @@ def _dry_guard(cfg):
         return [(False, "guard: heatguard not installed (pip install '%s')" % HEATGUARD_PIN)]
     lv = _heatguard_levels() or {}
     known = lv.get("platform") not in (None, "generic") and lv.get("start_cap_c") is not None
+    allow = bool(((cfg.get("settings") or {}).get("heatguard_overrides") or {}).get("allow_provisional"))
+    if lv.get("provisional") and not allow:
+        return [(False, "guard: heatguard profile %s is provisional; heatguard will refuse "
+                        "(set heatguard_overrides.allow_provisional for tests)" % lv.get("platform"))]
     why = "" if known else "  <- install the heatguard platform package for this machine"
     return [(known, "guard: heatguard platform %s stop %s ceiling %s start cap %s%s"
              % (lv.get("platform"), lv.get("stop_c"), lv.get("hard_ceiling_c"), lv.get("start_cap_c"), why))]

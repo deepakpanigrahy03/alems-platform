@@ -74,3 +74,14 @@ def test_overrides_become_sets(tmp_path):
     c.overrides = {"stop_c": 60}
     _start(c)
     assert "stop_c=60" in FakeProc.last.cmd and FakeProc.last.cmd.index("--") > FakeProc.last.cmd.index("stop_c=60")
+
+
+def test_restarted_runner_attaches_not_restarts(tmp_path, monkeypatch):
+    """A child that outlived its runner is supervised, never started twice."""
+    c = _client(tmp_path)
+    monkeypatch.setattr(wc.HeatguardClient, "_orphan_alive", lambda self: True)
+    monkeypatch.setattr(wc.HeatguardClient, "_orphan_pid", lambda self: 4242)
+    FakeProc.last = None
+    ack = _start(c)
+    assert ack.outcome == "accepted" and "attached" in ack.detail and FakeProc.last is None
+    assert c.status()["workload"] == wc.WORKLOAD_RUNNING

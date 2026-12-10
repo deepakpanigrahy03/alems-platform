@@ -434,6 +434,7 @@ def _note(self, kind, **fields):
     """Journal a gate event and show it in status."""
     self.journal.append(kind, step_id=self.step_id, **fields)
     self._status("%s: %s" % (kind, fields))
+    self.log("%s %s" % (kind, fields))   # visible in the campaign output, not only the journal
 
 
 def _gate_settings(self):
@@ -452,6 +453,7 @@ def _run_calibrate(self, step):
         return "done", "calibrate_gate skipped: campaign not under heatguard"
     res = _gate.calibrate(api, self.clock, step["settle_s"], step["measure_s"], step["interval_s"])
     self.journal.append("gate_calibrated", step_id=self.step_id, **res)
+    self.log("gate_calibrated %s" % res)
     if not res["ok"]:
         return "paused_for_review", res["reason"]
     self.calibrated_idle_c = res["idle_c"]
@@ -484,6 +486,7 @@ def _gate_wait(self):
         return source
     self.journal.append("gate_decided", step_id=self.step_id, gate_c=gate_c, source=source,
                         idle_c=idle, margin_c=s["margin_c"], method=_gate.METHOD_ID)
+    self.log("gate_decided %.1f C (%s, idle %s, margin %s)" % (gate_c, source, idle, s["margin_c"]))
     return _gate.wait_for(api, self.clock, gate_c, s["hold_s"], self._note, s.get("max_gate_wait_s"))
 
 

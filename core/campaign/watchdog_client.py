@@ -258,12 +258,16 @@ class HeatguardClient(WatchdogClient):
         # type: (str, Dict[str, Any]) -> Ack
         if self.proc is not None and self.proc.poll() is None:
             return Ack(command_id, "refused", "heatguard", None, "a workload is already running")
+        if self._orphan_alive():
+            # a child from an earlier runner is still running: supervise it, never start a second
+            return Ack(command_id, "accepted", "heatguard", self.starts, "attached to running pid %s" % self._orphan_pid())
         self.starts += 1
         env = dict(os.environ, **(args.get("env") or {}))   # carries the machine lock token
         out = self._open_log()
         # start_new_session: a stop signal reaches heatguard and every child it started
         self.proc = self._popen(self.wrap(args["command"]), env=env, stdout=out,
                                 stderr=subprocess.STDOUT, start_new_session=True)
+        self._write_pid()
         return Ack(command_id, "accepted", "heatguard", self.starts, " ".join(self.wrap(args["command"])))
 
     def _stop_group(self, command_id):
@@ -292,6 +296,11 @@ class HeatguardClient(WatchdogClient):
         """Workload state from the process exit code (heatguard's final word on why)."""
         base = {"state": "heatguard", "start_conditions_met": True, "hottest_c": _hottest()}
         if self.proc is None:
+            if self._orphan_alive():
+                return dict(base, workload=WORKLOAD_RUNNING, reason="attached to pid %s" % self._orphan_pid())
+            if self._orphan_pid() is not None:
+                self._clear_pid()   # it ended while no runner watched: completion comes from the session state
+                return dict(base, workload=WORKLOAD_EXITED, exit_code=None, reason="earlier child ended unwatched")
             return dict(base, workload=WORKLOAD_NONE)
         code = self.proc.poll()
         if code is None:
@@ -330,3 +339,62 @@ def _hottest():
     except Exception as e:  # heatguard not importable or no sensor: status shows NULL
         _hg_log.debug("heatguard hottest_now unavailable: %s", e)
         return None
+
+
+# --- child pid file: lets a restarted runner find a child that outlived its runner ---
+def _pid_path(self):
+    # type: () -> Optional[str]
+    return os.path.join(self.log_dir, "child.pid") if self.log_dir else None
+
+
+def _write_pid(self):
+    # type: () -> None
+    """Record pid and start time; the start time guards against a reused pid."""
+    path = self._pid_path()
+    if not path or self.proc is None:
+        return
+    try:
+        import psutil
+        created = psutil.Process(self.proc.pid).create_time()
+    except Exception as e:  # pid file still written; start time NULL means pid-only check
+        _hg_log.warning("child start time unavailable: %s", e)
+        created = None
+    atomic_write_json(path, {"pid": self.proc.pid, "create_time": created})
+
+
+def _orphan_pid(self):
+    # type: () -> Optional[int]
+    rec = read_json(self._pid_path()) if self._pid_path() and os.path.exists(self._pid_path()) else None
+    return (rec or {}).get("pid")
+
+
+def _orphan_alive(self):
+    # type: () -> bool
+    """True when the recorded child is still the same running process."""
+    if self.proc is not None:
+        return False
+    path = self._pid_path()
+    rec = read_json(path) if path and os.path.exists(path) else None
+    if not rec or not rec.get("pid"):
+        return False
+    try:
+        import psutil
+        p = psutil.Process(rec["pid"])
+        same = rec.get("create_time") is None or abs(p.create_time() - rec["create_time"]) < 1.0
+        return same and p.is_running() and p.status() != psutil.STATUS_ZOMBIE
+    except Exception:  # no such process (or psutil missing): not alive
+        return False
+
+
+def _clear_pid(self):
+    # type: () -> None
+    path = self._pid_path()
+    if path and os.path.exists(path):
+        os.remove(path)
+
+
+HeatguardClient._pid_path = _pid_path
+HeatguardClient._write_pid = _write_pid
+HeatguardClient._orphan_pid = _orphan_pid
+HeatguardClient._orphan_alive = _orphan_alive
+HeatguardClient._clear_pid = _clear_pid
