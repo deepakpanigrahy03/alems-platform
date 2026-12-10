@@ -636,3 +636,8 @@ methods:
     doc: "experiment-recording.md"
     method_anchor: "thermal-response-signals"
     section: "Thermal Response Signals"
+
+  gate_loaded_idle_median_v1:
+    doc: "safety-guard.md"
+    method_anchor: "gate-loaded-idle-median-v1"
+    section: "Start Gate from Loaded Idle"

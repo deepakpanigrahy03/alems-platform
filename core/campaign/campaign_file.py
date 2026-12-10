@@ -28,7 +28,7 @@ import yaml
 
 TOP_KEYS = {"campaign", "machine_profile", "steps", "checks", "retries", "thermal", "server_recovery", "settings"}
 REQUIRED = ("campaign", "machine_profile", "steps")
-STEP_KINDS = ("plan", "server", "wait")
+STEP_KINDS = ("plan", "server", "wait", "calibrate_gate")
 
 
 class CampaignFileError(ValueError):
@@ -73,6 +73,8 @@ def _check_step(i, step, sandbox):
             raise CampaignFileError("step %d: server needs engine and model" % (i + 1))
         return {"step_id": sid, "kind": kind, "engine": body["engine"], "model": body["model"],
                 "settings": body.get("settings")}
+    if kind == "calibrate_gate":
+        return _check_calibrate(i, sid, body)
     if not isinstance(body, dict) or not (isinstance(body.get("seconds"), (int, float)) or body.get("until_checks")):
         raise CampaignFileError("step %d: wait needs seconds or until_checks: true" % (i + 1))
     return {"step_id": sid, "kind": kind, "seconds": body.get("seconds"), "until_checks": bool(body.get("until_checks"))}
@@ -163,3 +165,17 @@ def changed_inputs(manifest):
         if not os.path.isfile(p) or sha256_file(p) != h:
             out.append(p)
     return out
+
+
+def _check_calibrate(i, sid, body):
+    # type: (int, str, Any) -> Dict[str, Any]
+    """calibrate_gate step: optional positive settle_s, measure_s, interval_s (seconds)."""
+    from core.campaign.gate import CALIBRATE_DEFAULTS
+    body = body or {}
+    if not isinstance(body, dict) or set(body) - set(CALIBRATE_DEFAULTS):
+        raise CampaignFileError("step %d: calibrate_gate accepts only %s" % (i + 1, ", ".join(CALIBRATE_DEFAULTS)))
+    out = dict(CALIBRATE_DEFAULTS, **body)
+    for k, v in out.items():
+        if not isinstance(v, (int, float)) or v <= 0:
+            raise CampaignFileError("step %d: calibrate_gate %s must be a positive number" % (i + 1, k))
+    return dict({"step_id": sid, "kind": "calibrate_gate"}, **out)

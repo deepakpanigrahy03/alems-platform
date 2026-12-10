@@ -1497,6 +1497,22 @@ def _load_derived_methods() -> List[Dict]:
             "section":       "Task Duration Model and Framework Overhead Energy",
         },
     
+        # ── Campaign start gate from loaded idle ─────────────────────────────────
+        {
+            "id":            "gate_loaded_idle_median_v1",
+            "name":          "Campaign Start Gate from Loaded Idle",
+            "provenance":    "CALCULATED",
+            "layer":         "orchestration",
+            "confidence":    0.9,
+            "description":   (
+                "Loaded idle = median of fresh hottest-sensor readings over a measure window "
+                "after a settle period, with the model server loaded and idle. Gate = "
+                "min(idle + margin, guard start cap); a batch starts only after the hottest "
+                "reading stays at or below the gate for the hold time."
+            ),
+            "formula_latex": r"T_{gate} = \min(\tilde{T}_{idle} + m,\ T_{cap})",
+            "parameters":    {"settle_s": 300, "measure_s": 600, "interval_s": 5, "margin_c": 3, "hold_s": 120, "fresh_max_s": 5},
+        },
         # ── Measurement Boundary v2: four boundary reads ─────────────────────────
         {
             "id":            "measurement_boundary_v2",
