@@ -59,6 +59,20 @@ direct silicon temperature via MSR thermal registers (unavailable on ARM).
 
 ---
 
+### Dead zone quality rule (dead_zone_v1)
+
+A powered chip never reads at or below 1.0 °C. A zone sample at or below
+`DEAD_ZONE_MAX_C = 1.0` is stored with `quality_flag = 'OUT_OF_RANGE'` and
+`invalid_reason` starting `DEAD_ZONE`, and is never treated as VALID. This
+catches unwired or broken ACPI zones such as sensors reporting 0.1 °C or
+exactly 0.0 °C on the Intel i7-1165G7 platform (x86_64). Readings above the
+threshold follow the existing range rule unchanged.
+
+Known limitation: a zone stuck at a plausible constant value (for example a
+fixed 20.0 °C platform aggregate) passes this rule. Detecting it needs a
+whole-run check, which is not implemented yet; such zones are not used for
+the CPU temperature, which reads only CPU_PACKAGE and SOC roles.
+
 ## cooling_sysfs_v1
 
 **Source:** `/sys/class/thermal/cooling_device*/cur_state` (Linux sysfs)

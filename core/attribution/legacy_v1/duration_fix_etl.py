@@ -466,7 +466,7 @@ def fix_run_with_pretask(
         rapl_t1_uj = _pkg_uj(rapl_at_t1)
         if rapl_t1_uj is not None and rapl_after_uj is not None:
             post_task_energy_uj = rapl_after_uj - rapl_t1_uj
-        # 45.10 bugs 3/8 (method four_boundary_pre_v1): pre = C(t0) - C(before), as
+        # 45.10 bugs 3/8 (restores the measurement_boundary_v2 rule): pre = C(t0) - C(before), as
         # post above. The resolver's attributed pre was scaled, so the three windows
         # did not add up to the counter span. C(t0) is stored on the run at insert.
         _t0_row = cursor.execute(

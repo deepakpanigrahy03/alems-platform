@@ -387,6 +387,31 @@ Post-v9 new runs:
 
 ---
 
+### Pre window rule restored (Intel x86_64 platforms)
+
+The pre window must equal C(t0) − C(before), as the Measurement Boundary v2
+rule states. One later correction step replaced it with an attributed value
+on RAPL platforms, about 3.3% below the counter difference, so
+pre + task + post fell 42 to 62 mJ short of C(after) − C(before) on every
+run of the Intel i7-1165G7 platform (x86_64). Task and post were correct.
+
+From commit b6b47c7 the pre window is again C(t0) − C(before) whenever both
+reads exist; a counter that goes backwards leaves it NULL. Stored runs keep
+their values (stored data is never changed). To tell them apart, compare the
+stored pre with the counter difference:
+
+```sql
+SELECT run_id,
+       pre_task_energy_uj - (rapl_at_t0_uj - rapl_before_pretask_uj) AS pre_minus_counter_uj
+FROM runs
+WHERE rapl_at_t0_uj IS NOT NULL AND rapl_before_pretask_uj IS NOT NULL
+ORDER BY run_id DESC LIMIT 10;
+```
+
+Zero means the rule held for that run; a negative value marks a run stored
+before the correction. The NVIDIA Grace GB10 (aarch64) platform computes pre
+as the remainder of the span and was never affected.
+
 ## Impact on Downstream Metrics
 
 | Metric | Pre-v9 (wrong) | Post-v9 (correct) |
