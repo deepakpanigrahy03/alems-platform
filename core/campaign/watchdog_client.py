@@ -146,3 +146,185 @@ class FileWatchdogClient(WatchdogClient):
     def beat(self, heartbeat):
         self.heartbeat_counter += 1
         atomic_write_json(self._p("runner_heartbeat.json"), dict(heartbeat, counter=self.heartbeat_counter))
+
+
+# ---------------------------------------------------------------------------
+# HeatguardClient: every plan runs under `heatguard run` (spec 46.12).
+# heatguard is the circuit breaker; A-LEMS still runs and measures the goals.
+# No temperature numbers live here: heatguard owns the levels per machine.
+# ---------------------------------------------------------------------------
+import logging
+import shutil
+import signal
+import subprocess
+
+_hg_log = logging.getLogger(__name__)
+
+# heatguard exit codes (heatguard >= 0.4.0.dev10, docs/INTERFACE.md)
+HG_DONE = 0
+HG_HEAT_STOP = 77          # heat stop, machine confirmed idle: cool, gate, resume
+HG_SENSOR_LOSS = 78        # no trustworthy temperature: never restart automatically
+HG_IDLE_UNCONFIRMED = 79   # heat stop, workload may still be active: human review
+HG_MEMORY_LOW = 80         # free memory under heatguard's floor: human review
+HG_HARD_CEILING = 81       # hard ceiling crossed: human review before anything else
+SEQ_NOTHING_RAN = 4        # alems sequence: no treatment step completed
+TAIL_LINES = 50            # output lines kept with every stop record
+STOP_GRACE_S = 60.0        # how long a runner stop waits before killing the group
+
+# Exit codes that must never auto restart, with the plain reason journalled.
+HOLD_CODES = {
+    HG_SENSOR_LOSS: "sensor loss (heatguard 78): no trustworthy temperature",
+    HG_IDLE_UNCONFIRMED: "heat stop but idle not confirmed (heatguard 79): workload may still run",
+    HG_MEMORY_LOW: "memory low (heatguard 80)",
+    HG_HARD_CEILING: "hard ceiling reached (heatguard 81)",
+    SEQ_NOTHING_RAN: "nothing ran (alems sequence exit 4): restarting would fail the same way",
+}
+
+
+def tail_lines(path, n=TAIL_LINES):
+    # type: (Optional[str], int) -> List[str]
+    """Last n lines of a text file; [] when unreadable (logged by the caller)."""
+    if not path or not os.path.exists(path):
+        return []
+    try:
+        with open(path, errors="replace") as f:
+            return f.read().splitlines()[-n:]
+    except OSError as e:
+        _hg_log.warning("cannot read workload output %s: %s", path, e)
+        return []
+
+
+class HeatguardClient(WatchdogClient):
+    """
+    Runs each workload as `heatguard run ... -- <command>` and maps heatguard's
+    exit codes onto the runner's workload states. guard_off=True runs the command
+    bare (tests only; the CLI refuses it on machines that require a guard).
+    """
+
+    def __init__(self, heatguard_bin="heatguard", guard_off=False, popen=subprocess.Popen):
+        self.bin, self.guard_off, self._popen = heatguard_bin, guard_off, popen
+        self.log_dir = None          # type: Optional[str]  # set by the CLI once the run folder exists
+        self.proc = None             # type: Any
+        self.starts = 0
+        self.last_stop = "first start"
+        self._acks = {}              # type: Dict[str, Ack]
+
+    def available(self):
+        # type: () -> bool
+        """True when the guard can run: heatguard on PATH, or guard_off."""
+        return self.guard_off or shutil.which(self.bin) is not None
+
+    def wrap(self, command):
+        # type: (List[str]) -> List[str]
+        """The full command line. Only behaviour switches, never temperature levels."""
+        if self.guard_off:
+            return list(command)
+        return [self.bin, "run", "--set", "after_heat_stop=return", "--set", "start_gate=false",
+                "--"] + list(command)
+
+    def _log_path(self):
+        # type: () -> Optional[str]
+        return os.path.join(self.log_dir, "workload_output.log") if self.log_dir else None
+
+    def _open_log(self):
+        # type: () -> Any
+        """Append (never overwrite) and write one header per start or restart."""
+        path = self._log_path()
+        if not path:
+            return subprocess.DEVNULL
+        os.makedirs(self.log_dir, exist_ok=True)
+        f = open(path, "a")
+        f.write("=== start %d at %s; previous stop: %s ===\n"
+                % (self.starts, time.strftime("%Y-%m-%dT%H:%M:%S"), self.last_stop))
+        f.flush()
+        return f
+
+    def send(self, command_type, command_id, campaign_run_id, session_id, args):
+        # type: (str, str, str, Optional[int], Dict[str, Any]) -> Optional[Ack]
+        """Start, stop or acknowledge. resume is a no-op here: the runner then sends supervise
+        with `alems sequence --resume`, so the restart is one code path."""
+        if command_type == "supervise":
+            ack = self._start(command_id, args)
+        elif command_type == "stop":
+            ack = self._stop_group(command_id)
+        else:
+            ack = Ack(command_id, "done", "heatguard", None, None)
+        self._acks[command_id] = ack
+        return ack
+
+    def _start(self, command_id, args):
+        # type: (str, Dict[str, Any]) -> Ack
+        if self.proc is not None and self.proc.poll() is None:
+            return Ack(command_id, "refused", "heatguard", None, "a workload is already running")
+        self.starts += 1
+        env = dict(os.environ, **(args.get("env") or {}))   # carries the machine lock token
+        out = self._open_log()
+        # start_new_session: a stop signal reaches heatguard and every child it started
+        self.proc = self._popen(self.wrap(args["command"]), env=env, stdout=out,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        return Ack(command_id, "accepted", "heatguard", self.starts, " ".join(self.wrap(args["command"])))
+
+    def _stop_group(self, command_id):
+        # type: (str) -> Ack
+        """Runner requested stop: SIGTERM the group, then SIGKILL after the grace period."""
+        if self.proc is None or self.proc.poll() is not None:
+            return Ack(command_id, "done", "heatguard", None, "nothing running")
+        try:
+            os.killpg(self.proc.pid, signal.SIGTERM)
+            self.proc.wait(timeout=STOP_GRACE_S)
+        except subprocess.TimeoutExpired:
+            _hg_log.warning("workload ignored SIGTERM for %.0f s; killing its process group", STOP_GRACE_S)
+            os.killpg(self.proc.pid, signal.SIGKILL)
+            self.proc.wait()
+        except OSError as e:
+            return Ack(command_id, "refused", "heatguard", None, "stop failed: %s" % e)
+        self.last_stop = "runner stop"
+        return Ack(command_id, "done", "heatguard", None, "stopped")
+
+    def outcome(self, command_id):
+        # type: (str) -> Optional[Ack]
+        return self._acks.get(command_id)
+
+    def status(self):
+        # type: () -> Dict[str, Any]
+        """Workload state from the process exit code (heatguard's final word on why)."""
+        base = {"state": "heatguard", "start_conditions_met": True, "hottest_c": _hottest()}
+        if self.proc is None:
+            return dict(base, workload=WORKLOAD_NONE)
+        code = self.proc.poll()
+        if code is None:
+            return dict(base, workload=WORKLOAD_RUNNING)
+        return dict(base, **self._classify(code))
+
+    def _classify(self, code):
+        # type: (int) -> Dict[str, Any]
+        tail = "\n".join(tail_lines(self._log_path()))
+        if code == HG_HEAT_STOP:
+            self.last_stop = "heat stop (77)"
+            return {"workload": WORKLOAD_STOPPED_THERMAL, "exit_code": code,
+                    "reason": "heat stop (heatguard 77)\n" + tail}
+        if code in HOLD_CODES:
+            self.last_stop = HOLD_CODES[code]
+            return {"workload": WORKLOAD_PAUSED, "exit_code": code, "reason": HOLD_CODES[code] + "\n" + tail}
+        self.last_stop = "exit %s" % code
+        return {"workload": WORKLOAD_EXITED, "exit_code": code, "reason": "exit %s\n%s" % (code, tail)}
+
+    def events_since(self, seq):
+        # type: (int) -> List[Dict[str, Any]]
+        return []    # heatguard keeps its own event log and report_*.txt
+
+    def beat(self, heartbeat):
+        # type: (Dict[str, Any]) -> None
+        return None  # no separate watchdog process to tell
+
+
+def _hottest():
+    # type: () -> Optional[float]
+    """Hottest reading from heatguard, None when unavailable (never a made-up number)."""
+    try:
+        from heatguard import api
+        r = api.hottest_now()
+        return r.get("hottest_c") if isinstance(r, dict) else r
+    except Exception as e:  # heatguard not importable or no sensor: status shows NULL
+        _hg_log.debug("heatguard hottest_now unavailable: %s", e)
+        return None

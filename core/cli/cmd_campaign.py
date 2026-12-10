@@ -130,12 +130,7 @@ def _build(a, sandbox):
         cfg = cf.load_campaign(a.campaign_file, sandbox)
     except cf.CampaignFileError as e:
         raise SystemExit("campaign refused: %s" % e)
-    if not a.watchdog_dir:
-        raise SystemExit("campaign refused: no watchdog state folder (--watchdog-dir or %s)" % WATCHDOG_DIR_ENV)
-    client = FileWatchdogClient(os.path.expanduser(a.watchdog_dir))
-    if not client.available():
-        raise SystemExit("campaign refused: no workload watchdog is running in %s; start the watchdog service first"
-                         % a.watchdog_dir)
+    client = _make_client(a, cfg)   # settings.guard: heatguard (default), watchdog, none
     plat = ck.current_platform()
     checks, refusals = ck.build_checks(["thermal"] + cfg["checks"], plat, _machine_caps(client), tuple(a.drop_check))
     if refusals:
@@ -148,6 +143,8 @@ def _build(a, sandbox):
     run_id = a.run_id or "%s-%s-%s" % (cfg["campaign"], time.strftime("%Y%m%dT%H%M%S"), uuid.uuid4().hex[:6])
     art = _art_dir(sandbox)
     snap_dir = os.path.join(art, run_id, "snapshot")
+    if hasattr(client, "log_dir"):
+        client.log_dir = os.path.join(art, run_id)   # workload_output.log, appended per start
     manifest = _snapshot(cf, cfg, snap_dir, a, plat)
     journal = Journal(os.path.join(art, "%s.jsonl" % run_id), run_id)
     store_path, factory = _store_writer_factory()
@@ -257,3 +254,65 @@ def handle_campaign(argv):
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# ---------------------------------------------------------------------------
+# Guard selection (spec 46.12): heatguard by default; the file watchdog kept for
+# older campaigns; none only for tests and never where heatguard requires a guard.
+# ---------------------------------------------------------------------------
+GUARDS = ("heatguard", "watchdog", "none")
+HEATGUARD_PIN = "heatguard>=0.4.0.dev10"
+
+
+def _make_client(a, cfg):
+    # type: (Any, Dict[str, Any]) -> Any
+    """Build the workload client named by settings.guard, or refuse with the fix."""
+    from core.campaign.watchdog_client import FileWatchdogClient, HeatguardClient
+    guard = (cfg.get("settings") or {}).get("guard", "heatguard")
+    if guard not in GUARDS:
+        raise SystemExit("campaign refused: settings.guard must be one of %s" % ", ".join(GUARDS))
+    if guard == "watchdog":
+        return _file_watchdog(a, FileWatchdogClient)
+    if guard == "none":
+        if _guard_required():
+            raise SystemExit("campaign refused: guard: none is not allowed on this machine")
+        _log("WARNING: settings.guard is none: plans run with no thermal guard (tests only)")
+        return HeatguardClient(guard_off=True)
+    client = HeatguardClient()
+    if not client.available():
+        raise SystemExit("campaign refused: settings.guard is heatguard but heatguard is not installed; "
+                         "pip install '%s'" % HEATGUARD_PIN)
+    _log("guard: heatguard levels %s" % _heatguard_levels())
+    return client
+
+
+def _file_watchdog(a, cls):
+    # type: (Any, Any) -> Any
+    """The original watchdog path, unchanged."""
+    if not a.watchdog_dir:
+        raise SystemExit("campaign refused: no watchdog state folder (--watchdog-dir or %s)" % WATCHDOG_DIR_ENV)
+    client = cls(os.path.expanduser(a.watchdog_dir))
+    if not client.available():
+        raise SystemExit("campaign refused: no workload watchdog is running in %s; start the watchdog service first"
+                         % a.watchdog_dir)
+    return client
+
+
+def _heatguard_levels():
+    # type: () -> Any
+    """heatguard's own levels for this machine, with provenance; None when unreadable."""
+    try:
+        from heatguard import api
+        return api.levels()
+    except Exception as e:  # logged; the run itself still uses heatguard's defaults
+        _log("heatguard levels unavailable: %s" % e)
+        return None
+
+
+def _guard_required():
+    # type: () -> bool
+    """GB10 always needs a guard (it powers off near 95 C). Unknown platform: fail closed."""
+    levels = _heatguard_levels()
+    if not isinstance(levels, dict):
+        return True
+    return "gb10" in str(levels.get("platform", "")).lower()
