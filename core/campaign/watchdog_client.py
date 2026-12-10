@@ -219,8 +219,10 @@ class HeatguardClient(WatchdogClient):
         """The full command line. Only behaviour switches, never temperature levels."""
         if self.guard_off:
             return list(command)
-        return [self.bin, "run", "--set", "after_heat_stop=return", "--set", "start_gate=false",
-                "--"] + list(command)
+        sets = ["--set", "after_heat_stop=return", "--set", "start_gate=false"]
+        for k, v in sorted((getattr(self, "overrides", None) or {}).items()):
+            sets += ["--set", "%s=%s" % (k, v)]   # acceptance tests only; journalled by the CLI
+        return [self.bin, "run"] + sets + ["--"] + list(command)
 
     def _log_path(self):
         # type: () -> Optional[str]

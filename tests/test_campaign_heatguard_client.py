@@ -67,3 +67,10 @@ def test_guard_off_runs_bare(tmp_path):
     c = _client(tmp_path, guard_off=True)
     _start(c)
     assert FakeProc.last.cmd == ["alems", "sequence", "p.yaml"] and c.available()
+
+
+def test_overrides_become_sets(tmp_path):
+    c = _client(tmp_path)
+    c.overrides = {"stop_c": 60}
+    _start(c)
+    assert "stop_c=60" in FakeProc.last.cmd and FakeProc.last.cmd.index("--") > FakeProc.last.cmd.index("stop_c=60")

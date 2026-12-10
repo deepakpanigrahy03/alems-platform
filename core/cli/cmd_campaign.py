@@ -279,6 +279,9 @@ def _make_client(a, cfg):
         _log("WARNING: settings.guard is none: plans run with no thermal guard (tests only)")
         return HeatguardClient(guard_off=True)
     client = HeatguardClient()
+    client.overrides = dict((cfg.get("settings") or {}).get("heatguard_overrides") or {})
+    if client.overrides:
+        _log("WARNING: heatguard_overrides %s: test levels, not for paper data" % client.overrides)
     if not client.available():
         raise SystemExit("campaign refused: settings.guard is heatguard but heatguard is not installed; "
                          "pip install '%s'" % HEATGUARD_PIN)
