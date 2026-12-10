@@ -466,6 +466,18 @@ def fix_run_with_pretask(
         rapl_t1_uj = _pkg_uj(rapl_at_t1)
         if rapl_t1_uj is not None and rapl_after_uj is not None:
             post_task_energy_uj = rapl_after_uj - rapl_t1_uj
+        # 45.10 bugs 3/8 (method four_boundary_pre_v1): pre = C(t0) - C(before), as
+        # post above. The resolver's attributed pre was scaled, so the three windows
+        # did not add up to the counter span. C(t0) is stored on the run at insert.
+        _t0_row = cursor.execute(
+            "SELECT rapl_at_t0_uj FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        _t0_uj = _t0_row[0] if _t0_row else None
+        if _t0_uj is not None and rapl_before_uj is not None:
+            if _t0_uj >= rapl_before_uj:
+                pre_task_energy_uj = int(_t0_uj - rapl_before_uj)
+            else:  # counter wrap or reset: keep NULL rather than a wrong number
+                logger.warning("run %s: C(t0) < C(before), pre window left NULL", run_id)
+                pre_task_energy_uj = None
         pre_task_duration_ns = pre_result.duration_ns    if pre_result  else int(pre_task_duration_sec * 1e9)
         post_task_duration_ns = post_result.duration_ns  if post_result else int(post_task_duration_sec * 1e9)
 
