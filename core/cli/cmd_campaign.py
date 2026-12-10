@@ -37,6 +37,8 @@ def _parser():
     r.add_argument("--watchdog-dir", default=os.environ.get(WATCHDOG_DIR_ENV),
                    help="state folder of the running watchdog service (or %s)" % WATCHDOG_DIR_ENV)
     r.add_argument("--detach", action="store_true", help="leave the terminal; closing it never stops the campaign")
+    r.add_argument("--dry-run", action="store_true", help="check every plan, server and the guard; start nothing")
+    r.add_argument("--start-at", type=int, default=None, metavar="N", help="begin at step N (1 based)")
     s = sub.add_parser("status", help="show the latest campaign status")
     s.add_argument("--sandbox", default=None)
     return p
@@ -130,6 +132,11 @@ def _build(a, sandbox):
         cfg = cf.load_campaign(a.campaign_file, sandbox)
     except cf.CampaignFileError as e:
         raise SystemExit("campaign refused: %s" % e)
+    if getattr(a, "dry_run", False):
+        raise SystemExit(_dry_run(cfg))   # before the lock: a dry run never holds the machine
+    skipped = _apply_start_at(cfg, getattr(a, "start_at", None))
+    if skipped:
+        _log("--start-at %s: skipping %s" % (a.start_at, ", ".join(skipped)))
     client = _make_client(a, cfg)   # settings.guard: heatguard (default), watchdog, none
     plat = ck.current_platform()
     checks, refusals = ck.build_checks(["thermal"] + cfg["checks"], plat, _machine_caps(client), tuple(a.drop_check))
@@ -319,3 +326,69 @@ def _guard_required():
     if not isinstance(levels, dict):
         return True
     return "gb10" in str(levels.get("platform", "")).lower()
+
+
+# ---------------------------------------------------------------------------
+# --dry-run and --start-at (spec 46.12 §3.7). The dry run checks everything a
+# run would need and starts nothing: no lock taken, no store writes, no server.
+# ---------------------------------------------------------------------------
+import subprocess as _sp
+import sys as _sys
+
+
+def _dry_guard(cfg):
+    # type: (Dict[str, Any]) -> List[tuple]
+    """(ok, line) for the guard: installed, platform known, start cap present."""
+    guard = (cfg.get("settings") or {}).get("guard", "heatguard")
+    if guard != "heatguard":
+        return [(guard in GUARDS, "guard: %s" % guard)]
+    from core.campaign.watchdog_client import HeatguardClient
+    if not HeatguardClient().available():
+        return [(False, "guard: heatguard not installed (pip install '%s')" % HEATGUARD_PIN)]
+    lv = _heatguard_levels() or {}
+    known = lv.get("platform") not in (None, "generic") and lv.get("start_cap_c") is not None
+    why = "" if known else "  <- install the heatguard platform package for this machine"
+    return [(known, "guard: heatguard platform %s stop %s ceiling %s start cap %s%s"
+             % (lv.get("platform"), lv.get("stop_c"), lv.get("hard_ceiling_c"), lv.get("start_cap_c"), why))]
+
+
+def _dry_step(step):
+    # type: (Dict[str, Any]) -> tuple
+    """(ok, line) for one step. Plans are checked by the sequencer's own dry run."""
+    kind = step["kind"]
+    if kind == "plan":
+        p = _sp.run([_sys.executable, "-m", "core.cli.main", "sequence", step["plan"], "--dry-run"],
+                    stdout=_sp.PIPE, stderr=_sp.STDOUT, universal_newlines=True)
+        last = (p.stdout.strip().splitlines() or ["(no output)"])[-1]
+        return p.returncode == 0, "%s plan %s: %s" % (step["step_id"], step["plan_given"], last)
+    if kind == "server":
+        return True, "%s server %s %s (checked or started at run time)" % (step["step_id"], step["engine"], step["model"])
+    if kind == "calibrate_gate":
+        return True, "%s calibrate_gate settle %ss measure %ss" % (step["step_id"], step["settle_s"], step["measure_s"])
+    return True, "%s wait %s" % (step["step_id"], step.get("seconds") or "until checks")
+
+
+def _dry_run(cfg):
+    # type: (Dict[str, Any]) -> int
+    """Print one OK/FAIL line per check; return 0 when all pass, else 2. Starts nothing."""
+    from core.campaign.lock import MachineLock
+    results = _dry_guard(cfg) + [_dry_step(s) for s in cfg["steps"]]
+    holder = MachineLock().read_holder()
+    results.append((True, "machine lock: last holder %s (taken only at run time)" % (holder or "none")))
+    for ok, line in results:
+        _log("%s  %s" % ("OK  " if ok else "FAIL", line))
+    bad = sum(1 for ok, _ in results if not ok)
+    _log("dry run: %s" % ("all OK, nothing started" if not bad else "%d FAIL, nothing started" % bad))
+    return 0 if not bad else 2
+
+
+def _apply_start_at(cfg, n):
+    # type: (Dict[str, Any], Optional[int]) -> List[str]
+    """Drop steps before step n (1 based). Returns the skipped step ids for the log."""
+    if not n:
+        return []
+    if n < 1 or n > len(cfg["steps"]):
+        raise SystemExit("campaign refused: --start-at %s is outside 1..%d" % (n, len(cfg["steps"])))
+    skipped = [s["step_id"] for s in cfg["steps"][:n - 1]]
+    cfg["steps"] = cfg["steps"][n - 1:]
+    return skipped
