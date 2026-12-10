@@ -430,7 +430,7 @@ print(resolve_store())
         _python_cli sandbox doctor "$@"
         exit $?
         ;;
-    lock|sandbox|engine|plugins|sequence|profile|thermal|show|rescore)
+    campaign|lock|sandbox|engine|plugins|sequence|profile|thermal|show|rescore)
         _python_cli "$CMD" "$@"
         exit $?
         ;;
@@ -519,6 +519,10 @@ print(resolve_store())
         echo "  Engine commands:"
         echo "    alems engine list                 — list registered engines"
         echo "    alems engine register <path>      — register an engine"
+        echo ""
+        echo "  Campaign commands:"
+        echo "    alems campaign run <file>         — run plans in order under heatguard (--dry-run, --start-at N)"
+        echo "    alems campaign status             — current step, state, restarts, hottest reading"
         echo ""
         echo "  Validation commands:"
         echo "    alems validate integrity          — experiment integrity check"
