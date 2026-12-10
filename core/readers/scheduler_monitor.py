@@ -400,6 +400,13 @@ class SchedulerMonitor(SchedulerMonitorABC):
                 parts = f.read().split()
             return int(parts[13]) + int(parts[14]), int(parts[14])
         except Exception:
+            pass
+        try:
+            import psutil
+            t = psutil.Process(pid).cpu_times()
+            return int((t.user + t.system) * 100), int(t.system * 100)
+        except Exception as exc:  # unknown stays NULL (MIC-1), with the reason logged
+            logger.debug("process ticks unavailable for pid %s: %s", pid, exc)
             return None, None
 
     def _read_proc_ticks(self, pid: int) -> int:
@@ -411,7 +418,9 @@ class SchedulerMonitor(SchedulerMonitorABC):
                 parts = f.read().split()
             return int(parts[13]) + int(parts[14])  # utime + stime
         except Exception:
-            return None
+            pass
+        total, _stime = self._read_proc_times(pid)  # same psutil fallback (45.10 bug 2)
+        return total
         
     def reset_interrupt_samples(self):
         """Clear interrupt samples buffer for new run."""

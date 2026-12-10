@@ -444,7 +444,9 @@ class ReaderFactory:
                 )
                 return winner_cls(config)
         except NoAdapterError:
-            logger.warning(
+            # 45.10: ARM CPUs (Grace, Apple) have no MSRs, so the fallback is expected there
+            _arm = __import__("platform").machine().lower() in ("aarch64", "arm64")
+            (logger.info if _arm else logger.warning)(
                 "ReaderFactory[msr]: no real reader for caps=%s "
                 "— falling back to DummyMSRReader (LIMITED mode)", caps,
             )
