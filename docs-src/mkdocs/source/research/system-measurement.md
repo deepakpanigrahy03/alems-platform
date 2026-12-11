@@ -468,3 +468,11 @@ ORDER BY a.run_id DESC LIMIT 20;
 **Engine configuration layers.** No engine name, port or path is held in platform code. The engine plugin declares its process traits (worker process pattern, server process pattern, single process); the provider's `serving_engine` block in models.yaml names the engine type and serve script and can override any trait; `~/.alemsrc` supplies machine paths (`ALEMS_AI_STACK`, `ALEMS_SERVE_LOG_DIR`), the measured GPU (`ALEMS_GPU_INDEX`), the snapshot interval (`ALEMS_SERVING_SNAPSHOT_INTERVAL_S`) and endpoint overrides (`ALEMS_<TYPE>_ENGINE_URL`). A new engine needs a plugin and a provider block, no core change.
 
 **Known limitations:** driver load time unavailable on GB10; GPU busy time counts measured windows only; servers started without the serve scripts have no start record and NULL server age.
+
+### Boot time on macOS
+
+`time_since_boot_s` uses `/proc/stat` (btime) on Linux. macOS has no `/proc`,
+so the boot time comes from the kernel's `kern.boottime` (via `sysctl`).
+When neither source is readable the value stays NULL with a logged reason,
+never 0. For in-process model providers there is no separate server, so the
+server start time is expected to be NULL.
