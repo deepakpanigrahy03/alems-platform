@@ -48,6 +48,12 @@ def _log(msg):
     print("[%s] campaign: %s" % (time.strftime("%H:%M:%S"), msg), flush=True)
 
 
+
+def _caller_cwd():
+    # type: () -> str
+    """The folder the user ran alems from: scripts/alems cd's into the platform folder first."""
+    return os.environ.get("ALEMS_CALLER_CWD") or os.getcwd()
+
 def _art_dir(sandbox):
     # type: (str) -> str
     return os.path.join(os.path.realpath(sandbox), "artifacts", "campaign")
@@ -129,7 +135,7 @@ def _build(a, sandbox):
     from core.campaign.watchdog_client import FileWatchdogClient
 
     try:
-        cfg = cf.load_campaign(a.campaign_file, sandbox)
+        cfg = cf.load_campaign(os.path.join(_caller_cwd(), a.campaign_file), sandbox)
     except cf.CampaignFileError as e:
         raise SystemExit("campaign refused: %s" % e)
     if getattr(a, "dry_run", False):
@@ -217,7 +223,7 @@ def _record_run(journal, store, cfg, run_id, snap_dir, manifest, a, lock):
 def cmd_status(a):
     # type: (Any) -> int
     """Print the newest status file and the last journal lines."""
-    art = _art_dir(a.sandbox or os.getcwd())
+    art = _art_dir(a.sandbox or _caller_cwd())
     files = sorted(glob.glob(os.path.join(art, "*.status.json")), key=os.path.getmtime)
     if not files:
         print("no campaign status in %s" % art)
@@ -240,7 +246,7 @@ def main(argv=None):
     if a.action != "run":
         _parser().print_help()
         return 2
-    sandbox = a.sandbox or os.getcwd()
+    sandbox = a.sandbox or _caller_cwd()
     runner, lock = _build(a, sandbox)
     if a.detach:
         _log("detaching; status: alems campaign status --sandbox %s" % sandbox)
