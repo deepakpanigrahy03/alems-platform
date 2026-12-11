@@ -70,5 +70,19 @@ def sequence_command(plan_abs, session_id, session_status):
     # type: (str, Optional[int], Optional[str]) -> list
     """`alems sequence <plan>` for a new session, or `--resume` for a session still marked running."""
     if session_id is not None and session_status == "running":
-        return ["alems", "sequence", "--resume", str(session_id)]
-    return ["alems", "sequence", os.path.realpath(plan_abs)]
+        return [engine_launcher(), "sequence", "--resume", str(session_id)]
+    return [engine_launcher(), "sequence", os.path.realpath(plan_abs)]
+
+
+def engine_launcher():
+    # type: () -> str
+    """
+    The engine's own launcher (scripts/alems) by full path.
+
+    A campaign child runs in the background under heatguard: it has no shell
+    functions, and PATH may hold a different `alems` first. Falls back to the bare
+    name only when the launcher file is missing (an install without scripts/).
+    """
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    path = os.path.join(root, "scripts", "alems")
+    return path if os.path.isfile(path) else "alems"

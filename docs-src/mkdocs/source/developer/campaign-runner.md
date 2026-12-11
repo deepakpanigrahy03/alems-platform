@@ -107,6 +107,70 @@ alems campaign status
 alems campaign run campaigns/example_campaign.yaml --run-id <run id from status>   # continue after a crash
 ```
 
+## Heatguard guard and start gate
+
+Every plan step runs under heatguard when `settings.guard` is `heatguard` (the
+default). heatguard is the circuit breaker; the campaign runner decides what runs.
+The runner passes no temperature levels: each machine's stop, warning, ceiling and
+start cap come from heatguard (`heatguard levels`), and are written to the journal
+(`levels_logged`) before every batch.
+
+```
+alems campaign run <file>
+  └─ heatguard run --set after_heat_stop=return --set start_gate=false -- alems sequence <plan>
+```
+
+| `settings.guard` | Behaviour |
+|---|---|
+| `heatguard` (default) | plans run under heatguard; refused if heatguard is not installed |
+| `watchdog` | the file based watchdog protocol below, unchanged |
+| `none` | no thermal guard, for tests only; refused when heatguard reports a platform that requires a guard (NVIDIA Grace GB10) or cannot report one |
+
+**Exit codes and what the runner does**
+
+| heatguard exit | Meaning | Runner |
+|---|---|---|
+| 0 | done | completion from the session state |
+| 77 | heat stop, machine idle | counted as a thermal interruption; cool to `resume_max_c`, pass the gate, resume |
+| 78 | sensor loss | campaign paused for review |
+| 79 | heat stop, idle not confirmed | campaign paused for review |
+| 80 | memory low | campaign paused for review |
+| 81 | hard ceiling | campaign paused for review |
+| 4 (from `alems sequence`) | nothing ran | campaign paused for review |
+| other | the batch failed by itself | failure recovery under `retries` |
+
+The workload output is appended to `workload_output.log` in the campaign run
+folder, with one header line per start giving the start number, time and the
+previous stop. Every stop record in the journal carries the exit code and the
+last 50 output lines.
+
+**Start gate**
+
+A `calibrate_gate` step measures the loaded idle (model server running, no
+requests) for the plans that follow; see the method
+[Start Gate from Loaded Idle](../research/safety-guard.md#gate-loaded-idle-median-v1).
+Before every launch and resume the runner waits until the hottest fresh reading
+stays at or below the gate for `hold_s`. It journals `gate_wait` every minute,
+`gate_warning` once after 30 minutes, and never times out unless
+`max_gate_wait_s` is set (then the campaign is paused for review).
+
+```yaml
+settings:
+  guard: heatguard
+  gate: calibrated        # or a number in C (logged as manual), or omit: heatguard start cap
+  margin_c: 3
+  hold_s: 120
+steps:
+  - server: {engine: vllm, model: <model>}
+  - calibrate_gate: {settle_s: 300, measure_s: 600, interval_s: 5}
+  - plan: plans/<plan>.yaml
+retries: {per_plan: 2, per_campaign: 5}
+thermal: {max_interruptions: 3}
+```
+
+Not yet implemented: the `recalibrate` gate policy (only `hold`), and detection
+of unrelated desktop load during calibration. Calibrate with the desktop quiet.
+
 ## Known Limitations
 
 - **Server start and stop**: the runner verifies and drains servers, but engine start and stop

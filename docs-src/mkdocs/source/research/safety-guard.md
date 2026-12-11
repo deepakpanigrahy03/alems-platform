@@ -165,6 +165,41 @@ ORDER BY r.run_id;
 4. The host log `alems.jsonl` in the log directory holds one line per event with the same `event_id`.
 5. `python scripts/test_exp_integrity.py --latest` reports the safety guard checks.
 
+## Start Gate from Loaded Idle { #gate-loaded-idle-median-v1 }
+
+**Method ID:** `gate_loaded_idle_median_v1`
+
+With a model server loaded, the machine does not return to true idle, and the
+loaded idle differs between serving engines. The campaign runner therefore
+measures it instead of using a fixed number, so sessions of one engine start
+from the same thermal state.
+
+1. Settle for `settle_s` (default 300 s) with the server loaded and no requests.
+2. Read the hottest sensor through heatguard (`api.hottest_now()`) every
+   `interval_s` (default 5 s) for `measure_s` (default 600 s). Readings older
+   than 5 s are treated as missing.
+3. Loaded idle = median of the fresh readings; the spread (max − min) and the
+   number of readings are recorded. Calibration fails, and the campaign is paused
+   for review, when more readings are missing than present.
+4. Gate = min(loaded idle + `margin_c`, `start_cap_c`), where `start_cap_c` is
+   heatguard's loosest allowed start for the platform. A manual gate is also
+   capped by `start_cap_c`.
+
+The calibration result (`gate_calibrated`) and the decided gate (`gate_decided`,
+with its source) are stored in `campaign_events`.
+
+Confidence 0.9: the median of about 120 readings is robust to sensor noise, but
+the reference assumes the desktop is otherwise quiet; unrelated load during the
+measurement raises it. It would reach 1.0 with load detection during calibration.
+
+**Query: gates used in a campaign run**
+
+```sql
+SELECT seq, kind, reason, raw_json FROM campaign_events
+WHERE kind IN ('gate_calibrated', 'gate_decided', 'gate_warning')
+ORDER BY seq;
+```
+
 ## Known Limitations
 
 - **No in-run intervention**: the guard never interrupts a run; a run that heats past the stop level completes, and only the next run waits.

@@ -92,6 +92,8 @@ class CampaignRunner(object):
             return self._run_plan(step)
         if kind == "server":
             return self._run_server(step)
+        if kind == "calibrate_gate":
+            return self._run_calibrate(step)
         return self._run_wait(step)
 
     def finish(self, state, reason):
@@ -215,6 +217,9 @@ class CampaignRunner(object):
             reason = self._wait_before()
             if reason:
                 return "stopped", reason
+            reason = self._gate_wait()   # heatguard campaigns: cool to resume level, then the start gate
+            if reason:
+                return "paused_for_review", reason
             sid, sstatus = self.sessions.latest_session(step["plan"], step["plan_given"])
             if not self.attach_running:
                 failed = self._launch(step, sid, sstatus)
@@ -401,3 +406,92 @@ class CampaignRunner(object):
                             "free_mem_pct": self.last_memory_pct, "hottest_c": ws.get("hottest_c"), "child_pid": ws.get("pid"),
                             "watchdog_state": ws.get("state"), "flags": sorted(self.flags), "wall": self.clock.wall()}
         self.status_writer(self.last_status)
+
+
+# ---------------------------------------------------------------------------
+# Start gate and calibration (spec 46.12). Attached to CampaignRunner below so
+# the class body keeps its original layout; gate.py holds the logic and tests.
+# Only active under settings.guard = heatguard; other guards keep the old path.
+# ---------------------------------------------------------------------------
+from core.campaign import gate as _gate
+
+
+def _hg_api(self):
+    # type: () -> Any
+    """heatguard.api when this campaign runs under heatguard, else None."""
+    if getattr(self.client, "guard_off", True) or not getattr(self.client, "bin", None):
+        return None
+    try:
+        from heatguard import api
+        return api
+    except ImportError as e:   # cmd_campaign already refused a missing heatguard
+        self.log("heatguard api unavailable: %s" % e)
+        return None
+
+
+def _note(self, kind, **fields):
+    # type: (str, Any) -> None
+    """Journal a gate event and show it in status."""
+    self.journal.append(kind, step_id=self.step_id, **fields)
+    self._status("%s: %s" % (kind, fields))
+    self.log("%s %s" % (kind, fields))   # visible in the campaign output, not only the journal
+
+
+def _gate_settings(self):
+    # type: () -> Dict[str, Any]
+    s = dict(_gate.GATE_DEFAULTS)
+    s.update({k: v for k, v in (self.cfg.get("settings") or {}).items()
+              if k in ("gate", "margin_c", "hold_s", "resume_hold_s", "gate_policy", "max_gate_wait_s")})
+    return s
+
+
+def _run_calibrate(self, step):
+    # type: (Dict[str, Any]) -> tuple
+    """calibrate_gate step: measure the loaded idle for the plans that follow."""
+    api = self._hg_api()
+    if api is None:
+        return "done", "calibrate_gate skipped: campaign not under heatguard"
+    res = _gate.calibrate(api, self.clock, step["settle_s"], step["measure_s"], step["interval_s"])
+    self.journal.append("gate_calibrated", step_id=self.step_id, **res)
+    self.log("gate_calibrated %s" % res)
+    if not res["ok"]:
+        return "paused_for_review", res["reason"]
+    self.calibrated_idle_c = res["idle_c"]
+    return "done", "loaded idle %.1f C (spread %.1f, n %d)" % (res["idle_c"], res["spread_c"], res["n"])
+
+
+def _gate_wait(self):
+    # type: () -> Optional[str]
+    """Before a launch: log levels, cool to resume level after a stop, then pass the gate."""
+    api = self._hg_api()
+    if api is None:
+        return None
+    try:
+        levels = api.levels()
+    except Exception as e:   # no levels: the gate cannot be decided, hold (fail closed)
+        return "heatguard levels unavailable: %s" % e
+    self.journal.append("levels_logged", step_id=self.step_id, levels=levels)
+    s = self._gate_settings()
+    if self.needs_resume and levels.get("resume_max_c") is not None:
+        why = _gate.wait_for(api, self.clock, float(levels["resume_max_c"]), s["resume_hold_s"],
+                             self._note, s.get("max_gate_wait_s"))
+        if why:
+            return why
+    manual = s.get("gate") if isinstance(s.get("gate"), (int, float)) else None
+    if s.get("gate") is None:
+        manual = levels.get("start_cap_c")   # no gate chosen: heatguard's own start cap
+    idle = getattr(self, "calibrated_idle_c", None)
+    gate_c, source = _gate.gate_value(levels, idle, s["margin_c"], manual)
+    if gate_c is None:
+        return source
+    self.journal.append("gate_decided", step_id=self.step_id, gate_c=gate_c, source=source,
+                        idle_c=idle, margin_c=s["margin_c"], method=_gate.METHOD_ID)
+    self.log("gate_decided %.1f C (%s, idle %s, margin %s)" % (gate_c, source, idle, s["margin_c"]))
+    return _gate.wait_for(api, self.clock, gate_c, s["hold_s"], self._note, s.get("max_gate_wait_s"))
+
+
+CampaignRunner._hg_api = _hg_api
+CampaignRunner._note = _note
+CampaignRunner._gate_settings = _gate_settings
+CampaignRunner._run_calibrate = _run_calibrate
+CampaignRunner._gate_wait = _gate_wait

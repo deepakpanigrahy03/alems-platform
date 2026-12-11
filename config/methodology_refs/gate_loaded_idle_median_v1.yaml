@@ -1,0 +1,12 @@
+method_id: gate_loaded_idle_median_v1
+references:
+  - title: "A-LEMS campaign start gate from loaded idle (median of fresh readings, capped by the guard's start cap)"
+    authors: "Internal"
+    year: 2026
+    ref_type: "internal"
+    relevance: "Defines the calibration, the gate formula and the hold rule used before every campaign batch"
+  - title: "heatguard interface: levels, hottest_now, exit codes (version 0.4)"
+    authors: "Panigrahy, Kota"
+    year: 2026
+    ref_type: "internal"
+    relevance: "Sensor source and per platform start cap"
