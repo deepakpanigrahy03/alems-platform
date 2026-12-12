@@ -47,7 +47,7 @@ class CampaignRunner(object):
 
     def __init__(self, cfg, journal, client, checks, ctx, sessions, lifecycle=None, store=None, retry=None,
                  clock=None, poll_s=DEFAULT_POLL_S, wait_max_s=DEFAULT_WAIT_MAX_S, child_env=None,
-                 status_writer=None, log=None, inputs_changed=None):
+                 status_writer=None, log=None, inputs_changed=None, sandbox=None):
         # type: (Dict[str, Any], Any, Any, List[Any], Any, Any, Any, Any, Any, Any, float, float, Optional[Dict[str, str]], Optional[Callable], Optional[Callable], Optional[Callable]) -> None
         self.cfg, self.journal, self.client, self.checks, self.ctx = cfg, journal, client, checks, ctx
         self.sessions, self.lifecycle, self.store, self.retry = sessions, lifecycle, store, retry
@@ -56,6 +56,7 @@ class CampaignRunner(object):
         self.status_writer = status_writer or (lambda status: None)
         self.inputs_changed = inputs_changed or (lambda: [])   # frozen configuration: a change on disk stops the campaign
         self.log = log or (lambda msg: print("[%s] campaign: %s" % (time.strftime("%H:%M:%S"), msg), flush=True))
+        self.sandbox = sandbox   # the child is started inside it, so alems resolves this sandbox's store
         self.done_steps = set()  # type: set
         self.flags = set()  # type: set
         self.step_id = None  # type: Optional[str]
@@ -237,7 +238,7 @@ class CampaignRunner(object):
         if self.needs_resume:
             self._issue("resume", sid, {"after": "thermal_stop"})
             self.needs_resume = False
-        cmd = sequence_command(step["plan"], sid, sstatus)
+        cmd = sequence_command(step["plan"], sid, sstatus, self.sandbox)
         self.journal.append("attempt_start", step_id=self.step_id, command=cmd, session_id=sid)
         ack = self._issue("supervise", sid, {"command": cmd, "env": self.child_env, "plan": step["plan"]})
         if ack is None or ack.outcome not in ("accepted", "done"):

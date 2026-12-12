@@ -170,7 +170,7 @@ def _build(a, sandbox):
                             retry=RetryBook(cfg["retries"]["per_plan"], cfg["retries"]["per_campaign"],
                                             cfg["thermal"].get("max_interruptions"), cfg["thermal"].get("max_elapsed_h")),
                             child_env=lock.child_env(), status_writer=lambda st: hb.atomic_write_json(status_path, st),
-                            inputs_changed=lambda: cf.changed_inputs(manifest), log=_log)
+                            inputs_changed=lambda: cf.changed_inputs(manifest), log=_log, sandbox=sandbox)
     _record_run(journal, store, cfg, run_id, snap_dir, manifest, a, lock)
     return runner, lock
 
