@@ -13,6 +13,7 @@ import sqlite3
 from typing import Any, Dict, Optional, Tuple
 
 DONE_STEP_STATES = ("completed", "failed", "skipped")   # the sequencer's own finished step states
+SESSION_DONE = "completed"   # the sequencer's final session state (energy_validation_seq_sessions.status)
 _STEP_STATUS_CANDIDATES = ("status", "step_status", "execution_status")
 
 
@@ -52,18 +53,19 @@ class SessionState(object):
 
     def is_complete(self, session_id):
         # type: (int) -> Tuple[bool, Dict[str, Any]]
-        """(complete, facts): no step outside the finished states and no running attempt."""
+        """
+        (complete, facts) from the sequencer's own session state: complete only when the session
+        row says 'completed'. energy_validation_seq_steps has no status column (it holds the plan,
+        not progress), so step rows are not used.
+        """
         con = self._conn()
         try:
-            col = self._step_status_column(con)
-            pending = con.execute("SELECT COUNT(*) FROM energy_validation_seq_steps WHERE session_id = ? AND %s NOT IN "
-                                  "(?, ?, ?)" % col, (session_id,) + DONE_STEP_STATES).fetchone()[0]
-            running = con.execute("SELECT COUNT(*) FROM energy_validation_seq_attempts a JOIN energy_validation_seq_steps s "
-                                  "USING(step_id) WHERE s.session_id = ? AND a.execution_status = 'running'",
-                                  (session_id,)).fetchone()[0]
+            row = con.execute("SELECT status FROM energy_validation_seq_sessions WHERE session_id = ?",
+                              (session_id,)).fetchone()
         finally:
             con.close()
-        return pending == 0 and running == 0, {"pending_steps": pending, "running_attempts": running}
+        status = row[0] if row else None
+        return status == SESSION_DONE, {"session": session_id, "session_status": status}
 
 
 def sequence_command(plan_abs, session_id, session_status, sandbox=None):
