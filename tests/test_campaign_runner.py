@@ -385,19 +385,18 @@ def test_13_completion_decided_from_session_state(sandbox, tmp_path):
     con = sqlite3.connect(db)
     con.executescript("""
         CREATE TABLE energy_validation_seq_sessions (session_id INTEGER PRIMARY KEY, plan_path TEXT, status TEXT);
-        CREATE TABLE energy_validation_seq_steps (step_id INTEGER PRIMARY KEY, session_id INTEGER, status TEXT);
-        CREATE TABLE energy_validation_seq_attempts (attempt_id INTEGER PRIMARY KEY, step_id INTEGER, execution_status TEXT);
+        CREATE TABLE energy_validation_seq_steps (step_id INTEGER PRIMARY KEY, session_id INTEGER, planned_index INTEGER);
         INSERT INTO energy_validation_seq_sessions VALUES (7, '/p.yaml', 'running');
-        INSERT INTO energy_validation_seq_steps VALUES (1, 7, 'completed'), (2, 7, 'pending');
-        INSERT INTO energy_validation_seq_attempts VALUES (1, 1, 'completed');
-    """)
+        INSERT INTO energy_validation_seq_steps VALUES (1, 7, 0), (2, 7, 1);
+    """)                                                                # steps hold the plan, not progress (real schema)
     con.commit()
     ss = SessionState(db)
     assert ss.latest_session("/p.yaml", "p.yaml") == (7, "running")
-    assert ss.is_complete(7)[0] is False
-    con.execute("UPDATE energy_validation_seq_steps SET status = 'skipped' WHERE step_id = 2")
+    assert ss.is_complete(7)[0] is False                                # session still running: incomplete
+    con.execute("UPDATE energy_validation_seq_sessions SET status = 'completed' WHERE session_id = 7")
     con.commit()
-    assert ss.is_complete(7)[0] is True
+    assert ss.is_complete(7) == (True, {"session": 7, "session_status": "completed"})
+    assert ss.is_complete(99)[0] is False                               # unknown session: incomplete
 
 
 def test_example_campaign_file_is_valid(tmp_path):
