@@ -66,12 +66,25 @@ class SessionState(object):
         return pending == 0 and running == 0, {"pending_steps": pending, "running_attempts": running}
 
 
-def sequence_command(plan_abs, session_id, session_status):
-    # type: (str, Optional[int], Optional[str]) -> list
-    """`alems sequence <plan>` for a new session, or `--resume` for a session still marked running."""
+def sequence_command(plan_abs, session_id, session_status, sandbox=None):
+    # type: (str, Optional[int], Optional[str], Optional[str]) -> list
+    """
+    `alems sequence <plan>` for a new session, or `--resume` for a session still marked running.
+
+    alems picks its store from the folder it starts in. The watchdog starts children in its own
+    folder (the engine's), so with a sandbox the command first changes into it, as a user would.
+    Every real campaign passes the sandbox (cmd_campaign); None is left for unit tests only.
+    """
     if session_id is not None and session_status == "running":
-        return [engine_launcher(), "sequence", "--resume", str(session_id)]
-    return [engine_launcher(), "sequence", os.path.realpath(plan_abs)]
+        inner = [engine_launcher(), "sequence", "--resume", str(session_id)]
+    else:
+        inner = [engine_launcher(), "sequence", os.path.realpath(plan_abs)]
+    if sandbox is None:
+        return inner
+    if not os.path.isdir(sandbox):
+        raise ValueError("campaign sandbox folder does not exist: %r" % (sandbox,))
+    return ["bash", "-c", 'cd "$1" && shift && exec "$@"', "alems-campaign-child",
+            os.path.realpath(sandbox)] + inner
 
 
 def engine_launcher():
