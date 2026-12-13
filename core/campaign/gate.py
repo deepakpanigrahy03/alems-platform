@@ -47,6 +47,21 @@ def read_fresh(api, wall):
     return float(r["hottest_c"])
 
 
+def read_power(api, wall):
+    # type: (Any, Callable[[], float]) -> Optional[float]
+    """GPU power (W) from heatguard's fresh live view, or None (no view, stale, or no GPU power)."""
+    try:
+        r = api.live_status()
+    except Exception as e:  # a missing reading never becomes a guessed value
+        logger.warning("heatguard live_status failed: %s", e)
+        return None
+    if not isinstance(r, dict) or r.get("gpu_w") is None or r.get("wall") is None:
+        return None
+    if wall() - float(r["wall"]) > FRESH_MAX_S:
+        return None
+    return float(r["gpu_w"])
+
+
 def calibrate(api, clock, settle_s, measure_s, interval_s):
     # type: (Any, Any, float, float, float) -> Dict[str, Any]
     """
@@ -59,6 +74,7 @@ def calibrate(api, clock, settle_s, measure_s, interval_s):
     """
     clock.sleep(settle_s)
     vals, missing = [], 0     # type: List[float], int
+    watts = []                # type: List[float]  # loaded-idle GPU power, for heatguard's idle check
     end = clock.monotonic() + measure_s
     while clock.monotonic() < end:
         v = read_fresh(api, clock.wall)
@@ -66,11 +82,15 @@ def calibrate(api, clock, settle_s, measure_s, interval_s):
             missing += 1
         else:
             vals.append(v)
+        w = read_power(api, clock.wall)
+        if w is not None:
+            watts.append(w)
         clock.sleep(interval_s)
     if not vals or missing > len(vals):
         return {"ok": False, "reason": "calibration had %d fresh and %d missing readings" % (len(vals), missing)}
     return {"ok": True, "idle_c": statistics.median(vals), "spread_c": max(vals) - min(vals),
-            "n": len(vals), "missing": missing, "method": METHOD_ID}
+            "n": len(vals), "missing": missing, "method": METHOD_ID,
+            "idle_gpu_w": statistics.median(watts) if watts else None, "gpu_w_n": len(watts)}
 
 
 def gate_value(levels, idle_c, margin_c, manual=None):

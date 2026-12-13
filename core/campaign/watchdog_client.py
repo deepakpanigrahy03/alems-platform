@@ -222,6 +222,8 @@ class HeatguardClient(WatchdogClient):
         sets = ["--set", "after_heat_stop=return", "--set", "start_gate=false"]
         for k, v in sorted((getattr(self, "overrides", None) or {}).items()):
             sets += ["--set", "%s=%s" % (k, v)]   # acceptance tests only; journalled by the CLI
+        if getattr(self, "idle_power_w", None) is not None:   # measured by calibrate_gate on this machine
+            sets += ["--set", "idle_power_w=%.2f" % self.idle_power_w]
         return [self.bin, "run"] + sets + ["--"] + list(command)
 
     def _log_path(self):
