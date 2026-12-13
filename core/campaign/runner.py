@@ -73,6 +73,7 @@ class CampaignRunner(object):
         # type: () -> str
         """Run every unfinished step. Returns the final state: done, stopped or paused_for_review."""
         self.reconcile()
+        self._restore_calibration()   # a continued run skips its finished calibrate_gate step
         for step in self.cfg["steps"]:
             if step["step_id"] in self.done_steps:
                 self.log("step %s already finished; not rerun" % step["step_id"])
@@ -458,6 +459,8 @@ def _run_calibrate(self, step):
     if not res["ok"]:
         return "paused_for_review", res["reason"]
     self.calibrated_idle_c = res["idle_c"]
+    self.calibrated_idle_gpu_w = res.get("idle_gpu_w")
+    _apply_idle_power(self)
     return "done", "loaded idle %.1f C (spread %.1f, n %d)" % (res["idle_c"], res["spread_c"], res["n"])
 
 
@@ -495,4 +498,32 @@ CampaignRunner._hg_api = _hg_api
 CampaignRunner._note = _note
 CampaignRunner._gate_settings = _gate_settings
 CampaignRunner._run_calibrate = _run_calibrate
+
+
+def _apply_idle_power(self):
+    """Give heatguard the measured loaded-idle GPU power, so it can verify idle after a heat stop."""
+    w = getattr(self, "calibrated_idle_gpu_w", None)
+    if w is not None and self.client is not None:
+        self.client.idle_power_w = w
+
+
+def _restore_calibration(self):
+    """Reload the last good calibration from this run's journal when its calibrate_gate step is already done."""
+    if getattr(self, "calibrated_idle_c", None) is not None:
+        return
+    last = None
+    for rec in self.journal.read_all():
+        if rec.get("kind") == "gate_calibrated" and rec.get("ok"):
+            last = rec
+    if last is None:
+        return
+    self.calibrated_idle_c = last["idle_c"]
+    self.calibrated_idle_gpu_w = last.get("idle_gpu_w")
+    _apply_idle_power(self)
+    self.journal.append("gate_restored", idle_c=last["idle_c"], idle_gpu_w=last.get("idle_gpu_w"),
+                        from_seq=last.get("seq"))
+    self.log("gate restored from journal: idle %.1f C, idle GPU power %s" % (last["idle_c"], last.get("idle_gpu_w")))
+
+
+CampaignRunner._restore_calibration = _restore_calibration
 CampaignRunner._gate_wait = _gate_wait
