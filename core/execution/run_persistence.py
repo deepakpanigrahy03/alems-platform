@@ -557,33 +557,57 @@ class RunPersistenceService:
                             "all_read_miss_bytes", "all_write_bytes", "phase",
                             "measurement_scope", "quality_flag")
 
+    # Traffic families with their own tables (spec 46.14, extension e008). A reader's
+    # result names its family in table_family; none means GPU memory traffic (e004),
+    # so pravaha and every earlier plugin are stored exactly as before.
+    _TRAFFIC_OWN_RUN_COLS = ("reader", "method_id", "fidelity", "status", "reason", "source",
+                             "interval_ms", "sample_count", "config_json", "quality_json")
+    _TRAFFIC_FAMILIES = {
+        # family: (runs table, samples table, run columns, sample columns, run fields repeated per sample)
+        "gpu_mem_traffic": ("energy_validation_gpu_mem_traffic_runs", "energy_validation_gpu_mem_traffic_samples",
+                            _TRAFFIC_RUN_COLS, _TRAFFIC_SAMPLE_COLS, ("pravaha_version",)),
+        "cpu_mem_traffic": ("energy_validation_cpu_mem_traffic_runs", "energy_validation_cpu_mem_traffic_samples",
+                            _TRAFFIC_OWN_RUN_COLS,
+                            ("t_start_ns", "t_end_ns", "interval_ns", "read_bytes", "write_bytes",
+                             "counts_json", "measurement_scope", "quality_flag"), ()),
+        "link_traffic": ("energy_validation_link_traffic_runs", "energy_validation_link_traffic_samples",
+                         _TRAFFIC_OWN_RUN_COLS,
+                         ("link", "t_start_ns", "t_end_ns", "interval_ns", "tx_bytes", "rx_bytes",
+                          "quality_flag"), ()),
+    }
+    _TRAFFIC_DEFAULT_FAMILY = "gpu_mem_traffic"
+
     def _insert_traffic(self, db, run_id: int, result: dict) -> None:
         """
-        One energy_validation_gpu_mem_traffic_runs row per traffic reader and its
-        samples. Written only when the extension tables exist. Unavailable or
-        failed readers keep their reason; the run stays valid.
+        One runs row per traffic reader and its samples, in the tables of the
+        reader's table_family. A family whose tables do not exist (extension
+        not applied) is skipped with a log line. Unavailable or failed readers
+        keep their reason; the run stays valid.
         """
-        traffic = result.get("traffic") or []
-        if not traffic or not db.db.conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-                ("energy_validation_gpu_mem_traffic_runs",)).fetchone():
-            return
-        for res in traffic:
-            self._insert_traffic_one(db, run_id, res)
+        for res in result.get("traffic") or []:
+            fam = self._TRAFFIC_FAMILIES.get(res.get("table_family") or self._TRAFFIC_DEFAULT_FAMILY)
+            if fam is None:   # a plugin newer than this core: logged, never guessed into a table
+                logger.warning("traffic reader %s: unknown table_family %r, not stored",
+                               res.get("reader"), res.get("table_family"))
+                continue
+            if not db.db.conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                                      (fam[0],)).fetchone():
+                logger.debug("traffic reader %s: %s absent (extension inactive)", res.get("reader"), fam[0])
+                continue
+            self._insert_traffic_one(db, run_id, res, fam)
 
-    def _insert_traffic_one(self, db, run_id: int, res: dict) -> None:
-        """Run record and sample rows of one traffic reader."""
-        cols = ("run_id",) + self._TRAFFIC_RUN_COLS
-        db.db.execute(
-            "INSERT OR REPLACE INTO energy_validation_gpu_mem_traffic_runs (%s) VALUES (%s)"
-            % (", ".join(cols), ", ".join("?" * len(cols))),
-            tuple([run_id] + [res.get(c) for c in self._TRAFFIC_RUN_COLS]))
-        scols = ("run_id", "reader", "pravaha_version") + self._TRAFFIC_SAMPLE_COLS
-        sql = "INSERT INTO energy_validation_gpu_mem_traffic_samples (%s) VALUES (%s)" % (
-            ", ".join(scols), ", ".join("?" * len(scols)))
+    def _insert_traffic_one(self, db, run_id: int, res: dict, fam=None) -> None:
+        """Run record and sample rows of one traffic reader, in its family's tables."""
+        runs_t, samp_t, run_cols, samp_cols, carry = fam or self._TRAFFIC_FAMILIES[self._TRAFFIC_DEFAULT_FAMILY]
+        cols = ("run_id",) + run_cols
+        db.db.execute("INSERT OR REPLACE INTO %s (%s) VALUES (%s)"
+                      % (runs_t, ", ".join(cols), ", ".join("?" * len(cols))),
+                      tuple([run_id] + [res.get(c) for c in run_cols]))
+        scols = ("run_id", "reader") + carry + samp_cols
+        sql = "INSERT INTO %s (%s) VALUES (%s)" % (samp_t, ", ".join(scols), ", ".join("?" * len(scols)))
+        head = [run_id, res.get("reader")] + [res.get(c) for c in carry]
         for s in res.get("samples") or []:
-            db.db.execute(sql, tuple([run_id, res.get("reader"), res.get("pravaha_version")]
-                                     + [s.get(c) for c in self._TRAFFIC_SAMPLE_COLS]))
+            db.db.execute(sql, tuple(head + [s.get(c) for c in samp_cols]))
 
     def _insert_server_age(self, db, run_id: int, exp_id: int) -> None:
         """

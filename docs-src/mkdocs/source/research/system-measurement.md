@@ -476,3 +476,98 @@ so the boot time comes from the kernel's `kern.boottime` (via `sysctl`).
 When neither source is readable the value stays NULL with a logged reason,
 never 0. For in-process model providers there is no separate server, so the
 server start time is expected to be NULL.
+
+## CPU Memory Traffic (memory controller) { #cpu-mem-traffic-imc-v1 }
+
+---
+**Method ID:** cpu_mem_traffic_imc_v1
+**Schema version:** namespace energy_validation e008 (energy_validation_cpu_mem_traffic_runs, energy_validation_cpu_mem_traffic_samples)
+**Platforms verified:** none yet (Intel x86_64 PENDING)
+**Status:** REVIEW
+---
+
+### Overview
+During each run's energy window the platform records how many bytes the CPUs read from and write to memory, every `ALEMS_CPU_MEM_INTERVAL_MS` (default 100 ms), for the whole machine (all processes).
+The reader (`cpu_mem`, plugin alems-plugin-memlink) chooses its source from the PMU devices the kernel exposes, never from the machine's name.
+This method is the memory controller source: CAS read and write counts of the integrated memory controller PMU, converted to bytes with the scale and unit the kernel declares for each event.
+When no memory controller PMU exists, the core counter method below is used; when neither exists, the run record says `unavailable` with the reason.
+The reader runs on every run with no setting; `ALEMS_CPU_MEM_ENABLED=0` exists only for users who want it off.
+
+### Platform Coverage
+| Platform | Architecture | Source | Canonical Role | Confidence | Status |
+|---|---|---|---|---|---|
+| Intel x86_64 (for example i7-1165G7) | x86_64 | uncore_imc PMU, CAS counts | CPU memory traffic | 0.9 | PENDING |
+| AMD x86_64 | x86_64 | memory controller PMU (no event mapping yet) | none | none | PLANNED |
+| NVIDIA Grace GB10 | aarch64 | no memory controller PMU; core counter method applies | none | none | NOT_SUPPORTED |
+| Apple silicon | arm64 | no perf events | none | none | NOT_SUPPORTED |
+
+### Schema
+`energy_validation_cpu_mem_traffic_runs`: one row per run and reader; method_id, fidelity, status (measured, unavailable, failed), reason, source (PMU devices used), interval, sample count, configuration (events, line size, perf_event_paranoid) and reader quality (missed reads) as JSON.
+`energy_validation_cpu_mem_traffic_samples`: one row per interval; t_start_ns, t_end_ns, interval_ns, read_bytes, write_bytes, raw counts as JSON, measurement scope (`machine_wide`), quality flag (VALID, PARTIAL).
+Missing values are NULL, never 0: a counter read that fails makes that interval's bytes NULL and its flag PARTIAL.
+
+### Method Provenance
+MEASURED, layer silicon, confidence 0.9: every CAS command moves one cache line, so CAS counts are memory traffic at the controller. The remaining uncertainty is that a few command types (for example refresh) are not data, and that the kernel's declared scale is trusted as given. Reaching 1.0 would need a byte counter at the memory interface itself.
+
+### Query Reference
+**CPU memory bytes per run.** Any platform with a measured record.
+```sql
+SELECT run_id, SUM(read_bytes) AS read_b, SUM(write_bytes) AS write_b, COUNT(*) AS samples
+FROM energy_validation_cpu_mem_traffic_samples
+GROUP BY run_id ORDER BY run_id DESC LIMIT 20;
+```
+**Which source each run used, and why a run has none.**
+```sql
+SELECT run_id, reader, method_id, fidelity, status, reason, source
+FROM energy_validation_cpu_mem_traffic_runs ORDER BY run_id DESC LIMIT 20;
+```
+
+### Verification
+1. `cat /proc/sys/kernel/perf_event_paranoid` is 0 or lower (whole machine counting without privileges).
+2. Run one short experiment; the runs table shows status `measured` and a sample count near window length divided by the interval.
+3. A known memory copy during a run raises read_bytes and write_bytes by about the copied amount.
+
+### Known Limitations
+- **Machine wide**: every process is counted. Workaround: dedicated machine (declared per experiment).
+- **Needs perf_event_paranoid <= 0**: otherwise the record is `unavailable` with the paranoid level as the reason. Workaround: an administrator lowers it; the reader never changes it.
+- **AMD not mapped yet**: AMD memory controller events differ by generation. Workaround: None, accept `unavailable` until mapped.
+
+## CPU Memory Traffic (core counters) { #cpu-mem-traffic-pmu-v1 }
+
+---
+**Method ID:** cpu_mem_traffic_pmu_v1
+**Schema version:** namespace energy_validation e008 (same tables as the memory controller method)
+**Platforms verified:** none yet (NVIDIA Grace GB10 PENDING)
+**Status:** REVIEW
+---
+
+### Overview
+When the kernel exposes no memory controller PMU, the `cpu_mem` reader uses the core PMU of every CPU cluster: last level cache read misses (`ll_cache_miss_rd`) for reads and L2 write-backs (`l2d_cache_wb`) for writes, each multiplied by the cache line size read from sysfs.
+This is the source on NVIDIA Grace GB10, whose kernel exposes the ARM core PMUs but no memory controller or interconnect PMU.
+
+### Platform Coverage
+| Platform | Architecture | Source | Canonical Role | Confidence | Status |
+|---|---|---|---|---|---|
+| NVIDIA Grace GB10 | aarch64 | armv8_pmuv3 PMUs (both clusters) | CPU memory traffic | 0.6 | PENDING |
+| Other ARMv8 Linux | aarch64 | armv8_pmuv3 PMUs | CPU memory traffic | 0.6 | PLANNED |
+
+### Schema
+Same tables as the memory controller method; method_id `cpu_mem_traffic_pmu_v1`, fidelity INFERRED, source lists the PMU devices used, configuration JSON holds the two events and the line size.
+
+### Method Provenance
+INFERRED, layer silicon, confidence 0.6: the counts are measured, but bytes at memory are inferred from cache events. A read miss at the last level usually reaches memory, but prefetches are not all counted; an L2 write-back can be absorbed by a lower cache level before it reaches memory, so writes are an upper bound. Reaching 1.0 would need a memory controller PMU, which this kernel does not expose. Analyses should compare runs with each other rather than treat the bytes as exact.
+
+### Query Reference
+**Runs where CPU memory bytes are inferred, not measured.**
+```sql
+SELECT run_id, method_id, fidelity, source FROM energy_validation_cpu_mem_traffic_runs
+WHERE fidelity = 'INFERRED' ORDER BY run_id DESC LIMIT 20;
+```
+
+### Verification
+1. `ls /sys/bus/event_source/devices` lists `armv8_pmuv3_*`, and each has the events `ll_cache_miss_rd` and `l2d_cache_wb`.
+2. A known memory copy during a run raises read_bytes in the same direction and order of magnitude.
+
+### Known Limitations
+- **Writes are an upper bound**: L2 write-backs include lines kept in the last level cache. Workaround: none; reported as INFERRED.
+- **Prefetch reads**: hardware prefetch fills may be missed by the read miss event. Workaround: none; reported as INFERRED.

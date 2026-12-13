@@ -1,0 +1,18 @@
+method_id: cpu_mem_traffic_imc_v1
+provenance: MEASURED
+confidence: 0.9
+parameters:
+  interval_env: ALEMS_CPU_MEM_INTERVAL_MS
+  interval_default_ms: 100
+  enabled_env: ALEMS_CPU_MEM_ENABLED
+references:
+  - title: "Intel Xeon and Core processor uncore performance monitoring reference (integrated memory controller CAS counts)"
+    authors: "Intel Corporation"
+    year: 2023
+    ref_type: manual
+    relevance: "Defines the memory controller CAS read and write events counted by this method."
+  - title: "perf_event_open(2), Linux man pages"
+    authors: "Linux kernel developers"
+    year: 2024
+    ref_type: manual
+    relevance: "Interface used to count the events and the sysfs format, scale and unit files used to encode and convert them."

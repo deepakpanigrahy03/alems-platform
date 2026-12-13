@@ -772,6 +772,49 @@ def check_llm_ttft(conn, run_ids: list) -> list:
     return results
 
 
+def _check_traffic_family(conn, run_ids, label, runs_t, samp_t, nonzero_sql):
+    """
+    One traffic table family (EIC-4, MIC-3): a reader record per run, measured
+    records have samples, byte columns not zero on every sample (sentinel).
+    Unavailable and failed records are summarised once per reason (EIC-3).
+    """
+    if not run_ids:
+        return []
+    if not _table_exists(conn, runs_t):
+        return [warn(f"{label}: tables absent (energy_validation e008 not applied)")]
+    ph = ",".join("?" * len(run_ids))
+    rows = conn.execute(f"SELECT run_id, reader, status, reason, sample_count FROM {runs_t} "
+                        f"WHERE run_id IN ({ph})", run_ids).fetchall()
+    if not rows:
+        return [warn(f"{label}: no reader record (alems-plugin-memlink not installed, or runs before e008)")]
+    results, why = [], {}
+    for run_id, reader, status, reason, n in rows:
+        if status == "measured" and not n:
+            results.append(fail(f"{label} run={run_id}: measured with 0 samples"))
+        elif status != "measured":
+            why[(reader, status, reason)] = why.get((reader, status, reason), 0) + 1
+    for (reader, status, reason), count in sorted(why.items(), key=str):
+        results.append(warn(f"{label} {reader}: {status} on {count} runs ({reason})"))
+    nz = conn.execute(f"SELECT COUNT(*), SUM({nonzero_sql}) FROM {samp_t} WHERE run_id IN ({ph})", run_ids).fetchone()
+    if nz[0] and not nz[1]:
+        results.append(fail(f"{label}: all byte columns zero on every sample (sentinel)"))
+    if not results:
+        results.append(ok(f"{label}: {len(rows)} runs measured, {nz[0]} samples"))
+    return results
+
+
+def check_cpu_mem_traffic(conn, run_ids: list) -> list:
+    """CPU memory traffic records and samples (spec 46.14)."""
+    return _check_traffic_family(conn, run_ids, "cpu_mem_traffic", "energy_validation_cpu_mem_traffic_runs",
+                                 "energy_validation_cpu_mem_traffic_samples", "read_bytes > 0 OR write_bytes > 0")
+
+
+def check_link_traffic(conn, run_ids: list) -> list:
+    """CPU to GPU link traffic records and samples (spec 46.14)."""
+    return _check_traffic_family(conn, run_ids, "link_traffic", "energy_validation_link_traffic_runs",
+                                 "energy_validation_link_traffic_samples", "tx_bytes > 0 OR rx_bytes > 0")
+
+
 def check_gpu_mem_traffic(conn, run_ids: list) -> list:
     """Traffic reader record per run (EIC-4, MIC-3): status with reason; measured
     runs have samples; byte columns not zero on every sample (sentinel)."""
@@ -1585,6 +1628,8 @@ def main():
     all_results += check_serving_snapshots(conn, run_ids)
     all_results += check_llm_ttft(conn, run_ids)
     all_results += check_gpu_mem_traffic(conn, run_ids)
+    all_results += check_cpu_mem_traffic(conn, run_ids)
+    all_results += check_link_traffic(conn, run_ids)
     all_results += check_spans(conn, exp_id, run_ids)
     all_results += check_recording(conn, run_ids)
     all_results += check_safety_guard(conn, run_ids)

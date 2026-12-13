@@ -1,0 +1,13 @@
+method_id: link_traffic_pcie_nvml_v1
+provenance: MEASURED
+confidence: 0.95
+parameters:
+  interval_env: ALEMS_LINK_TRAFFIC_INTERVAL_MS
+  interval_default_ms: 100
+  device_env: ALEMS_GPU_INDEX
+references:
+  - title: "NVIDIA Management Library (NVML) API reference: field values PCIE_COUNT_TX_BYTES and PCIE_COUNT_RX_BYTES"
+    authors: "NVIDIA Corporation"
+    year: 2025
+    ref_type: manual
+    relevance: "Cumulative PCIe byte counters differenced per interval by this method."

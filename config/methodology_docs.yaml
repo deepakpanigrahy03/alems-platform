@@ -247,6 +247,22 @@ methods:
     doc: "gpu-energy.md"
     method_anchor: "gpu-l2-traffic-pravaha-v1"
     section: "GPU Memory Traffic (pravaha)"
+  cpu_mem_traffic_imc_v1:
+    doc: "system-measurement.md"
+    method_anchor: "cpu-mem-traffic-imc-v1"
+    section: "CPU Memory Traffic (memory controller)"
+  cpu_mem_traffic_pmu_v1:
+    doc: "system-measurement.md"
+    method_anchor: "cpu-mem-traffic-pmu-v1"
+    section: "CPU Memory Traffic (core counters)"
+  link_traffic_pcie_nvml_v1:
+    doc: "gpu-energy.md"
+    method_anchor: "link-traffic-pcie-nvml-v1"
+    section: "CPU to GPU Link Traffic (PCIe counters)"
+  link_traffic_pcie_rate_v1:
+    doc: "gpu-energy.md"
+    method_anchor: "link-traffic-pcie-rate-v1"
+    section: "CPU to GPU Link Traffic (PCIe rate)"
 
   kv_occupancy_vllm:
     doc: "llm-measurement.md"
