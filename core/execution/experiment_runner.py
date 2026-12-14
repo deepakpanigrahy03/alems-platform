@@ -271,6 +271,45 @@ def _auto_expectation(expected_answer: str, task_meta: dict) -> dict:
 # module-level helpers (_insert_nic_samples, _convert_gpu_to_telemetry, etc.)
 # ---------------------------------------------------------------------------
 
+def _response_text(result):
+    # type: (dict) -> str
+    """The goal's final response text, from the same keys the scorer reads ('' when none)."""
+    exec_block = result.get("execution", {}) or {}
+    return exec_block.get("response") or result.get("response") or result.get("output") or ""
+
+
+def _capture_goal_output(conn, goal_id, actual_output):
+    # type: (object, int, str) -> None
+    """
+    Store the goal's answer before any scoring decision (QCC-2).
+
+    One row per goal (goal_output's key): the first successful attempt, else the
+    last attempt. output_type is answer (success), failure (no success) or empty
+    (no text). Never raises: a failed insert is logged and scoring continues.
+
+    Args:
+        conn         : store connection used by the scoring path.
+        goal_id      : goal_execution primary key.
+        actual_output: final response text ('' when the model gave none).
+    """
+    rows = conn.execute("SELECT attempt_id, run_id, outcome FROM goal_attempt "
+                        "WHERE goal_id = ? ORDER BY attempt_id", (goal_id,)).fetchall()
+    if not rows:   # no attempt recorded: nothing to attach the answer to
+        logger.warning("goal_output: goal %s has no attempt; answer not stored", goal_id)
+        return
+    wins = [r for r in rows if r[2] == "success"]
+    attempt_id, run_id, outcome = wins[0] if wins else rows[-1]   # first winner matches the insert after scoring
+    otype = "empty" if not actual_output else ("answer" if outcome == "success" else "failure")
+    try:
+        conn.execute("INSERT OR IGNORE INTO goal_output "
+                     "(goal_id, run_id, attempt_id, output_text, output_type, capture_method) "
+                     "VALUES (?, ?, ?, ?, ?, 'forward')",
+                     (goal_id, run_id, attempt_id, actual_output, otype))
+        conn.commit()
+    except Exception as exc:
+        logger.error("goal_output insert failed for goal_id=%s: %s", goal_id, exc)
+
+
 def _run_quality_scoring(db: object, goal_id: int, result: dict, workflow_type: str, conn=None, quality_enabled: bool = False) -> None:
     """
     Run quality scoring for all attempts in a completed goal.
@@ -313,6 +352,10 @@ def _run_quality_scoring(db: object, goal_id: int, result: dict, workflow_type: 
                 task_meta["expected_answer"], task_meta
             )
         expectation = Expectation.from_dict(expectation_dict)
+
+        # QCC-2: store the answer before deciding whether it can be scored here, so a task
+        # without an automatic check never loses the answer that rescore and the judge need.
+        _capture_goal_output(conn, goal_id, _response_text(result))
 
         if not expectation.is_scoreable():
             # no check for this task: success is still assessed (completed, or NULL under pass_fail)
