@@ -10,6 +10,8 @@ run_experiment executes it (safety guard, retries, persistence, recording).
                       refused before the session when below zero
   linear_first        per goal: linear; the agent only if linear failed, right after
   calibration_steps   hold a load task for hold_s, then rest for rest_s; repeat
+  warm_start_pairs    every (task, workflow) once cool (start gate) and once warm
+                      (heat to target_c, then the goal at once), interleaved by seed
 
 Goal order: blocks of every (task, workflow) pair, one block per repeat,
 shuffled with seed + repeat, so a stored seed reproduces the order.
@@ -31,7 +33,7 @@ import random
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from alems_sdk.session_plan import SessionPlanABC, done, goal, load_step, wait
+from alems_sdk.session_plan import SessionPlanABC, done, goal, heat, load_step, wait
 
 logger = logging.getLogger(__name__)
 
@@ -389,3 +391,94 @@ class CalibrationSteps(SessionPlanABC):
         self.labels.span("calibration_step", "calibration_step:%s" % o.step.meta.get("step"), o.first_run_start_ns,
                          o.last_run_end_ns, {"channel": self.p["channel"], "level": float(self.p["level"]),
                                              "hold_s": float(self.p["hold_s"]), "hold_achieved": bool(o.hold_achieved)})
+
+
+class WarmStartPairs(SessionPlanABC):
+    """
+    Every (task, workflow) runs once cool and once warm per repeat (spec 46.15).
+
+    Cool: the goal under the normal start gate. Warm: a heat step (forced decode chunks on the
+    same model until the guard's hottest temperature reaches target_c), then the goal at once,
+    with no goal in between. Pair order and the arm order inside each pair are shuffled with the
+    seed, so warm and cool goals interleave and the order is reproducible.
+    """
+
+    NAME = "warm_start_pairs"
+    PARAMS = dict(_GOALS, workflows={"type": "list", "required": True},
+                  target_c={"type": "number", "required": True},
+                  max_s={"type": "number", "required": True},
+                  chunk_tokens={"type": "number", "required": True},
+                  heat_prompt={"type": "text", "required": True})
+    LIST_KEYS = ("goals", "workflows")
+
+    @classmethod
+    def validate(cls, params):
+        # type: (Dict[str, Any]) -> List[str]
+        """SDK checks, list checks, and positive heat limits."""
+        errors = super().validate(params) + _list_errors(cls, params, cls.LIST_KEYS)
+        if any(isinstance(params.get(k), (int, float)) and params[k] <= 0 for k in ("max_s", "chunk_tokens", "repeats")):
+            errors.append("warm_start_pairs: max_s, chunk_tokens and repeats must be > 0")
+        if not params.get("heat_prompt"):
+            errors.append("warm_start_pairs: heat_prompt must not be empty")
+        return errors
+
+    def start(self, params, context):
+        # type: (Dict[str, Any], Dict[str, Any]) -> None
+        """Build the interleaved order once; every task must be one the session can run."""
+        missing = [t for t in params["goals"] if t not in context["tasks"]]
+        if missing:
+            raise ValueError("goals %s are not in the experiment's tasks" % missing)
+        self.p = params
+        self.seq = self.order(params)
+        # Resume after a stop: drop the first n finished occurrences of each (task, workflow), as _OrderedGoals does.
+        left = dict(context.get("resume_done") or {})
+        kept = []
+        for item in self.seq:
+            if left.get(item[:2], 0) > 0:
+                left[item[:2]] -= 1
+                continue
+            kept.append(item)
+        self.seq = kept
+        self.labels = _Labels(context.get("recorder"))
+        self.labels.identity(self.NAME, params, context.get("config_path"))
+
+    @staticmethod
+    def order(params):
+        # type: (Dict[str, Any]) -> List[Tuple[str, str, str, int]]
+        """(task, workflow, arm, slot) list: pairs in goal_order, arms shuffled per pair with the seed."""
+        rng = random.Random(int(params["seed"]) * 7919 + 1)   # its own stream: pair order stays goal_order's
+        out = []
+        for task, wf in goal_order(params["goals"], params["workflows"], params["repeats"], params["seed"]):
+            arms = ["cool", "warm"]
+            rng.shuffle(arms)
+            for arm in arms:
+                out.append((task, wf, arm, len(out) + 1))
+        return out
+
+    def next_step(self, history):
+        # type: (List[Any]) -> Any
+        """Warm goals get a heat step right before them; cool goals start under the gate."""
+        for o in self.labels.new(history):
+            self._label(o)
+        goals_done = sum(1 for o in history if o.step.kind == "goal")
+        if goals_done >= len(self.seq):
+            return done()
+        task, wf, arm, slot = self.seq[goals_done]
+        if arm == "warm" and not (history and history[-1].step.kind == "heat"):
+            return heat(self.p["target_c"], self.p["max_s"], int(self.p["chunk_tokens"]), self.p["heat_prompt"],
+                        meta={"slot": slot})
+        return goal(task, wf, meta={"slot": slot, "arm": arm})
+
+    def _label(self, o):
+        # type: (Any) -> None
+        """heat_up span per heat step (outside every goal window); goal_slot per goal with its arm."""
+        if o.step.kind == "heat":
+            self.labels.span("heat_up", "heat_up:%s" % o.step.meta.get("slot"), o.step_start_utc_ns, o.end_utc_ns,
+                             {"target_c": o.step.target_c, "start_c": o.start_c, "end_c": o.end_c,
+                              "reached": bool(o.hold_achieved), "max_s": o.planned_s, "actual_s": o.actual_s,
+                              "reason": o.failure_reason})
+            return
+        attrs = _slot_attrs([o], o.step.workflow, None)
+        attrs["arm"] = o.step.meta.get("arm")
+        self.labels.span("goal_slot", "goal_slot:%s" % o.step.meta.get("slot"), o.first_run_start_ns,
+                         o.last_run_end_ns, attrs)

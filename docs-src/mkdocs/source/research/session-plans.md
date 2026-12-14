@@ -169,3 +169,54 @@ ORDER BY kind;
 - **Absolute profile paths**: from versions before relative-path support, profiles must be given with
   a full path.
   Workaround: give the full path.
+
+## Warm Start by Forced Heat Up { #warm-start-heat-v1 }
+
+---
+**Method ID:** warm_start_heat_v1
+**Schema version:** no new tables (te_session spans heat_up and goal_slot with an arm attribute)
+**Platforms verified:** none yet (NVIDIA Grace GB10 PENDING)
+**Status:** REVIEW
+---
+
+### Overview
+The `warm_start_pairs` session plan runs every (task, workflow) once cool and once warm.
+A cool goal starts under the normal start gate. A warm goal is preceded by a `heat` step: forced decode chunks of a fixed number of tokens, sent to the session's own model through the same model configuration, until the safety guard's hottest temperature reaches `target_c`; the goal then starts at once, with no goal in between.
+The heat step is not a goal: it creates no goal, attempt or run rows.
+Pair order and the order of the two arms inside each pair are shuffled with the seed, so warm and cool goals interleave and the order is reproducible.
+This separates the effect of the starting temperature from the effect of the goal that ran before, which observational sessions cannot do (there, a warm start always follows a hot goal).
+
+### Platform Coverage
+| Platform | Architecture | Source | Canonical Role | Confidence | Status |
+|---|---|---|---|---|---|
+| NVIDIA Grace GB10 | aarch64 | safety guard thermal zones (hottest temperature), vLLM forced decode | warm start | 0.9 | PENDING |
+| Any platform with thermal zones and a served model | any | same | warm start | 0.9 | PLANNED |
+
+### Schema
+No new tables. Each heat step writes a `heat_up` span on the recording's time line with target_c, start_c, end_c, reached, max_s, actual_s and the reason when not reached; each goal writes a `goal_slot` span with `arm` cool or warm.
+The heat interval lies outside every goal window; its energy is read from the recording's meters over the span.
+
+### Method Provenance
+MEASURED, layer orchestration, confidence 0.9: the start temperature of a warm goal is measured by the same sensors as the cool arm's gate. The temperature is checked between chunks, so a warm start can exceed the target by up to one chunk of heating (end_c records the exact value). Reaching 1.0 would need the heat to stop exactly at the target, which chunked requests cannot do.
+
+### Query Reference
+**Heat ups per session and whether each reached the target.**
+```sql
+SELECT session_id, name, json_extract(attrs_json, '$.start_c') AS start_c,
+       json_extract(attrs_json, '$.end_c') AS end_c, json_extract(attrs_json, '$.reached') AS reached
+FROM te_span WHERE kind = 'heat_up' ORDER BY session_id, start_ns;
+```
+**Goals by arm.**
+```sql
+SELECT session_id, json_extract(attrs_json, '$.arm') AS arm, COUNT(*) AS goals
+FROM te_span WHERE kind = 'goal_slot' GROUP BY session_id, arm;
+```
+(Table and column names follow the recording's span table; check `.schema` of the span table on your store before use.)
+
+### Verification
+1. Dry run of a warm_start_pairs profile lists, per pair, a heat step before every warm goal.
+2. A short real session: every warm goal has a heat_up span with reached true and end_c at or above target_c; no goal rows exist for the heat steps.
+
+### Known Limitations
+- **Overshoot**: up to one chunk of heating past the target. Workaround: smaller chunk_tokens.
+- **Target not reached**: when max_s passes first, the goal still runs and the span records reached false with the real start temperature.

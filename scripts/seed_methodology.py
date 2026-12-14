@@ -595,6 +595,22 @@ def _load_measured_methods() -> List[Dict]:
             "parameters":    {"interval_env": "ALEMS_LINK_TRAFFIC_INTERVAL_MS", "interval_default_ms": 100},
         },
         {
+            "id":            "warm_start_heat_v1",
+            "name":          "Warm Start by Forced Heat Up",
+            "provenance":    "MEASURED",
+            "layer":         "orchestration",
+            "confidence":    0.9,
+            "description":   (
+                "Before a warm goal the session sends forced decode chunks of fixed length to the "
+                "same model until the safety guard's hottest temperature reaches target_c, then the "
+                "goal starts at once. The heat up is not a goal (no goal rows) and is stored as its "
+                "own heat_up span with start and end temperature; the cool arm keeps the start gate."
+            ),
+            "formula_latex": r"T_{start,warm} = T_{hot}(t_{stop}) \ge T_{target},\; t_{stop} = \min\{t: T_{hot}(t) \ge T_{target}\}",
+            "parameters":    {"target_c": "plan parameter", "max_s": "plan parameter",
+                              "chunk_tokens": "plan parameter"},
+        },
+        {
             "id":            "kv_occupancy_vllm",
             "name":          "vLLM KV Cache Occupancy and Queue",
             "provenance":    "MEASURED",

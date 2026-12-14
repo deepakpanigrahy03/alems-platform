@@ -1,0 +1,13 @@
+method_id: warm_start_heat_v1
+provenance: MEASURED
+confidence: 0.9
+parameters:
+  target_c: plan parameter
+  max_s: plan parameter
+  chunk_tokens: plan parameter
+references:
+  - title: "A-LEMS safety guard: thermal zone headroom and start gate"
+    authors: "D. Panigrahy"
+    year: 2026
+    ref_type: internal
+    relevance: "Source of the hottest temperature that ends the heat up, shared with the cool arm's gate."

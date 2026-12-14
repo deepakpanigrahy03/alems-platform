@@ -11,6 +11,8 @@ Step kinds (generic; no study-specific meaning in core):
   goal        run one goal of a task with one workflow
   load_step   run goals of a task with one workflow until hold_s has passed
   wait        planned pause of a given length, with a label
+  heat        forced decode chunks on the session's model until the hottest
+              temperature reaches target_c or hold_s (max seconds) passes; not a goal
   done        end the session
 
 After every step the plan receives an Outcome with what really happened
@@ -22,7 +24,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-STEP_KINDS = ("goal", "load_step", "wait", "done")
+STEP_KINDS = ("goal", "load_step", "wait", "heat", "done")
 WORKFLOWS = ("linear", "agentic")
 
 
@@ -38,6 +40,9 @@ class Step:
     seconds: Optional[float] = None
     label: Optional[str] = None
     meta: Dict[str, Any] = field(default_factory=dict)   # plan-defined, echoed in the outcome
+    target_c: Optional[float] = None    # heat: stop when the hottest temperature reaches this
+    tokens: Optional[int] = None        # heat: forced output tokens per chunk (exact length)
+    prompt: Optional[str] = None        # heat: prompt of every chunk (from the plan's parameters)
 
 
 def goal(task_id, workflow, provider=None, label=None, meta=None):
@@ -57,6 +62,13 @@ def wait(seconds, label, meta=None):
     # type: (float, str, Optional[Dict]) -> Step
     """Planned pause; the safety guard may add its own wait before the next goal (recorded apart)."""
     return Step("wait", seconds=float(seconds), label=label, meta=meta or {})
+
+
+def heat(target_c, max_s, tokens, prompt, provider=None, label=None, meta=None):
+    # type: (float, float, int, str, Optional[str], Optional[str], Optional[Dict]) -> Step
+    """Forced decode chunks of `tokens` until the hottest temperature reaches target_c or max_s passes."""
+    return Step("heat", provider=provider, hold_s=float(max_s), target_c=float(target_c), tokens=int(tokens),
+                prompt=prompt, label=label, meta=meta or {})
 
 
 def done(label=None):
@@ -83,6 +95,8 @@ class Outcome:
     actual_s: Optional[float] = None           # wait: slept length; load_step: elapsed
     hold_achieved: Optional[bool] = None
     failure_reason: Optional[str] = None
+    start_c: Optional[float] = None            # heat: hottest temperature when the step began
+    end_c: Optional[float] = None              # heat: hottest temperature when the step ended
 
 
 class SessionPlanABC(ABC):

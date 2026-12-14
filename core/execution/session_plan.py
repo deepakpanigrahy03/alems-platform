@@ -8,6 +8,9 @@ alems.harness.pacing) chooses each step; this module executes it:
 
   goal       one goal through execute_goal (retries, persistence, safety gate)
   load_step  goals of one task back to back until hold_s has passed
+  heat       forced decode chunks on the session's model (not a goal: no goal
+             rows) until the guard's hottest temperature reaches target_c or
+             hold_s passes; start and end temperatures go into the outcome
   wait       a planned pause (the safety guard may still wait longer before
              the next goal; that wait is visible as first_run_start_ns minus
              step_start_utc_ns of the next goal, never counted as pacing)
@@ -64,6 +67,13 @@ def check_step(step, tasks, providers):
         raise SessionPlanError("load_step needs hold_s above 0")
     if step.kind == "wait" and (step.seconds is None or step.seconds < 0):
         raise SessionPlanError("wait needs seconds >= 0 (a negative pause is never clamped)")
+    if step.kind == "heat":
+        if step.target_c is None or not (step.hold_s and step.hold_s > 0) or not (step.tokens and step.tokens > 0):
+            raise SessionPlanError("heat needs target_c, hold_s above 0 and tokens above 0")
+        if not step.prompt:
+            raise SessionPlanError("heat needs a prompt (from the plan's parameters)")
+        if step.provider is not None and step.provider not in providers:
+            raise SessionPlanError("step provider %r is not in the session's providers" % step.provider)
 
 
 def finished_goal_counts(conn, attempt_id):
@@ -148,6 +158,8 @@ def _run_step(step, providers, deps, index):
     provider = step.provider or providers[0]
     if step.kind == "goal":
         return _run_goal(step, provider, deps)
+    if step.kind == "heat":
+        return _run_heat(step, provider, deps)
     return _run_load(step, provider, deps)
 
 
@@ -182,6 +194,51 @@ def _run_load(step, provider, deps):
     out.hold_achieved = out.actual_s >= step.hold_s
     out.end_utc_ns = deps["utc_ns"]()
     return out
+
+
+def _run_heat(step, provider, deps):
+    # type: (Step, str, Dict[str, Callable]) -> Outcome
+    """
+    Forced decode chunks until the hottest temperature reaches target_c or hold_s passes.
+
+    The temperature is checked before every chunk, so the overshoot is at most one chunk
+    (end_c records it). Not reaching the target, or a blind guard, is a failed outcome the
+    plan sees; a guard refusal ends the session as for goals.
+    """
+    out = Outcome(step=step, status="completed", step_start_utc_ns=deps["utc_ns"](), planned_s=step.hold_s)
+    t0 = deps["mono"]()
+    cur = out.start_c = deps["hottest_c"]()
+    while True:
+        if cur is None:
+            out.status, out.failure_reason = "failed", "blind: no fresh temperature reading"
+            break
+        if cur >= step.target_c:
+            break
+        if deps["mono"]() - t0 >= step.hold_s:
+            out.status, out.failure_reason = "failed", "target %.1f C not reached in %.0f s" % (step.target_c, step.hold_s)
+            break
+        try:
+            deps["heat_chunk"](provider, step.tokens, step.prompt)
+        except deps["refusal"]:
+            raise
+        except Exception as exc:          # a failed chunk ends the heat up (recorded), the session goes on
+            out.status, out.failure_reason = "error", "%s: %s" % (type(exc).__name__, exc)
+            break
+        cur = deps["hottest_c"]()
+    out.end_c = cur
+    out.actual_s = deps["mono"]() - t0
+    out.hold_achieved = cur is not None and cur >= step.target_c
+    out.success = out.hold_achieved
+    out.end_utc_ns = deps["utc_ns"]()
+    return out
+
+
+def _guard_hottest_c():
+    # type: () -> Optional[float]
+    """Hottest temperature from the session's safety guard; None without a guard or when blind."""
+    from core.safety.hook import ensure_guard
+    g = ensure_guard()
+    return g.hottest_temp_c() if g is not None else None
 
 
 def _execute_into(out, step, provider, deps):
@@ -221,7 +278,7 @@ def production_deps(harness, runner, config, args, goal_tracker, retry_coordinat
         raise SessionPlanError("a session plan needs save_db (outcomes come from the goal tables)")
     rt = _Runtime(harness, runner, config, args, goal_tracker, retry_coordinator)
     return {"execute": rt.execute, "result": rt.result, "finish": rt.finish, "finished": rt.finished,
-            "wait": obs_status.wait,
+            "wait": obs_status.wait, "heat_chunk": rt.heat_chunk, "hottest_c": _guard_hottest_c,
             "utc_ns": time.time_ns, "mono": time.monotonic, "refusal": GuardRefused}
 
 
@@ -274,6 +331,26 @@ class _Runtime(object):
             recovery_policy_id=getattr(a, "recovery_policy_strategy", "full_restart"),
             cache_collector=getattr(a, "cache_collector", None),
             quality_enabled=getattr(a, "quality_enabled", False))
+
+    def heat_chunk(self, provider, tokens, prompt):
+        # type: (str, int, str) -> None
+        """
+        One forced decode request of exactly `tokens` on the session's model (heat step).
+
+        Same model config as the goals, with its own generation settings; through a
+        LinearExecutor directly (not execute_goal), so no goal, attempt or run rows.
+        """
+        from core.execution.linear import LinearExecutor
+        models = self.runner.config.list_models(provider)
+        if not models:
+            raise SessionPlanError("no models for provider %s" % provider)
+        model_id = getattr(self.args, "model", None) or models[0]["model_id"]
+        gen = {"n": 1, "min_tokens": int(tokens), "max_tokens": int(tokens), "ignore_eos": True}
+        cfg = apply_generation(self.runner.config.get_model_config_v2(provider, model_id), {"generation": gen})
+        res = LinearExecutor(cfg).execute(prompt) or {}
+        err = res.get("error") or (res.get("execution") or {}).get("error")
+        if err:
+            raise RuntimeError("heat chunk failed: %s" % err)
 
     def result(self, goal_id):
         # type: (Optional[int]) -> Dict[str, Any]
