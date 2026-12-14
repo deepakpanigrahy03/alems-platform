@@ -127,6 +127,7 @@ engine_backed = "core.telemetry.engine_backed_collector:EngineBackedCollector"
 [project.entry-points."alems.harness.pacing"]
 back_to_back = "extensions.thermal_exposure.pacing:BackToBack"
 fixed_pause = "extensions.thermal_exposure.pacing:FixedPause"
+warm_start_pairs = "extensions.thermal_exposure.pacing:WarmStartPairs"
 matched_throughput = "extensions.thermal_exposure.pacing:MatchedThroughput"
 linear_first = "extensions.thermal_exposure.pacing:LinearFirst"
 calibration_steps = "extensions.thermal_exposure.pacing:CalibrationSteps"

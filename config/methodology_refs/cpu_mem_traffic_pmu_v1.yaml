@@ -1,0 +1,19 @@
+method_id: cpu_mem_traffic_pmu_v1
+provenance: INFERRED
+confidence: 0.6
+parameters:
+  interval_env: ALEMS_CPU_MEM_INTERVAL_MS
+  interval_default_ms: 100
+  read_event: ll_cache_miss_rd
+  write_event: l2d_cache_wb
+references:
+  - title: "Arm Architecture Reference Manual for A-profile architecture: Performance Monitors Extension (common events LL_CACHE_MISS_RD, L2D_CACHE_WB)"
+    authors: "Arm Limited"
+    year: 2024
+    ref_type: manual
+    relevance: "Defines the core PMU events whose counts, times the cache line size, give the inferred bytes."
+  - title: "perf_event_open(2), Linux man pages"
+    authors: "Linux kernel developers"
+    year: 2024
+    ref_type: manual
+    relevance: "Interface used to count the core PMU events on every CPU."

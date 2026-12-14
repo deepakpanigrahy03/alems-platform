@@ -396,6 +396,21 @@ class ThermalGuard(object):
         return self._active
 
     # ------------------------------------------------------------ admission
+    def hottest_temp_c(self):
+        # type: () -> Optional[float]
+        """
+        Highest temperature (C) among the latest fresh readings that carry one (thermal zones).
+
+        The same sensors as the start gate, in degrees instead of headroom. Reads the sensors
+        here when no watchdog runs (never answers from frozen readings). None when blind.
+        """
+        with self._lock:
+            if self._watchdog is None:
+                self.tick()
+            temps = [r["raw"]["temp_c"] for r in self._last.values()
+                     if r.get("quality") == "fresh" and (r.get("raw") or {}).get("temp_c") is not None]
+        return max(temps) if temps else None
+
     def start_level(self):
         # type: () -> float
         """Headroom needed to admit work: max(floor, idle - k), or the floor while k is unset."""

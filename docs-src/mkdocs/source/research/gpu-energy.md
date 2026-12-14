@@ -725,6 +725,94 @@ WHERE status <> 'measured' ORDER BY run_id DESC LIMIT 20;
 - **Idle background**: present in every sample. Workaround: subtract the stored baseline in analysis.
 - **One reader per GPU**: a second reader is refused; the run records status `failed` with the reason.
 
+## CPU to GPU Link Traffic (PCIe counters) { #link-traffic-pcie-nvml-v1 }
+
+---
+**Method ID:** link_traffic_pcie_nvml_v1
+**Schema version:** namespace energy_validation e008 (energy_validation_link_traffic_runs, energy_validation_link_traffic_samples)
+**Platforms verified:** none yet (x86_64 with an NVIDIA PCIe GPU PENDING)
+**Status:** REVIEW
+---
+
+### Overview
+During each run's energy window the platform records the bytes sent and received over the link between the CPU and the GPU, every `ALEMS_LINK_TRAFFIC_INTERVAL_MS` (default 100 ms).
+The reader (`cpu_gpu_link`, plugin alems-plugin-memlink) chooses its source from what NVML reports for the GPU: cumulative PCIe byte counters when the driver has them (this method), else the PCIe throughput rate (the next method).
+On a GPU whose link to the CPU is NVLink-C2C (for example NVIDIA Grace GB10), NVML exposes no byte counter for the link; the run record then says `unavailable` and points to the inferred C2C payload in the GPU memory traffic table (pravaha: all read miss bytes plus all write bytes).
+On a machine without an NVIDIA GPU or NVML (for example Apple silicon, one shared memory), the record says `unavailable` with the reason `not applicable`.
+
+### Platform Coverage
+| Platform | Architecture | Source | Canonical Role | Confidence | Status |
+|---|---|---|---|---|---|
+| x86_64 with NVIDIA PCIe GPU | x86_64 | NVML PCIe byte counters | CPU to GPU link traffic | 0.95 | PENDING |
+| NVIDIA Grace GB10 | aarch64 | none (C2C, no byte counter) | none | none | NOT_SUPPORTED |
+| Apple silicon | arm64 | none (no link) | none | none | NOT_SUPPORTED |
+
+### Schema
+`energy_validation_link_traffic_runs`: one row per run and reader; method_id, fidelity, status (measured, unavailable, failed), reason, source (`nvml:pcie` or `nvml:c2c`), interval, sample count, configuration and quality as JSON.
+`energy_validation_link_traffic_samples`: one row per interval; link (`pcie`), t_start_ns, t_end_ns, interval_ns, tx_bytes (GPU to host, as NVML defines transmit), rx_bytes (host to GPU), quality flag (VALID, MISSING).
+Missing values are NULL, never 0.
+
+### Method Provenance
+MEASURED, layer silicon, confidence 0.95: the bytes come from the GPU's own PCIe counters, differenced per interval. The remaining uncertainty is whether protocol overhead is included, which depends on the driver. Reaching 1.0 would need the driver to document what the counters include.
+
+### Query Reference
+**Link bytes per run.**
+```sql
+SELECT run_id, link, SUM(tx_bytes) AS gpu_to_host_b, SUM(rx_bytes) AS host_to_gpu_b
+FROM energy_validation_link_traffic_samples
+GROUP BY run_id, link ORDER BY run_id DESC LIMIT 20;
+```
+**Runs without link data and why (for example C2C or not applicable).**
+```sql
+SELECT run_id, status, reason, source FROM energy_validation_link_traffic_runs
+WHERE status <> 'measured' ORDER BY run_id DESC LIMIT 20;
+```
+
+### Verification
+1. `nvidia-smi -q -d PCIE` (or NVML) shows the GPU on PCIe.
+2. Run one short experiment; the runs table shows status `measured` and samples near window length divided by the interval.
+3. A known host to GPU copy raises rx_bytes by about the copied amount.
+
+### Known Limitations
+- **C2C links**: no byte counter exists; the record is `unavailable`. Workaround: the inferred C2C payload from GPU memory traffic (pravaha).
+- **Older drivers**: without byte counters the rate method below is used. Workaround: none needed; the method_id says which.
+
+## CPU to GPU Link Traffic (PCIe rate) { #link-traffic-pcie-rate-v1 }
+
+---
+**Method ID:** link_traffic_pcie_rate_v1
+**Schema version:** namespace energy_validation e008 (same tables as the PCIe counter method)
+**Platforms verified:** none yet
+**Status:** REVIEW
+---
+
+### Overview
+When the driver has no cumulative PCIe byte counters, the `cpu_gpu_link` reader reads NVML's PCIe throughput (KiB/s over NVML's own short window) and multiplies it by each interval's length.
+
+### Platform Coverage
+| Platform | Architecture | Source | Canonical Role | Confidence | Status |
+|---|---|---|---|---|---|
+| x86_64 with NVIDIA PCIe GPU, older driver | x86_64 | NVML PCIe throughput | CPU to GPU link traffic | 0.7 | PLANNED |
+
+### Schema
+Same tables as the PCIe counter method; method_id `link_traffic_pcie_rate_v1`, fidelity INFERRED.
+
+### Method Provenance
+INFERRED, layer silicon, confidence 0.7: the rate is measured over a window shorter than the interval and assumed constant across it, so short bursts can be missed or overcounted. Reaching 1.0 would need cumulative counters (the method above).
+
+### Query Reference
+**Runs whose link bytes are rate based.**
+```sql
+SELECT run_id, method_id, fidelity FROM energy_validation_link_traffic_runs
+WHERE method_id = 'link_traffic_pcie_rate_v1' ORDER BY run_id DESC LIMIT 20;
+```
+
+### Verification
+1. A steady host to GPU copy of known size gives rx_bytes close to the copied amount when summed over the run.
+
+### Known Limitations
+- **Sampling, not counting**: bursts shorter than NVML's window are under or over counted. Workaround: prefer a driver with byte counters.
+
 ## Per Kernel L2 Traffic (Nsight Compute pass) {#kernel-traffic-ncu-v1}
 
 **Method** `kernel_traffic_ncu_v1`, provenance MEASURED.

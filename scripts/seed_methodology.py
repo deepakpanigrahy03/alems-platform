@@ -533,6 +533,84 @@ def _load_measured_methods() -> List[Dict]:
                               "device_env": "ALEMS_PRAVAHA_DEVICE"},
         },
         {
+            "id":            "cpu_mem_traffic_imc_v1",
+            "name":          "CPU Memory Traffic from the Memory Controller PMU",
+            "provenance":    "MEASURED",
+            "layer":         "silicon",
+            "confidence":    0.9,
+            "description":   (
+                "Bytes the CPUs read from and write to memory per interval, whole machine, from "
+                "the integrated memory controller PMU (CAS read and write counts) through "
+                "perf_event_open; bytes from the scale and unit the kernel declares per event. "
+                "Reader cpu_mem, plugin alems-plugin-memlink."
+            ),
+            "formula_latex": r"B_{read} = s_{rd}\,u\,N_{CAS,rd},\; B_{write} = s_{wr}\,u\,N_{CAS,wr}",
+            "parameters":    {"interval_env": "ALEMS_CPU_MEM_INTERVAL_MS", "interval_default_ms": 100,
+                              "enabled_env": "ALEMS_CPU_MEM_ENABLED"},
+        },
+        {
+            "id":            "cpu_mem_traffic_pmu_v1",
+            "name":          "CPU Memory Traffic Inferred from Core PMU Cache Events",
+            "provenance":    "INFERRED",
+            "layer":         "silicon",
+            "confidence":    0.6,
+            "description":   (
+                "When no memory controller PMU exists: last level cache read misses (reads) and "
+                "L2 write-backs (writes) of every core cluster, times the cache line size from "
+                "sysfs. Reads miss some prefetch fills; writes are an upper bound (a write-back "
+                "can stay in the last level cache)."
+            ),
+            "formula_latex": r"B_{read} \approx L\,N_{LLC\,miss,rd},\; B_{write} \lesssim L\,N_{L2\,wb}",
+            "parameters":    {"interval_env": "ALEMS_CPU_MEM_INTERVAL_MS", "interval_default_ms": 100,
+                              "read_event": "ll_cache_miss_rd", "write_event": "l2d_cache_wb"},
+        },
+        {
+            "id":            "link_traffic_pcie_nvml_v1",
+            "name":          "CPU to GPU Link Traffic from NVML PCIe Byte Counters",
+            "provenance":    "MEASURED",
+            "layer":         "silicon",
+            "confidence":    0.95,
+            "description":   (
+                "Bytes over the PCIe link between CPU and GPU per interval, from the GPU's "
+                "cumulative PCIe transmit and receive byte counters (NVML field values), "
+                "differenced per interval. A C2C link without a byte counter is recorded as "
+                "unavailable with its reason. Reader cpu_gpu_link, plugin alems-plugin-memlink."
+            ),
+            "formula_latex": r"B_{tx} = C_{tx}(t_1) - C_{tx}(t_0),\; B_{rx} = C_{rx}(t_1) - C_{rx}(t_0)",
+            "parameters":    {"interval_env": "ALEMS_LINK_TRAFFIC_INTERVAL_MS", "interval_default_ms": 100,
+                              "device_env": "ALEMS_GPU_INDEX"},
+        },
+        {
+            "id":            "link_traffic_pcie_rate_v1",
+            "name":          "CPU to GPU Link Traffic Inferred from the NVML PCIe Rate",
+            "provenance":    "INFERRED",
+            "layer":         "silicon",
+            "confidence":    0.7,
+            "description":   (
+                "When the driver has no PCIe byte counters: NVML's PCIe throughput (KiB/s over "
+                "NVML's short window) times each interval's length; bursts shorter than the "
+                "NVML window can be missed or overcounted."
+            ),
+            "formula_latex": r"B \approx 1024\,R_{KiB/s}\,\Delta t",
+            "parameters":    {"interval_env": "ALEMS_LINK_TRAFFIC_INTERVAL_MS", "interval_default_ms": 100},
+        },
+        {
+            "id":            "warm_start_heat_v1",
+            "name":          "Warm Start by Forced Heat Up",
+            "provenance":    "MEASURED",
+            "layer":         "orchestration",
+            "confidence":    0.9,
+            "description":   (
+                "Before a warm goal the session sends forced decode chunks of fixed length to the "
+                "same model until the safety guard's hottest temperature reaches target_c, then the "
+                "goal starts at once. The heat up is not a goal (no goal rows) and is stored as its "
+                "own heat_up span with start and end temperature; the cool arm keeps the start gate."
+            ),
+            "formula_latex": r"T_{start,warm} = T_{hot}(t_{stop}) \ge T_{target},\; t_{stop} = \min\{t: T_{hot}(t) \ge T_{target}\}",
+            "parameters":    {"target_c": "plan parameter", "max_s": "plan parameter",
+                              "chunk_tokens": "plan parameter"},
+        },
+        {
             "id":            "kv_occupancy_vllm",
             "name":          "vLLM KV Cache Occupancy and Queue",
             "provenance":    "MEASURED",

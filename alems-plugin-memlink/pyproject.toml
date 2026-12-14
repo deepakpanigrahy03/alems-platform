@@ -1,0 +1,17 @@
+[project]
+name = "alems-plugin-memlink"
+version = "1.0.0"
+description = "A-LEMS traffic readers: CPU memory traffic and CPU to GPU link traffic in bytes, on every run"
+requires-python = ">=3.9"
+dependencies = ["alems-sdk>=1.0,<2.0"]
+
+[project.optional-dependencies]
+nvml = ["nvidia-ml-py"]
+
+[project.entry-points."alems.readers.traffic"]
+cpu_mem = "alems_plugin_memlink.cpu_mem:CpuMemTrafficReader"
+cpu_gpu_link = "alems_plugin_memlink.link:LinkTrafficReader"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
