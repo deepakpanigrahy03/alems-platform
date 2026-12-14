@@ -395,7 +395,7 @@ class CalibrationSteps(SessionPlanABC):
 
 class WarmStartPairs(SessionPlanABC):
     """
-    Every (task, workflow) runs once cool and once warm per repeat (spec 46.15).
+    Every (task, workflow) runs once per arm per repeat (spec 46.15); arms cool and warm by default.
 
     Cool: the goal under the normal start gate. Warm: a heat step (forced decode chunks on the
     same model until the guard's hottest temperature reaches target_c), then the goal at once,
@@ -408,8 +408,10 @@ class WarmStartPairs(SessionPlanABC):
                   target_c={"type": "number", "required": True},
                   max_s={"type": "number", "required": True},
                   chunk_tokens={"type": "number", "required": True},
-                  heat_prompt={"type": "text", "required": True})
-    LIST_KEYS = ("goals", "workflows")
+                  heat_prompt={"type": "text", "required": True},
+                  arms={"type": "list", "required": False})   # [cool, warm] (default), [warm] or [cool]
+    LIST_KEYS = ("goals", "workflows", "arms")
+    ARMS = ("cool", "warm")
 
     @classmethod
     def validate(cls, params):
@@ -420,6 +422,9 @@ class WarmStartPairs(SessionPlanABC):
             errors.append("warm_start_pairs: max_s, chunk_tokens and repeats must be > 0")
         if not params.get("heat_prompt"):
             errors.append("warm_start_pairs: heat_prompt must not be empty")
+        arms = params.get("arms")
+        if isinstance(arms, list) and (not set(arms) <= set(cls.ARMS) or len(set(arms)) != len(arms)):
+            errors.append("warm_start_pairs: arms must be distinct values from %s" % list(cls.ARMS))
         return errors
 
     def start(self, params, context):
@@ -447,10 +452,11 @@ class WarmStartPairs(SessionPlanABC):
         # type: (Dict[str, Any]) -> List[Tuple[str, str, str, int]]
         """(task, workflow, arm, slot) list: pairs in goal_order, arms shuffled per pair with the seed."""
         rng = random.Random(int(params["seed"]) * 7919 + 1)   # its own stream: pair order stays goal_order's
+        chosen = list(params.get("arms") or WarmStartPairs.ARMS)
         out = []
         for task, wf in goal_order(params["goals"], params["workflows"], params["repeats"], params["seed"]):
-            arms = ["cool", "warm"]
-            rng.shuffle(arms)
+            arms = list(chosen)
+            rng.shuffle(arms)                # one arm: nothing to shuffle; two: interleaved by seed
             for arm in arms:
                 out.append((task, wf, arm, len(out) + 1))
         return out

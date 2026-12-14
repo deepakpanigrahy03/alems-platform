@@ -186,6 +186,36 @@ The heat step is not a goal: it creates no goal, attempt or run rows.
 Pair order and the order of the two arms inside each pair are shuffled with the seed, so warm and cool goals interleave and the order is reproducible.
 This separates the effect of the starting temperature from the effect of the goal that ran before, which observational sessions cannot do (there, a warm start always follows a hot goal).
 
+### Configuration
+A profile turns the plan on with its `session_plan` block; no code is needed.
+
+```yaml
+session_plan:
+  plugin: warm_start_pairs
+  prepare: bfcl                  # only when the goals include BFCL tasks
+  params:
+    goals: [factual_qa, tool_chain_execution, gsm8k_basic]
+    workflows: [agentic]
+    repeats: 1
+    seed: 1215
+    target_c: 65                 # heat until the guard's hottest temperature reaches this (C)
+    max_s: 600                   # stop heating after this many seconds; the goal still runs, flagged
+    chunk_tokens: 65             # forced tokens per heat request: hot decode rate x about 5 s
+    heat_prompt: "Write a long, detailed technical essay. Keep writing until you are stopped."
+    arms: [cool, warm]           # optional: [cool, warm] (default), [warm] or [cool]
+```
+
+| Parameter | Meaning |
+|---|---|
+| goals, workflows, repeats, seed | as in fixed_pause: every (task, workflow) once per arm per repeat, order from the seed |
+| target_c | heat until the safety guard's hottest temperature is at or above this value |
+| max_s | heating stops after this many seconds; the goal runs anyway and its heat_up span says reached false |
+| chunk_tokens | tokens of one forced decode request; the temperature is checked between requests, so the overshoot is at most one request |
+| heat_prompt | the prompt of every heat request (its text does not matter; the length is forced) |
+| arms | which starts to run: both (default; interleaved by seed), only warm (heat before every goal), or only cool |
+
+`chunk_tokens` should be the model's decode rate when hot times a few seconds; a model's hot rate can be read from a single call calibration session.
+
 ### Platform Coverage
 | Platform | Architecture | Source | Canonical Role | Confidence | Status |
 |---|---|---|---|---|---|

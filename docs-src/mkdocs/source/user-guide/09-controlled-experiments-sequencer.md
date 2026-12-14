@@ -361,3 +361,30 @@ Example plan: `config/sequence_plans/matmul_load_example.yaml`.
 - **Cause of an early stop**: most servers report `stop` without naming the token, so `early_eos` is usually unknown.
   Workaround: give `eos_token_ids` for servers that report the stop token.
 - **Per request energy is not measured**: energy belongs to the whole step.
+
+## Starting goals on a warm chip
+
+To start goals at a chosen temperature with no goal before them, use the session plan `warm_start_pairs`
+in a profile. Before each warm goal the session sends forced decode requests to the same model until the
+safety guard's hottest temperature reaches `target_c`, then starts the goal at once; cool goals wait at the
+normal start gate. Set `arms: [warm]` to heat before every goal, or keep the default to run every goal once
+cool and once warm, interleaved by the seed.
+
+```yaml
+session_plan:
+  plugin: warm_start_pairs
+  params:
+    goals: [factual_qa, tool_chain_execution]
+    workflows: [agentic]
+    repeats: 1
+    seed: 1215
+    target_c: 65
+    max_s: 600
+    chunk_tokens: 65
+    heat_prompt: "Write a long, detailed technical essay. Keep writing until you are stopped."
+    arms: [warm]
+```
+
+Every parameter and the stored spans are described in
+[Session Plans: Warm Start by Forced Heat Up](../research/session-plans.md#warm-start-heat-v1).
+

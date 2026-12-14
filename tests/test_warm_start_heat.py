@@ -116,3 +116,27 @@ def test_check_step_accepts_heat_and_refuses_a_bad_one():
 
 def test_old_plans_steps_unchanged():
     check_step(goal("t1", "linear"), ["t1"], ["vllm_local"])
+
+
+def test_warm_only_arm_heats_before_every_goal():
+    params = dict(PARAMS, arms=["warm"])
+    assert [a for _, _, a, _ in WarmStartPairs.order(params)] == ["warm"] * 6
+    p = WarmStartPairs()
+    p.start(params, {"tasks": PARAMS["goals"], "providers": ["vllm_local"]})
+    hist = []
+    for _ in range(3):
+        step = p.next_step(hist)
+        assert step.kind == "heat"
+        hist.append(Outcome(step=step, status="completed"))
+        step = p.next_step(hist)
+        assert step.kind == "goal" and step.meta["arm"] == "warm"
+        hist.append(Outcome(step=step, status="completed"))
+
+
+def test_default_arms_unchanged_for_existing_profiles():
+    assert WarmStartPairs.order(PARAMS) == WarmStartPairs.order(dict(PARAMS, arms=["cool", "warm"]))
+
+
+def test_bad_arms_are_refused():
+    assert any("arms" in e for e in WarmStartPairs.validate(dict(PARAMS, arms=["hot"])))
+    assert any("arms" in e for e in WarmStartPairs.validate(dict(PARAMS, arms=["warm", "warm"])))
