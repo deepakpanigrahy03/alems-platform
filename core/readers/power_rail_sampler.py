@@ -104,6 +104,10 @@ class PowerRailSampler:
     def __init__(self, power_paths: Dict[str, str], hz: int = 10):
         self.hz = hz
         self._interval_s = 1.0 / hz
+        # stored paths carry hwmon numbers that change across reboots: check them
+        # against the live spbm device by channel label (hwmon_resolver)
+        from core.readers.hwmon_resolver import remap_paths
+        power_paths = remap_paths(power_paths or {}, "power")
 
         # Resolve paths for POWER rails
         self._rail_paths: Dict[int, str] = {}

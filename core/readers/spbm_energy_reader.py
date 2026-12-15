@@ -84,7 +84,9 @@ class SPBMEnergyReader(EnergyReaderABC):
                          so path is never re-scanned at runtime.
         """
         self._config       = config
-        self._hwmon_path   = hwmon_path or self._discover_hwmon_path()
+        # an injected path is a hint from hw_config.json: hwmon numbers change across
+        # reboots, so it is used only if it still is the spbm device
+        self._hwmon_path   = self._checked_hwmon_path(hwmon_path)
         self._energy_paths = {}   # channel_name → sysfs path
         self._power_paths  = {}
         # EnergyReaderABC compat flag — no MSR/PP1 on ARM
@@ -102,6 +104,17 @@ class SPBMEnergyReader(EnergyReaderABC):
                 "SPBMEnergyReader: spark_hwmon not found — "
                 "all reads return NULL (expected on non-GN100 systems)"
             )
+
+    def _checked_hwmon_path(self, hwmon_path):
+        # type: (Optional[str]) -> Optional[str]
+        """Use the injected path if it is still the spbm device, else discover by name."""
+        from core.readers.hwmon_resolver import is_device
+        if hwmon_path and is_device(hwmon_path):
+            return hwmon_path
+        if hwmon_path:
+            logger.warning("SPBMEnergyReader: stored hwmon path %s is not the spbm device "
+                           "(numbering changed after a reboot); discovering by name", hwmon_path)
+        return self._discover_hwmon_path()
 
     def _discover_hwmon_path(self):
         # type: () -> Optional[str]
