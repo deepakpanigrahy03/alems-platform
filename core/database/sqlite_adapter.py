@@ -57,7 +57,7 @@ from .schema import (CREATE_STAGE_GRAPH, CREATE_STAGE_EVENT, CREATE_SANDBOX_IDEN
                      CREATE_POWER_RAILS, CREATE_POWER_LIMITS,
                      CREATE_POWER_RAIL_SAMPLES, CREATE_RUN_POWER_LIMITS,
                      CREATE_POWER_LIMIT_EVENTS,                     
-                     CREATE_ENVIRONMENT_CONFIG, CREATE_EVENTS_INDEXES, CREATE_FAILURE_TAXONOMY, CREATE_RECOVERY_TAXONOMY,
+                     CREATE_ENVIRONMENT_CONFIG, CREATE_FIRMWARE_CONFIG, CREATE_EVENTS_INDEXES, CREATE_FAILURE_TAXONOMY, CREATE_RECOVERY_TAXONOMY,
                      CREATE_EXPERIMENTS, CREATE_EXPERIMENT_TYPE_TRIGGERS,CREATE_HARDWARE_CONFIG, CREATE_FAILURE_INJECTION_LOG,
                      CREATE_FAILURE_COST_PROFILE, CREATE_EAR_TABLES,
                      CREATE_RECOVERY_EVENTS,
@@ -297,6 +297,8 @@ class SQLiteAdapter(DatabaseInterface):
         # don't fail on tables missing those columns.
         _col_additions = [
             ("migration_history",    "source",           "TEXT DEFAULT 'core'"),
+            ("environment_config",   "fw_id",            "INTEGER REFERENCES firmware_config(fw_id)"),  # v143
+            ("hardware_config",      "fw_id",            "INTEGER REFERENCES firmware_config(fw_id)"),  # v143
             ("llm_interactions",     "ttft_null_reason", "TEXT"),
             ("experiments",          "gpu_id",           "INTEGER REFERENCES gpu_config(gpu_id)"),
             ("spans",                "start_mono_ns",    "INTEGER"),
@@ -468,6 +470,7 @@ class SQLiteAdapter(DatabaseInterface):
         self.conn.execute(CREATE_ML_VIEW)
         self.conn.execute(CREATE_ORCHESTRATION_ANALYSIS)
         self.conn.execute(CREATE_ENVIRONMENT_CONFIG)
+        self.conn.executescript(CREATE_FIRMWARE_CONFIG)  # v143
         self.conn.executescript(CREATE_LLM_INTERACTIONS)
         self.conn.execute(CREATE_RESEARCH_METRICS_VIEW)
         self.conn.executescript(ENERGY_SAMPLES_WITH_POWER_VIEW)
@@ -796,6 +799,36 @@ class SQLiteAdapter(DatabaseInterface):
     # ============================================================
     # NEW METHOD - ENVIRONMENT CONFIG (4 spaces indentation)
     # ============================================================
+    # Columns written for one firmware state, in table order (v143)
+    _FIRMWARE_COLS = (
+        "firmware_hash", "hostname", "platform_class", "bios_vendor", "bios_version", "bios_date",
+        "soc_firmware_version", "ec_version", "pd_firmware_version", "tpm_firmware_version",
+        "cpu_microcode", "gpu_driver", "gpu_vbios", "smc_version", "boot_rom_version",
+        "storage_firmware_json", "firmware_json", "sources_json", "method_id", "first_seen_utc_ns",
+    )
+
+    def insert_firmware_config(self, fw_data: dict) -> int:
+        """
+        Insert one firmware state or return the existing fw_id (firmware_fingerprint_v1).
+
+        Args:
+            fw_data: fingerprint dict from core.utils.firmware_fingerprint.collect();
+                     missing fields are stored as NULL.
+
+        Returns:
+            fw_id of the row with this firmware_hash.
+        """
+        rows = self.execute("SELECT fw_id FROM firmware_config WHERE firmware_hash = ?",
+                            (fw_data.get("firmware_hash"),))
+        if rows:
+            return rows[0]["fw_id"]  # states are never updated, only reused
+        cols = self._FIRMWARE_COLS
+        cursor = self.conn.execute(
+            "INSERT INTO firmware_config (%s) VALUES (%s)" % (", ".join(cols), ", ".join("?" * len(cols))),
+            tuple(fw_data.get(c) for c in cols),
+        )
+        return cursor.lastrowid
+
     def insert_environment_config(self, env_data: dict) -> int:
         """
         Insert environment configuration or return existing ID.
@@ -830,8 +863,8 @@ class SQLiteAdapter(DatabaseInterface):
                 os_name, os_version, kernel_version,
                 git_commit, git_branch, git_dirty,
                 numpy_version, torch_version, transformers_version,
-                container_runtime, container_image, schema_version
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                container_runtime, container_image, schema_version, fw_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 env_data.get("env_hash"),
@@ -849,6 +882,7 @@ class SQLiteAdapter(DatabaseInterface):
                 env_data.get("container_runtime"),
                 env_data.get("container_image"),
                 env_data.get("schema_version"),
+                env_data.get("fw_id"),  # v143
             ),
         )
 

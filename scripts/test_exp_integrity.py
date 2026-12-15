@@ -803,6 +803,27 @@ def _check_traffic_family(conn, run_ids, label, runs_t, samp_t, nonzero_sql):
     return results
 
 
+def check_firmware(conn, run_ids: list) -> list:
+    """Runs of this experiment carry one firmware state (firmware_fingerprint_v1, v143)."""
+    if not run_ids:
+        return []
+    if not _table_exists(conn, "firmware_config"):
+        return [warn("firmware: firmware_config absent (v143 not applied yet)")]
+    ph = ",".join("?" * len(run_ids))
+    try:
+        rows = conn.execute(f"SELECT DISTINCT c.fw_id FROM runs r JOIN experiments e ON e.exp_id = r.exp_id "
+                            f"JOIN environment_config c ON c.env_id = e.env_id WHERE r.run_id IN ({ph})",
+                            run_ids).fetchall()
+    except sqlite3.OperationalError as exc:
+        return [warn(f"firmware: environment link not readable ({exc})")]
+    ids = [r[0] for r in rows]
+    if not ids or ids == [None]:
+        return [warn("firmware: no firmware state on this experiment's environment (runs before v143)")]
+    if len(ids) > 1:
+        return [warn(f"firmware: runs span {len(ids)} firmware states {ids}")]
+    return [ok(f"firmware: fw_id {ids[0]}")]
+
+
 def check_cpu_mem_traffic(conn, run_ids: list) -> list:
     """CPU memory traffic records and samples (spec 46.14)."""
     return _check_traffic_family(conn, run_ids, "cpu_mem_traffic", "energy_validation_cpu_mem_traffic_runs",
@@ -1629,6 +1650,7 @@ def main():
     all_results += check_llm_ttft(conn, run_ids)
     all_results += check_gpu_mem_traffic(conn, run_ids)
     all_results += check_cpu_mem_traffic(conn, run_ids)
+    all_results += check_firmware(conn, run_ids)
     all_results += check_link_traffic(conn, run_ids)
     all_results += check_spans(conn, exp_id, run_ids)
     all_results += check_recording(conn, run_ids)

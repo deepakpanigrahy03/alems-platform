@@ -1,0 +1,9 @@
+# config/firmware_sources.yaml: firmware fingerprint sources per platform_class
+# (method firmware_fingerprint_v1). Order matters: the first source that reports a
+# field wins. A platform_class not listed falls back to "linux" or "darwin" by OS.
+# Sources: dmi_sysfs, dmi_type45 (needs the sudo rule from scripts/fix_permissions.sh),
+# fwupd, microcode, nvidia_smi, tpm_sysfs, system_profiler.
+platforms:
+  nvidia_grace: [dmi_sysfs, dmi_type45, fwupd, nvidia_smi, tpm_sysfs]
+  linux:        [dmi_sysfs, fwupd, microcode, nvidia_smi, tpm_sysfs]
+  darwin:       [system_profiler]

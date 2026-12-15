@@ -816,6 +816,8 @@ class ExperimentRunner:
                 env_info["schema_version"] = json.load(f).get("schema_version", 0)
         except Exception:
             env_info["schema_version"] = 0
+        # Firmware state (firmware_fingerprint_v1): part of the environment identity
+        env_info["firmware"] = self._collect_firmware()
         # Generate env_hash
         hash_input = json.dumps(
             {
@@ -823,6 +825,7 @@ class ExperimentRunner:
                 "git_commit": env_info["git_commit"],
                 "numpy_version": env_info["numpy_version"],
                 "schema_version": env_info["schema_version"],
+                "firmware_hash": (env_info["firmware"] or {}).get("firmware_hash"),
             },
             sort_keys=True,
         )
@@ -938,6 +941,7 @@ class ExperimentRunner:
         db.create_tables()
         hw_id = db.insert_hardware(self.get_hardware_info())
         env_id = self.setup_environment(db)
+        self._link_hardware_firmware(db, hw_id)
         return db, hw_id
 
     # ========================================================================
@@ -1012,13 +1016,48 @@ class ExperimentRunner:
 
         # Get or create environment record  ← ADD THIS
         env_id = self._get_or_create_environment(db)
+        self._link_hardware_firmware(db, hw_id)
 
         return db, hw_id, env_id  # ← Return both IDs
+
+    def _collect_firmware(self):
+        """Firmware fingerprint of this machine, cached per process; None if collection fails."""
+        try:
+            from core.utils import firmware_fingerprint as fwfp
+            try:
+                pclass = self.config.get_hardware_config().get("platform_class")
+            except Exception:
+                pclass = None  # no hw_config.json yet (fresh install): OS default sources
+            return fwfp.collect(pclass)
+        except Exception as exc:
+            logger.warning("firmware fingerprint not collected: %s", exc)
+            return None
+
+    def _store_firmware(self, db, env_info: dict):
+        """Get or create the firmware_config row for this experiment; None on failure."""
+        try:
+            from core.utils import firmware_fingerprint as fwfp
+            self._fw_id = fwfp.store(getattr(db, "db", db), env_info.get("firmware"))
+        except Exception as exc:
+            logger.warning("firmware state not stored: %s", exc)
+            self._fw_id = None
+        return self._fw_id
+
+    def _link_hardware_firmware(self, db, hw_id) -> None:
+        """Point hardware_config at the current firmware state (history stays in firmware_config)."""
+        fw_id = getattr(self, "_fw_id", None)
+        if not fw_id or not hw_id:
+            return
+        try:
+            getattr(db, "db", db).execute("UPDATE hardware_config SET fw_id = ? WHERE hw_id = ?", (fw_id, hw_id))
+        except Exception as exc:
+            logger.warning("hardware firmware link not written: %s", exc)
 
     def _get_or_create_environment(self, db) -> int:
         """Auto-detect if environment changed - insert if new, return existing if same"""
         env_info = self.get_environment_info()
         current_hash = env_info["env_hash"]
+        env_info["fw_id"] = self._store_firmware(db, env_info)
 
         # Check if this environment hash already exists
         result = db.db.execute(
@@ -1037,6 +1076,7 @@ class ExperimentRunner:
     def setup_environment(self, db) -> int:
         """Get or create environment record"""
         env_info = self.get_environment_info()
+        env_info["fw_id"] = self._store_firmware(db, env_info)
         return db.insert_environment_config(env_info)
 
     def resolve_task_prompt(self, task: dict) -> dict:

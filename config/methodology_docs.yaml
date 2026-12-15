@@ -247,6 +247,10 @@ methods:
     doc: "session-plans.md"
     method_anchor: "warm-start-heat-v1"
     section: "Warm Start by Forced Heat Up"
+  firmware_fingerprint_v1:
+    doc: "firmware-fingerprint.md"
+    method_anchor: "firmware-fingerprint-v1"
+    section: "Firmware Fingerprint"
   gpu_l2_traffic_pravaha_v1:
     doc: "gpu-energy.md"
     method_anchor: "gpu-l2-traffic-pravaha-v1"
