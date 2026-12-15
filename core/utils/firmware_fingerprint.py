@@ -47,6 +47,10 @@ DEFAULT_SOURCES: Dict[str, List[str]] = {
 SOURCES_FILE = Path("config/firmware_sources.yaml")
 CMD_TIMEOUT_S = {"fwupd": 10, "dmi_type45": 5, "nvidia_smi": 5, "system_profiler": 15}
 _SECRET_KEY = re.compile(r"serial|uuid|udid", re.IGNORECASE)
+# fwupd also lists Secure Boot key stores and revocation lists; they are not
+# firmware that runs on the machine, so they are left out of firmware_json
+_FWUPD_SKIP = re.compile(r"\bCA$|KEK|Key Exchange Key|Platform Key|Signature Database|"
+                         r"\bdbx\b|^SBAT$", re.IGNORECASE)
 
 _CACHE: Optional[Dict[str, Any]] = None  # one fingerprint per process
 
@@ -130,6 +134,10 @@ def parse_fwupd(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, An
     devices, storage, fields = [], [], {}
     for d in data.get("Devices", []):
         name, ver = d.get("Name"), d.get("Version")
+        if name and _FWUPD_SKIP.search(name):
+            continue  # Secure Boot certificate or revocation list, not firmware
+        if name and name.strip().upper() == "TPM" and ver:
+            fields["tpm_firmware_version"] = ver  # TPM firmware as fwupd reports it
         devices.append({"name": name, "version": ver, "summary": d.get("Summary")})
         if name and "embedded controller" in name.lower():
             fields["ec_version"] = ver
