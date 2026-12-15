@@ -270,6 +270,7 @@ def _execute_goal_impl(
             logger.warning(
                 "execute_goal: goal=%d attempt=%d raised %s → %s",
                 goal_id, attempt_num, type(exc).__name__, failure_type,
+                exc_info=True,  # full traceback in the log (DC-3)
             )
             _record_attempt_failure(conn, attempt_id, goal_id, failure_type, str(exc))
 
