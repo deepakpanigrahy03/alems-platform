@@ -14,6 +14,7 @@ parts of one continuous recording on the recorder's time line:
         goal_slot   all attempts of one goal, retries included
         pause       planned wait between goals, with its pacing rule
         calibration_step  one held load level
+        heat_up     warm start heating before a warm arm goal (46.15)
       cooling_tail  last run end to the end of the recording
 
 The top-level kinds tile the session with no gap and no overlap. Inside
@@ -29,7 +30,7 @@ ALEMS_PLUGIN_META = {
     "plugin_id":           "thermal_session",
     "extension_point":     "alems.spans.vocabularies",
     "family":              "semantic",
-    "version":             "1.0.0",
+    "version":             "1.1.0",
     "sdk_range":           ">=0.1.0,<2.0.0",
     "description":         "Experiment recording span vocabulary: session parts on one time line",
     "supported_platforms": ["linux"],
@@ -39,6 +40,7 @@ ALEMS_PLUGIN_META = {
 
 _TOP = frozenset({"session"})
 _IN_WORKLOAD = frozenset({"workload"})
+_HEAT_PARENTS = frozenset({"session", "workload"})   # a warm arm can come before the first run
 
 THERMAL_SESSION = SpanVocabulary(
     vocabulary_id="thermal_session",
@@ -85,6 +87,16 @@ THERMAL_SESSION = SpanVocabulary(
             "attempt_run_ids": A("json", True),        # list, in attempt order
             "success":         A("bool", True),
             "agent_attempt":   A("string", False, ("run", "not_run")),
+            "arm":             A("string", False, ("cool", "warm")),   # warm_start_pairs only
+        }),
+        "heat_up": K(_HEAT_PARENTS, {
+            "target_c": A("float", True),
+            "start_c":  A("float"),
+            "end_c":    A("float"),
+            "reached":  A("bool", True),
+            "max_s":    A("float", True),
+            "actual_s": A("float", True),
+            "reason":   A("string"),
         }),
         "pause": K(_IN_WORKLOAD, {
             "planned_s": A("float", True),
