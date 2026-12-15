@@ -47,6 +47,16 @@ def test_fwupd_parse_and_scrub():
     assert "S8C2NG0YB01087" not in json.dumps(F._scrub(FWUPD))
 
 
+def test_fwupd_tpm_and_cert_filter():
+    data = {"Devices": [{"Name": "TPM", "Version": "1.258.0.0"}, {"Name": "KEK CA", "Version": "2023"},
+                        {"Name": "UEFI dbx", "Version": "20260707", "Summary": "UEFI revocation database"},
+                        {"Name": "SBAT", "Version": "1.7.4"}, {"Name": "Windows UEFI CA", "Version": "2023"},
+                        {"Name": "System Firmware", "Version": "0.1.56"}]}
+    fields, devices = F.parse_fwupd(data)
+    assert fields["tpm_firmware_version"] == "1.258.0.0"
+    assert [d["name"] for d in devices] == ["TPM", "System Firmware"]
+
+
 def test_mac_parse_and_scrub():
     assert F.parse_system_profiler(MAC)["boot_rom_version"] == "11881.1.1"
     s = json.dumps(F._scrub(MAC))
