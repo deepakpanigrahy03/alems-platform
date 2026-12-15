@@ -124,7 +124,7 @@ def src_dmi_type45() -> Tuple[Dict[str, Any], Dict[str, Any]]:
     out, reason = _run(["sudo", "-n", path, "-t", "45"], CMD_TIMEOUT_S["dmi_type45"])
     if out is None:
         # most often the sudoers rule is missing: say how to add it
-        return {}, {"status": "unavailable", "reason": "%s (run scripts/fix_permissions.sh)" % reason}
+        return {}, {"status": "unavailable", "reason": "%s (add the user to group alems: sudo usermod -aG alems $USER, or run scripts/fix_permissions.sh)" % reason}
     fields, comps = parse_type45(out)
     return fields, {"status": "ok", "components": comps}
 

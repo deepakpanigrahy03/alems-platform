@@ -252,10 +252,13 @@ fi
 echo -e "\n[2.9/4] Allowing read only firmware inventory (dmidecode -t 45)..."
 DMIDECODE_PATH="$(command -v dmidecode || echo /usr/sbin/dmidecode)"
 FW_USER="${SUDO_USER:-$USER}"
-echo "$FW_USER ALL=(root) NOPASSWD: $DMIDECODE_PATH -t 45" > /tmp/alems_dmidecode.$$
+# one group rule per machine: new users only need to join the group
+getent group alems > /dev/null || groupadd alems
+usermod -aG alems "$FW_USER"
+echo "%alems ALL=(root) NOPASSWD: $DMIDECODE_PATH -t 45" > /tmp/alems_dmidecode.$$
 if visudo -cf /tmp/alems_dmidecode.$$ > /dev/null 2>&1; then
     install -m 0440 /tmp/alems_dmidecode.$$ /etc/sudoers.d/alems_dmidecode
-    echo "  ✅ dmidecode -t 45 allowed for $FW_USER"
+    echo "  ✅ dmidecode -t 45 allowed for group alems ($FW_USER added; other users: sudo usermod -aG alems <user>, then log in again)"
 else
     echo "  ⚠️  sudoers rule failed validation; firmware type 45 fields stay unavailable"
 fi
