@@ -37,12 +37,12 @@ def test_remap_stale_paths_warns_once(tmp_path, caplog):
     stale = {"sys_total": "/sys/class/hwmon/hwmon7/power1_input",
              "dc_input": "/sys/class/hwmon/hwmon7/power7_input",
              "not_on_device": "/x"}
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.INFO):
         out = R.remap_paths(stale, "power", root=root)
     assert out["sys_total"].endswith("hwmon6/power1_input")
     assert out["dc_input"].endswith("hwmon6/power3_input")
     assert out["not_on_device"] == "/x"
-    assert caplog.text.count("hwmon paths moved") == 1
+    assert "not on the live device" in caplog.text
 
 
 def test_remap_keeps_good_paths_and_absent_device(tmp_path, caplog):

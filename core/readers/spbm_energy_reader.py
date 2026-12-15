@@ -112,7 +112,7 @@ class SPBMEnergyReader(EnergyReaderABC):
         if hwmon_path and is_device(hwmon_path):
             return hwmon_path
         if hwmon_path:
-            logger.warning("SPBMEnergyReader: stored hwmon path %s is not the spbm device "
+            logger.info("SPBMEnergyReader: stored hwmon path %s is not the spbm device "
                            "(numbering changed after a reboot); discovering by name", hwmon_path)
         return self._discover_hwmon_path()
 
