@@ -100,6 +100,7 @@ class CpuMemTrafficReader(TrafficReaderABC):
                          "extension_point": "alems.readers.traffic", "version": "1.0.0",
                          "sdk_range": ">=1.0,<2.0"}
     FIDELITY = "MEASURED"   # per source; the result carries the source's fidelity
+    METHOD_ID = "cpu_mem_traffic_imc_v1"   # registry key; each result row carries the method actually used
 
     def __init__(self, config=None):
         # type: (Optional[Dict[str, Any]]) -> None
