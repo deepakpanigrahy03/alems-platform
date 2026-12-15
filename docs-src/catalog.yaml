@@ -486,6 +486,12 @@ catalog:
     status: current
     last_validated: "2026-11-29"
     nav_entry: "Session Plans: research/session-plans.md"
+  - topic: "Firmware fingerprint: firmware_config table, platform sources (DMI, SMBIOS type 45, fwupd, microcode, nvidia-smi, macOS system_profiler), identity hash, environment and hardware links, firmware change warning"
+    file: research/firmware-fingerprint.md
+    audience: researcher
+    status: current
+    last_validated: "2026-12-15"
+    nav_entry: "Firmware Fingerprint: research/firmware-fingerprint.md"
   - topic: "Run files: kinds (profile, plan, schedule), run settings (recording, gate, session_goals), sandbox defaults, campaigns, resume after a crash, run_executions queries"
     file: user-guide/run-files.md
     audience: researcher

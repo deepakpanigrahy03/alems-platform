@@ -1,0 +1,27 @@
+method_id: firmware_fingerprint_v1
+provenance: MEASURED
+confidence: 0.95
+parameters:
+  sources: config/firmware_sources.yaml (per platform_class)
+  identity_fields: bios_version, bios_date, soc_firmware_version, ec_version, pd_firmware_version, tpm_firmware_version, cpu_microcode, gpu_vbios, smc_version, boot_rom_version, storage_firmware_json
+references:
+  - title: "System Management BIOS (SMBIOS) Reference Specification, DSP0134 (type 45, Firmware Inventory Information)"
+    authors: "DMTF"
+    year: 2023
+    ref_type: standard
+    relevance: "Defines the firmware inventory records read with dmidecode -t 45 (SoC package, EC, PD, TPM on GB10)."
+  - title: "fwupd and the Linux Vendor Firmware Service: fwupdmgr get-devices"
+    authors: "fwupd project"
+    year: 2024
+    ref_type: software
+    relevance: "Device firmware versions on Linux without root (embedded controller, storage, ESRT devices)."
+  - title: "nvidia-smi documentation: driver_version and vbios_version query fields"
+    authors: "NVIDIA"
+    year: 2025
+    ref_type: manual
+    relevance: "GPU driver and VBIOS version."
+  - title: "system_profiler(8), SPHardwareDataType"
+    authors: "Apple"
+    year: 2025
+    ref_type: manual
+    relevance: "Mac system firmware (boot ROM) and SMC versions."

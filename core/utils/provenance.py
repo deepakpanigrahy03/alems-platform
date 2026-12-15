@@ -69,6 +69,19 @@ COLUMN_PROVENANCE: Dict[str, Tuple[Optional[str], str]] = {
     "measurement_log_config_hash": (None, "SYSTEM"),
     "observability_overflow":      (None, "SYSTEM"),
     "measurement_heartbeat_s":     (None, "SYSTEM"),
+    # firmware_config table (v143), method firmware_fingerprint_v1
+    "fw.bios_version": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.bios_date": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.soc_firmware_version": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.ec_version": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.pd_firmware_version": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.tpm_firmware_version": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.cpu_microcode": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.gpu_vbios": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.smc_version": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.boot_rom_version": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.storage_firmware_json": ("firmware_fingerprint_v1", "MEASURED"),
+    "fw.firmware_hash": ("firmware_fingerprint_v1", "MEASURED"),
     # goal_execution table
     "ge.goal_id":                (None,                              "SYSTEM"),
     "ge.exp_id":                 (None,                              "SYSTEM"),
@@ -546,6 +559,7 @@ COLUMN_PROVENANCE: Dict[str, Tuple[Optional[str], str]] = {
 # =============================================================================
 
 METHOD_CONFIDENCE: Dict[str, float] = {
+    "firmware_fingerprint_v1":       0.95,
     "rapl_msr_pkg_energy":           1.0,
     "iokit_power_reader":            0.85,
     "iokit_thermal_reader":          0.75,

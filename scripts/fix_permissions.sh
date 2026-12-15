@@ -244,6 +244,23 @@ fi
 # ============================================================================
 # 3. PERF_EVENT
 # ============================================================================
+# ----------------------------------------------------------------------------
+# Firmware fingerprint (firmware_fingerprint_v1): allow only `dmidecode -t 45`
+# (read only firmware inventory) without a password, so runs record SoC, EC,
+# PD and TPM firmware on GB10. Without it those fields are stored as unavailable.
+# ----------------------------------------------------------------------------
+echo -e "\n[2.9/4] Allowing read only firmware inventory (dmidecode -t 45)..."
+DMIDECODE_PATH="$(command -v dmidecode || echo /usr/sbin/dmidecode)"
+FW_USER="${SUDO_USER:-$USER}"
+echo "$FW_USER ALL=(root) NOPASSWD: $DMIDECODE_PATH -t 45" > /tmp/alems_dmidecode.$$
+if visudo -cf /tmp/alems_dmidecode.$$ > /dev/null 2>&1; then
+    install -m 0440 /tmp/alems_dmidecode.$$ /etc/sudoers.d/alems_dmidecode
+    echo "  ✅ dmidecode -t 45 allowed for $FW_USER"
+else
+    echo "  ⚠️  sudoers rule failed validation; firmware type 45 fields stay unavailable"
+fi
+rm -f /tmp/alems_dmidecode.$$
+
 echo -e "\n[3/4] Fixing perf_event permissions..."
 
 echo 'kernel.perf_event_paranoid = -1' | sudo tee /etc/sysctl.d/99-a-lems.conf > /dev/null

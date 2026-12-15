@@ -611,6 +611,23 @@ def _load_measured_methods() -> List[Dict]:
                               "chunk_tokens": "plan parameter"},
         },
         {
+            "id":            "firmware_fingerprint_v1",
+            "name":          "Firmware Fingerprint",
+            "provenance":    "MEASURED",
+            "layer":         "system",
+            "confidence":    0.95,
+            "description":   (
+                "At experiment start the machine's firmware is read once per process from platform "
+                "sources chosen by platform_class (sysfs DMI, SMBIOS type 45, fwupd, microcode, "
+                "nvidia-smi, macOS system_profiler) and stored as one firmware_config row per distinct "
+                "state; environment_config.fw_id links every experiment to it and the firmware hash is "
+                "part of env_hash. Unavailable sources leave NULL fields; serials are removed."
+            ),
+            "formula_latex": r"h = \mathrm{sha256}(\mathrm{canon}(F_{id}))_{[0:16]}",
+            "parameters":    {"sources": "config/firmware_sources.yaml",
+                              "identity_fields": "bios, soc, ec, pd, tpm, microcode, vbios, smc, boot rom, storage"},
+        },
+        {
             "id":            "kv_occupancy_vllm",
             "name":          "vLLM KV Cache Occupancy and Queue",
             "provenance":    "MEASURED",
