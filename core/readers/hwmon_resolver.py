@@ -78,7 +78,11 @@ def remap_paths(paths: Dict[str, str], kind: str, names: Iterable[str] = SPBM_NA
         if new != old:
             moved.append("%s: %s -> %s" % (key, old, new))
         out[key] = new
+    missing = [k for k in paths if k not in live]
+    if missing:
+        logger.warning("hwmon %s channels in hw_config.json not on the live device: %s", kind, ", ".join(missing))
     if moved:
-        logger.warning("hwmon paths moved since hw_config.json was written (%d %s channels): %s",
+        # hw_config.json is written once at install; numbering drift is normal and handled
+        logger.info("hwmon paths moved since hw_config.json was written (%d %s channels): %s",
                        len(moved), kind, "; ".join(moved[:4]) + (" ..." if len(moved) > 4 else ""))
     return out
