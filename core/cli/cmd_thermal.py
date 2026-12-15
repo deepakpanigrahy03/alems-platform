@@ -132,9 +132,9 @@ def _print_steps(history):
     for i, o in enumerate(history, 1):
         s = o.step
         if s.kind == "heat":   # heat step (spec 46.15): no task and no seconds
-        what = "to %.0f C, max %.0f s, %d tokens per chunk" % (s.target_c, s.hold_s, s.tokens)
-    else:
-        what = "%s %s" % (s.task_id, s.workflow) if s.task_id else "%.1f s %s" % (s.seconds, s.label)
+            what = "to %.0f C, max %.0f s, %d tokens per chunk" % (s.target_c, s.hold_s, s.tokens)
+        else:
+            what = "%s %s" % (s.task_id, s.workflow) if s.task_id else "%.1f s %s" % (s.seconds, s.label)
         if s.kind == "load_step":
             what += " hold %.1f s" % s.hold_s
         print("%4d  %-9s %s" % (i, s.kind, what))
