@@ -101,5 +101,10 @@ def test_series_reads_catalog_sensor_in_runs_and_between(tmp_path):
     for t, v in ((5, 55.0), (60, 58.0)):
         con.execute("INSERT INTO te_sensor_samples VALUES (1, ?, ?, ?, 'VALID', 'abc')", (cid, t, v))
     ser = S.load(con, 1, "catalog:" + cid)
+    # 46.18t: since c5ab8c9 per-run samples only fill recorder gaps longer than fill_gap_s (default 0.2 s);
+    # this gap is 55 ns, so the default keeps the recorder rows only
+    assert list(ser.t_ns) == [5, 60] and ser.fill["status"] == "not_needed"
+    ser = S.load(con, 1, "catalog:" + cid, fill_gap_s=0)
+    assert ser.fill["status"] == "filled_without_anchors" and ser.fill["run_kept"] == 3
     assert list(ser.t_ns) == [5, 20, 30, 40, 60] and ser.valid.all()
     assert list(ser.inside_run) == [False, True, True, True, False]
