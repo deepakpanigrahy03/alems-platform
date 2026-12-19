@@ -1,3 +1,0 @@
-# heatguard sensors and levels for x86 Intel machines (platform profile, PyPI)
-# AMD has no heatguard profile yet: such machines are reported as generic
-heatguard-x86==1.0.0
