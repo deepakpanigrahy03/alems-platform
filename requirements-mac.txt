@@ -1,2 +1,0 @@
-# heatguard sensors and levels for Apple silicon Macs (platform profile, PyPI)
-heatguard-mac==1.0.0
