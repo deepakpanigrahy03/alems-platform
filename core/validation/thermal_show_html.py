@@ -101,7 +101,7 @@ def timeline(d):
         t, y = t[::k], y[::k]
     lv = d["levels"]
     lo = min(float(y.min()), d["baseline_c"] or 1e9) - 3
-    hi = max(float(y.max()), lv.get("stop_c", 0)) + 3
+    hi = max(float(y.max()), lv.get("stop_c") or 0) + 3   # no stop level (generic platform): scale to the data
     dur = d["duration_s"]
     h, x0, y0, w = 300, 48, 22, W - 70
     sx, sy, ax = _axes(x0, y0, w, h, 0, dur, lo, hi, "minutes since session start", "hottest chip zone C",
@@ -229,30 +229,33 @@ def zones(d):
     samples, windows, s0 = d["samples"], [w for w in d["windows"] if w.kind == "goal"], d["start_ns"]
     if not samples or not windows:
         return "<p>no zone data</p>"
-    a = np.array([(r[0], r[1], r[2]) for r in samples if r[3]], dtype=float)
-    if not len(a):
+    good = [r for r in samples if r[3]]
+    if not good:
         return "<p>no valid zone samples</p>"
-    t = (a[:, 0] - s0) / 1e9
-    zs = sorted(set(a[:, 2].astype(int)))
+    t = (np.array([r[0] for r in good], dtype=float) - s0) / 1e9
+    y = np.array([r[1] for r in good], dtype=float)
+    zcol = np.array([str(r[2]) for r in good])          # zone ids (Linux) or sensor ids (macOS) as text
+    zs = sorted(set(zcol), key=lambda s: (len(s), s))
     grid = np.full((len(zs), len(windows)), np.nan)
     for j, w in enumerate(windows):
         m = (t >= w.start) & (t < w.end)
         for i, z in enumerate(zs):
-            v = a[m & (a[:, 2] == z), 1]
+            v = y[m & (zcol == z)]
             if len(v):
                 grid[i, j] = v.max()
     lo, hi = np.nanmin(grid), np.nanmax(grid)
-    cw, ch, x0, y0 = min(70, (W - 90) / len(windows)), 22, 70, 18
+    x0 = 70 if all(str(z).isdigit() for z in zs) else 160          # sensor ids need a wider label column
+    cw, ch, y0 = min(70, (W - x0 - 20) / len(windows)), 22, 18
     col = lambda v: "hsl(%d,75%%,48%%)" % int(220 - 220 * ((v - lo) / ((hi - lo) or 1)))
     s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'>" % (W, y0 + ch * len(zs) + 40)]
     labels = d.get("zone_labels", {})
     for i, z in enumerate(zs):
-        s.append("<text x='%d' y='%d' font-size='10' text-anchor='end' fill='currentColor'>zone %d</text>" % (x0 - 6, y0 + i * ch + 15, z))
+        s.append("<text x='%d' y='%d' font-size='10' text-anchor='end' fill='currentColor'>%s</text>" % (x0 - 6, y0 + i * ch + 15, ("zone %s" % z) if str(z).isdigit() else _e(z)))
         for j, w in enumerate(windows):
             v = grid[i, j]
             if np.isnan(v):
                 continue
-            s.append("<rect x='%.1f' y='%d' width='%.1f' height='%d' fill='%s'><title>%s zone %d %s peak %.1f C</title></rect>" % (
+            s.append("<rect x='%.1f' y='%d' width='%.1f' height='%d' fill='%s'><title>%s %s %s peak %.1f C</title></rect>" % (
                 x0 + j * cw, y0 + i * ch, cw - 1, ch - 1, col(v), _e(w.id), z, _e(labels.get(str(z), "")), v))
             if cw > 34:
                 s.append("<text x='%.1f' y='%d' font-size='9' text-anchor='middle' fill='#fff'>%.0f</text>" % (x0 + j * cw + cw / 2, y0 + i * ch + 15, v))
