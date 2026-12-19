@@ -66,6 +66,15 @@ def manifest_fields(p: Optional[Dict[str, Any]]) -> Dict[str, Any]:
             "serving_config_hash": p.get("command_sha256"), "tracing_mode": tracing}
 
 
+LOCAL_PROVIDERS = ("llama_cpp",)   # plus every provider id ending in _local
+
+
+def is_local_provider(provider: Optional[str]) -> bool:
+    """True for providers served on this host (vllm_local, sglang_local, llama_cpp)."""
+    p = (provider or "").lower()
+    return p.endswith("_local") or p in LOCAL_PROVIDERS
+
+
 def _conn_writer(db):
     """(connection, writer, needs_commit): DatabaseManager keeps the adapter in .db (as in engine_timing)."""
     layers = [db, getattr(db, "db", None)]
@@ -79,10 +88,13 @@ def _conn_writer(db):
 def _fill_manifest(conn, w, run_id: int) -> int:
     """Fill NULL manifest columns of one run; returns the number of columns written."""
     r = conn.execute("SELECT r.start_time_ns, (SELECT li.model_name FROM llm_interactions li WHERE li.run_id = r.run_id "
-                     "AND li.model_name IS NOT NULL LIMIT 1) FROM runs r WHERE r.run_id = ?", (run_id,)).fetchone()
+                     "AND li.model_name IS NOT NULL LIMIT 1), (SELECT li.provider FROM llm_interactions li "
+                     "WHERE li.run_id = r.run_id AND li.provider IS NOT NULL LIMIT 1) FROM runs r WHERE r.run_id = ?",
+                     (run_id,)).fetchone()
     if not r:
         return 0
-    f = manifest_fields(provenance_for(r[1], r[0]))
+    # the provenance files describe engines served on this host only; a remote provider gets none
+    f = manifest_fields(provenance_for(r[1], r[0])) if is_local_provider(r[2]) else {}
     fv = os.environ.get("ALEMS_FIXTURE_VERSION")
     if fv and fv != "live":
         f["stub_snapshot_sha256"] = fv

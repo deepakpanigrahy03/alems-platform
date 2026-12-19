@@ -599,6 +599,9 @@ def run_all_experiments(args):
         profile=getattr(args, "profile", None) or getattr(args, "config", None),
     )
     runner = ExperimentRunner(config, args)
+    # 46.18c2 (B16): benchmark mode verifies every frozen input before any run; a mismatch stops here
+    from core.execution.tools import fixtures as _fx
+    _fx.activate_if_benchmark()
     # Safety guard: opened before any experiment row; a refusal ends the call cleanly.
     from core.safety import hook as _safety_hook
     from core.safety.thermal_guard import GuardRefused as _GuardRefused
@@ -607,7 +610,9 @@ def run_all_experiments(args):
     except _GuardRefused as exc:
         logger.error("safety guard refused to start: %s", exc)
         return [], config, args
-    if getattr(args, "record_continuous", False):
+    # 46.18c2 (master Q2): benchmark mode records between goals by default; ALEMS_RECORD_CONTINUOUS=0 opts out
+    if getattr(args, "record_continuous", False) or (_fx.benchmark_mode()
+            and __import__("os").environ.get("ALEMS_RECORD_CONTINUOUS", "1") != "0"):
         # opt-in: continuous recording around the whole experiment, closed at exit
         from core.recording.session import open_recording
         open_recording(pre_window_s=args.record_pre_window_s,

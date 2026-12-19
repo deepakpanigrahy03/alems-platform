@@ -1,0 +1,16 @@
+# config/benchmark_fixtures.yaml: frozen inputs of benchmark mode (ALEMS_BENCHMARK=1). Written by
+# scripts/benchmark/freeze_fixtures.py; any change to snapshot, files or stub contract needs a new freeze.
+fixture_version: e38e4ee4f2ec1881a98215c082d9ec98f6fa4bda0d9d62967e8d2a51d843ca3a
+stub_contract: metrics_null_v1
+snapshot:
+  path: /mnt/alems-data/gn100-2b96/users/dpani/stub_snapshot_v2.db
+  sha256: 070933c3645c1116388b2d9da0168e6e4da8c282a499028540bbf144dc45c528
+files:
+  dir: config/fixtures/test_files
+  sha256:
+    buggy_code.py: 71d3f5f8ce902df50294f63a30dfb48dd0f4ec70ced23c3d4414995e74e74fd2
+    experiment_summary.txt: 42381a0c38dfc948f6324568eaf7c8113d40af63c21feb6ee92d3ba86a8083a1
+stub_delays_s:
+  "/search": 0.05
+  "/metrics": 0.05
+  "/energy_summary": 0.05

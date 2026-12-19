@@ -597,6 +597,15 @@ def check_gpu_completeness(conn, run_ids: list) -> list:
                          "provider LIKE 'llama%%' AND engine_timings_json IS NULL" % ph, run_ids).fetchone()[0]
         if k:
             results.append(warn("llm_interactions: %d llama.cpp calls without engine timings" % k))
+    # 46.18c2 (master Q3): every benchmark run maps to exactly one guard episode
+    if _cols(conn, "safety_guard_episodes") and "stub_snapshot_sha256" in _cols(conn, "runs"):
+        _bm = conn.execute("SELECT r.run_id, (SELECT COUNT(*) FROM v_run_guard_config g WHERE g.run_id = r.run_id) "
+                           "FROM runs r WHERE r.run_id IN (%s) AND r.stub_snapshot_sha256 IS NOT NULL" % ph,
+                           run_ids).fetchall()
+        _off = [r for r, n in _bm if n != 1]
+        if _bm:
+            results.append(fail("guard episode: benchmark runs %s do not map to exactly one episode" % _off) if _off
+                           else ok("guard episode: %d benchmark runs map to one episode each" % len(_bm)))
     # 46.18e (B1): phases plus the between phase residual equal the attributed energy (process share)
     _pc = conn.execute("SELECT run_id, attributed_energy_uj, planning_energy_uj, execution_energy_uj, "
                        "synthesis_energy_uj, inter_phase_energy_uj FROM runs WHERE run_id IN (%s) "

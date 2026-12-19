@@ -342,6 +342,8 @@ class AgenticExecutor:
         self._live_spans()
         orchestration_start = time.time()
         plan_start = time.time()
+        from core.execution.tools import fixtures as _fx
+        _fx.reset_workdir_if_benchmark()   # 46.18c2: each execution starts from the frozen input files
         self._live_spans().begin_phase("planning")
         call_counter += 1
         if tool_graph:

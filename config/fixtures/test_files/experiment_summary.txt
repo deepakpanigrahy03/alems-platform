@@ -1,0 +1,11 @@
+A-LEMS experiment summary
+experiment: overhead_study_fixture
+runs: 24
+mean_package_energy_j: 312.4
+mean_gpu_energy_j: 198.7
+orchestration_tax_x: 3.42
+idle_baseline_w: 21.6
+mean_ttft_ms: 412
+mean_tokens_per_s: 38.5
+pass_rate: 0.79
+median_latency_s: 7.9

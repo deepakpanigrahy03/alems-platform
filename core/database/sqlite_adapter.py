@@ -102,6 +102,7 @@ from .schema import (CREATE_STAGE_GRAPH, CREATE_STAGE_EVENT, CREATE_SANDBOX_IDEN
                      CREATE_MODEL_ALIASES,
                      CREATE_V_GUARD_REST_WINDOWS,
                      CREATE_V_INTER_GOAL_WINDOWS,
+                     CREATE_V_RUN_GUARD_CONFIG,
                      CREATE_ENERGY_NORMALIZED_VIEW, 
                      CREATE_ATTRIBUTION_SUMMARY_VIEW,
                      CREATE_THERMAL_ZONES, CREATE_COOLING_DEVICES,
@@ -549,7 +550,7 @@ class SQLiteAdapter(DatabaseInterface):
         self.conn.executescript(CREATE_SCHEMA_VERSION)
         self.conn.executescript(CREATE_ENGINE_PHASE_SPANS)  # SPEC 46.17 (SC-6)
         self.conn.executescript(CREATE_MODEL_ALIASES)  # 46.18e (SC-6)
-        for _view in (CREATE_V_GUARD_REST_WINDOWS, CREATE_V_INTER_GOAL_WINDOWS):  # 46.18d views (SC-6)
+        for _view in (CREATE_V_GUARD_REST_WINDOWS, CREATE_V_INTER_GOAL_WINDOWS, CREATE_V_RUN_GUARD_CONFIG):  # 46.18d, 46.18c2 views (SC-6)
             try:
                 self.conn.executescript(_view)
             except Exception as _ve:  # a view over an extension table that is not created yet

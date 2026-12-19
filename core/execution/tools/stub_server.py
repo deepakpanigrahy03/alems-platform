@@ -43,7 +43,7 @@ app = FastAPI(title="A-LEMS Tool Stub Server", version="1.0.0")
 @app.get("/health")
 def health():
     """Liveness probe — experiment_runner calls this before tool experiments."""
-    return {"status": "ok"}
+    return {"status": "ok", "fixture_version": __import__("os").environ.get("ALEMS_FIXTURE_VERSION", "live")}
 
 
 # ---------------------------------------------------------------------------
@@ -57,6 +57,7 @@ def search(q: str = Query(default="")):
     Returns real experiment summary rows matching query keyword.
     Response is keyed by query hash for reproducibility.
     """
+    _bench_delay("/search")
     results = _query_experiments(q)
     return JSONResponse(content={
         "query": q,
@@ -76,6 +77,7 @@ def metrics():
     Returns aggregate experiment metrics from live DB.
     Used by tg_sequential_3 and tg_deep_chain_4 tool graphs.
     """
+    _bench_delay("/metrics")
     data = _get_metrics()
     return JSONResponse(content=data)
 
@@ -90,6 +92,7 @@ def energy_summary():
     Returns energy attribution summary for current experiments.
     Used by tg_parallel_2 tool graph — parallel with DB query.
     """
+    _bench_delay("/energy_summary")
     data = _get_energy_summary()
     return JSONResponse(content=data)
 
@@ -134,8 +137,8 @@ def _get_metrics() -> dict:
         conn.close()
         return {
             "run_count": row[0],
-            "avg_pkg_energy_uj": round(row[1] or 0, 2),
-            "max_pkg_energy_uj": round(row[2] or 0, 2),
+            "avg_pkg_energy_uj": round(row[1], 2) if row[1] is not None else None,   # metrics_null_v1: unknown is null
+            "max_pkg_energy_uj": round(row[2], 2) if row[2] is not None else None,
             "source": "live_experiments_db",
         }
     except Exception as exc:
@@ -158,7 +161,7 @@ def _get_energy_summary() -> dict:
         return {
             "breakdown": [
                 {"workflow_type": r[0], "goals": r[1],
-                 "avg_overhead_fraction": round(r[2] or 0, 4)}
+                 "avg_overhead_fraction": round(r[2], 4) if r[2] is not None else None}
                 for r in rows
             ],
             "source": "goal_execution_table",
@@ -245,4 +248,29 @@ def ensure_stub():
     host, port = addr
     if start_stub_server(port, host):
         _STUB_URL = "http://%s:%d" % (host, port)
+        _check_stub_fixture(_STUB_URL)   # 46.18c2: a stub started elsewhere must serve the same fixtures
     return _STUB_URL
+
+# ---------------------------------------------------------------------------
+# 46.18c2 (B16): benchmark mode helpers
+# ---------------------------------------------------------------------------
+def _bench_delay(endpoint):
+    """Fixed service time per endpoint in benchmark mode (config stub_delays_s); none otherwise."""
+    from core.execution.tools import fixtures as _fx
+    d = _fx.endpoint_delay_s(endpoint)
+    if d > 0:
+        import time as _t
+        _t.sleep(d)
+
+
+def _check_stub_fixture(base_url):
+    """In benchmark mode the running stub must report this process's fixture_version, else refuse."""
+    from core.execution.tools import fixtures as _fx
+    if not _fx.benchmark_mode():
+        return
+    import requests
+    got = requests.get(base_url + "/health", timeout=2.0).json().get("fixture_version")
+    want = _fx.activate()["fixture_version"]
+    if got != want:
+        raise _fx.BenchmarkFixtureError("stub at %s serves fixture_version %s, expected %s (stop the other stub)"
+                                        % (base_url, got, want))

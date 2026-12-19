@@ -116,6 +116,9 @@ class DatabaseQueryTool:
     def __init__(self, db_path: str = "data/experiments.db"):
         """db_path must be the live experiments DB — not a test fixture."""
         self.db_path = db_path
+        from core.execution.tools import fixtures as _fx   # 46.18c2 (B16): frozen snapshot in benchmark mode
+        if _fx.benchmark_mode():
+            self.db_path = _fx.snapshot_path()
 
     def execute(self, query: str, run_id: int = None) -> ToolResult:
         """
@@ -267,6 +270,10 @@ class FileProcessorTool:
 
     def __init__(self):
         """Ensure base directory exists — idempotent."""
+        # 46.18c2 (B16): benchmark mode works on fresh copies of the frozen input files
+        from core.execution.tools import fixtures as _fx
+        if _fx.benchmark_mode():
+            self.BASE_DIR = Path(_fx.workdir())
         self.BASE_DIR.mkdir(parents=True, exist_ok=True)
 
     def execute(

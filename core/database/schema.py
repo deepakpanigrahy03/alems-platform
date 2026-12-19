@@ -4272,3 +4272,12 @@ SELECT g.exp_id, g.previous_goal_id, g.goal_id,
        g.inter_goal_pause_s, g.pre_goal_idle_temp_c
 FROM goal_execution g WHERE g.previous_goal_id IS NOT NULL;
 """
+
+# v148 view (SPEC 46.18c2)
+CREATE_V_RUN_GUARD_CONFIG = """
+CREATE VIEW IF NOT EXISTS v_run_guard_config AS
+SELECT r.run_id, e.episode_id, e.entry_path, e.policy_version, e.config_sha256, e.config_json,
+       e.started_utc_ns, e.ended_utc_ns, e.status
+FROM runs r JOIN safety_guard_episodes e
+  ON r.start_time_ns >= e.started_utc_ns AND r.start_time_ns <= COALESCE(e.ended_utc_ns, 9223372036854775807);
+"""
