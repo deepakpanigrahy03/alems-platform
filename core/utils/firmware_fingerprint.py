@@ -277,6 +277,7 @@ def store(adapter, fp: Optional[Dict[str, Any]]) -> Optional[int]:
         return rows[0]["fw_id"]
     last = adapter.execute("SELECT * FROM firmware_config WHERE hostname = ? "
                            "ORDER BY fw_id DESC LIMIT 1", (fp.get("hostname"),))
+    fp = dict(fp, backfilled=fp.get("backfilled") or 0)  # v146: a live capture is never a backfill
     fw_id = adapter.insert_firmware_config(fp)
     if last:
         logger.warning("firmware changed since the last recorded state (fw_id %s -> %s): %s",

@@ -46,7 +46,7 @@ def test_spans_use_source_times_not_build_time(monkeypatch):
     assert (tool.end_ns, tool.timing_quality, tool.status) == (T + 9 * S, "derived", "error")
     llms = sorted((r for r in w._spans if r.kind == "llm_call"), key=lambda r: r.start_ns)
     assert [(r.end_ns, r.timing_quality) for r in llms] == [
-        (T + 5 * S, "observed"), (T + 10 * S + 1_500_000_000, "derived"), (None, "unknown")]
+        (T + 5 * S, "observed"), (T + 10 * S + 1_500_000_000, "derived"), (T + 20 * S, "unknown")]  # B4: closed at its start
 
 
 def test_record_span_rules():

@@ -365,18 +365,10 @@ _UPDATE_COLS = ("engine_timing_source", "engine_timing_null_reason", "engine_que
 
 def _write_row(writer, run_id: int, iid: int, rid: str, f: Dict[str, Any],
                phases: List[Dict[str, Any]]) -> None:
-    """Update one llm_interactions row and replace its engine_phase_spans rows."""
-    sets = ", ".join("%s = ?" % c for c in _UPDATE_COLS)
-    writer.execute("UPDATE llm_interactions SET %s WHERE interaction_id = ?" % sets,
-                   tuple(f.get(c) for c in _UPDATE_COLS) + (iid,))
-    # idempotent: a rerun of the ETL replaces, never duplicates
-    writer.execute("DELETE FROM engine_phase_spans WHERE interaction_id = ?", (iid,))
-    for p in phases:
-        writer.execute(
-            "INSERT INTO engine_phase_spans (interaction_id, run_id, engine_request_id, phase, "
-            "start_ns, end_ns, active_compute_ns, source, timing_version) VALUES (?,?,?,?,?,?,?,?,?)",
-            (iid, run_id, rid, p["phase"], p["start_ns"], p["end_ns"], p["active_compute_ns"],
-             "otel", TIMING_VERSION))
+    """Update one llm_interactions row and replace its engine_phase_spans rows (SQL in the store module)."""
+    from core.database.engine_timing_store import replace_phase_spans, update_interaction
+    update_interaction(writer, iid, {c: f.get(c) for c in _UPDATE_COLS})
+    replace_phase_spans(writer, iid, run_id, rid, phases, "otel", TIMING_VERSION)
 
 
 def fill_run(read_conn, writer, run_id: int, cfg: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
