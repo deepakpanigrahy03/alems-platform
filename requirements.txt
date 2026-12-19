@@ -35,7 +35,7 @@ pytest>=7.0.0
 anthropic>=0.25.0
 
 # Thermal circuit breaker for campaigns (spec 46.12); levels per platform come from heatguard
-heatguard @ git+https://github.com/deepakpanigrahy03/heatguard@v0.4.0.dev13
+heatguard==1.0.0
 
 # Thermal accounting for validate and show thermal (spec 46.19 v2): exposure, cycling, per success values
 heatspan @ git+https://github.com/hotgoals-bench/heatspan.git@v1.2.0
