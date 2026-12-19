@@ -65,6 +65,12 @@ def _store(path):
 def _score_goal(con, g, rules, ax, bench):
     """(pass 1, 0 or None, how, answer text) of one goal from its winning run."""
     from core.attribution import rescore as rs
+    # 46.18b: verifier rule types produce the four outcome fields, kept on the goal for apply
+    _rule = rs.rule_for(g["task_id"] or "", rules)
+    if _rule is not None and _rule["type"] in ("bfcl_state", "code_exec", "code_or_formula"):
+        g["_outcome"] = _verify(con, g, _rule)
+        g["_rule"] = _rule
+        return g["_outcome"]["verified_correct"], g["_outcome"]["how"], None
     if g["winning_run_id"] is None:
         return None, "not_completed", None     # success 0 by the criterion; nothing to score
     if g["shared"] and g["shared"] > 1:
@@ -153,3 +159,13 @@ def handle_rescore(argv):
 
 if __name__ == "__main__":
     sys.exit(handle_rescore(sys.argv[1:]))
+
+def _verify(con, g, rule):
+    """Outcome of one goal's winning (or last) attempt by a 46.18b verifier."""
+    from core.attribution import rescore as rs, verifiers as vf
+    completed = 1 if g.get("winning_run_id") is not None else 0
+    if rule["type"] == "bfcl_state":
+        r = con.execute("SELECT span_id FROM goal_attempt WHERE attempt_id = ?", (g.get("attempt_id"),)).fetchone()
+        return vf.verify_bfcl(con, {"span_id": r[0] if r else None, "completed": completed}, g["task_id"])
+    r = con.execute(rs.SQL_LAST, (g["winning_run_id"],)).fetchone() if completed else None
+    return vf.verify_code(r[0] if r else None, rule, completed)

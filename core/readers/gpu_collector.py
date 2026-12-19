@@ -664,7 +664,7 @@ class DCGMBackend:
         except Exception:
             pass
         try:
-            self._handle.Disconnect()
+            (self._handle.Shutdown() if hasattr(self._handle, 'Shutdown') else self._handle.Disconnect())
         except Exception:
             pass
         self._handle = None
@@ -686,7 +686,7 @@ class DCGMBackend:
         # failure of that step, never an exception out of cleanup.
         for name, obj, meth in (("field group", field_group, "Delete"),
                                 ("group", group, "Delete"),
-                                ("handle", handle, "Disconnect")):
+                                ("handle", handle, "Shutdown" if hasattr(handle, "Shutdown") else "Disconnect")):  # pydcgm: Shutdown
             try:
                 getattr(obj, meth)()
             except Exception as exc:  # logged: a failed delete is a future leak

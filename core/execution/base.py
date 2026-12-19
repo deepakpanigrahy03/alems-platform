@@ -21,6 +21,12 @@ from scipy import stats as scipy_stats
 
 
 def calc_stats(data: List[float]) -> Dict[str, float]:
+    # B19: unknown values (None) are left out; with none left every statistic is nan, n is 0
+    data = [x for x in (data or []) if x is not None]
+    if not data:
+        _nan = float("nan")
+        return {"mean": _nan, "std": _nan, "ci_lower": _nan, "ci_upper": _nan,
+                "min": _nan, "max": _nan, "n": 0}
     """
     Calculate statistics for experimental data.
 

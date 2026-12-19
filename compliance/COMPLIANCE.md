@@ -959,3 +959,16 @@ real runs on 3 paths (save_pair, save_single, execute_goal) x 2 locations
 Small change (documentation, CLI text, logging, hygiene, dead code removal):
 tests plus one smoke run on one machine.
 Every phase gate runs the full matrix regardless. Unit tests support; they never replace runs.
+
+
+## 22. Serving Engine Flags (SEF)
+*Added with schema version 144 (engine phase timing per request).*
+
+### Rule SEF-1: Engines Start With A-LEMS Telemetry On
+vLLM starts through /opt/ai-stack/scripts/serve_llm.sh, which adds --enable-prompt-tokens-details,
+--enable-request-id-headers, --otlp-traces-endpoint and --collect-detailed-traces model, and starts the
+local OTLP receiver. ALEMS_TRACE=0 only for overhead comparison runs. See compliance/SERVING_ENGINES.md.
+
+### Rule SEF-2: Engine Timing Is NULL With a Reason, Never Guessed
+Engines without per request timing store NULL plus engine_timing_null_reason. Histograms are aggregate
+only. Historical runs are never reconstructed.

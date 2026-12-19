@@ -85,8 +85,8 @@ class RunsRepository:
             Dictionary with all fields ready for database insertion
         """
         # Energy values (convert J to µJ)
-        total_energy_j = ml.get("energy_j", 0)
-        total_energy_uj = int(total_energy_j * 1_000_000)
+        total_energy_j = ml.get("energy_j")  # B19: unknown energy stays NULL, never 0 (MIC-1)
+        total_energy_uj = int(total_energy_j * 1_000_000) if total_energy_j is not None else None
 
         # Performance counters
         instructions = ml.get("instructions", 0)
@@ -95,15 +95,15 @@ class RunsRepository:
 
         # Derived metrics
         energy_per_instruction = (
-            (total_energy_j / instructions) if instructions else None
+            (total_energy_j / instructions) if (instructions and total_energy_j is not None) else None
         )
-        energy_per_cycle = (total_energy_j / cycles) if cycles else None
-        energy_per_token = (total_energy_j / total_tokens) if total_tokens else None
+        energy_per_cycle = (total_energy_j / cycles) if (cycles and total_energy_j is not None) else None
+        energy_per_token = (total_energy_j / total_tokens) if (total_tokens and total_energy_j is not None) else None
         instructions_per_token = (instructions / total_tokens) if total_tokens else None
 
         duration_sec = ml.get("duration_sec", 0)
-        energy_j = ml.get("energy_j", 0)
-        avg_power_watts = energy_j / duration_sec if duration_sec > 0 else 0
+        energy_j = total_energy_j  # B19: same unknown value
+        avg_power_watts = (energy_j / duration_sec) if (energy_j is not None and duration_sec > 0) else None
 
         # Thermal delta
         start_temp = ml.get("start_temp_c")

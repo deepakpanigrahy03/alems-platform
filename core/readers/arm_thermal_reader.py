@@ -396,6 +396,6 @@ class ARMThermalReader(ThermalReaderABC):
             "gpu_celsius":      0.0,   # GPU temp comes from DCGM, not sysfs
             "pch_celsius":      0.0,
             "throttle_events":  0,
-            "prochot_events":   0,
+            "prochot_events":   None,   # B5: no working PROCHOT source; unknown, never 0 (MIC-1)
             "is_throttling":    False,
         }

@@ -249,7 +249,7 @@ class IOKitThermalReader(ThermalReaderABC):
             "gpu_celsius":      0.0,   # no separate GPU thermal source, see 16F3 known limitations
             "pch_celsius":      0.0,
             "throttle_events":  0,
-            "prochot_events":   0,
+            "prochot_events":   None,   # B5: no working PROCHOT source; unknown, never 0 (MIC-1)
             # Real data available here unlike ARMThermalReader's static
             # False, we have an actual categorical pressure signal
             "is_throttling":    self.is_throttling(),

@@ -261,4 +261,14 @@ def apply_rows(con, rows, criterion, assessed_by, reassess):
             con.execute("UPDATE goal_attempt SET pass_fail = ?, normalized_score = ? WHERE attempt_id = ?",
                         (r["new_pass"], float(r["new_pass"]), r["attempt_id"]))
         assess_success(con, r["goal_id"], criterion, assessed_by, reassess)
+        o = r.get("_outcome")
+        if o and r["attempt_id"] is not None:
+            # 46.18b: four separate outcome fields, version and evidence
+            con.execute("UPDATE goal_attempt SET completed = ?, verified_correct = ?, infra_failure = ?, "
+                        "verifier_failure = ?, verifier_version = ?, verifier_evidence = ? WHERE attempt_id = ?",
+                        (o["completed"], o["verified_correct"], o["infra_failure"], o["verifier_failure"],
+                         o["verifier_version"], o["verifier_evidence"], r["attempt_id"]))
+            # the judgment row goes through the output_quality extension, like live and back scoring
+            from core.attribution.verifiers import persist_quality
+            persist_quality(con, r)
     con.commit()

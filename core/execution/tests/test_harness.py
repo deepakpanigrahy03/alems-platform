@@ -407,15 +407,19 @@ def _run_experiment(setup: dict, args) -> tuple:
             if linear_result and agentic_result:
                 linear_energy  = linear_result["ml_features"]["energy_j"]
                 agentic_energy = agentic_result["ml_features"]["energy_j"]
-                tax = agentic_energy / linear_energy if linear_energy > 0 else 0
-                all_taxes.append(tax)
-                progress.info("pair %d  linear %.4f J  agentic %.4f J  tax %.2fx", rep + 1, linear_energy, agentic_energy, tax)
+                # B19: unknown energy gives an unknown tax (None), never 0
+                tax = (agentic_energy / linear_energy) if (agentic_energy is not None and linear_energy is not None
+                                                           and linear_energy > 0) else None
+                if tax is not None:
+                    all_taxes.append(tax)
+                progress.info("pair %d  linear %s J  agentic %s J  tax %sx", rep + 1,
+                              *[("%.4f" % _v) if _v is not None else "unknown" for _v in (linear_energy, agentic_energy, tax)])
             elif linear_result:
                 energy = linear_result["ml_features"]["energy_j"]
-                progress.info("repetition %d  linear %.4f J", rep + 1, energy)
+                progress.info("repetition %d  linear %s J", rep + 1, *[("%.4f" % _v) if _v is not None else "unknown" for _v in (energy,)])
             elif agentic_result:
                 energy = agentic_result["ml_features"]["energy_j"]
-                progress.info("repetition %d  agentic %.4f J", rep + 1, energy)
+                progress.info("repetition %d  agentic %s J", rep + 1, *[("%.4f" % _v) if _v is not None else "unknown" for _v in (energy,)])
  
             # Save — pair or single depending on workflow_mode
             # Save — retry path when max_retries > 0, normal path otherwise.

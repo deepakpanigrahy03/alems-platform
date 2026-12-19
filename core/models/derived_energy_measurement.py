@@ -168,12 +168,14 @@ class DerivedEnergyMeasurement:
     @property
     def package_energy_j(self) -> float:
         """Package energy in joules."""
-        return self.package_energy_uj / 1_000_000
+        # B19: unknown energy stays None (MIC-1), never a crash
+        return self.package_energy_uj / 1_000_000 if self.package_energy_uj is not None else None
 
     @property
     def workload_energy_j(self) -> float:
         """Workload energy in joules."""
-        return self.workload_energy_uj / 1_000_000
+        # B19: unknown energy stays None (MIC-1), never a crash
+        return self.workload_energy_uj / 1_000_000 if self.workload_energy_uj is not None else None
 
     @property
     def orchestration_tax_j(self) -> float:

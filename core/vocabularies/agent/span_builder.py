@@ -207,12 +207,20 @@ def _build_orch_span(writer, parent_id, ev, node, has_gpu, parent_source="observ
 
 def _llm_end(ix):
     # type: (dict) -> tuple
-    """End of an LLM call: last token (observed), else start + api latency (derived)."""
+    """
+    End of an LLM call, best source first (B4: no span stays open): last token (observed);
+    start plus API latency when above 0, else start plus total time (derived); else the start
+    itself, a zero length span marked unknown. A latency of 0.0 is a missing value, not a time.
+    """
     start = ix.get("request_start_ns")
     if ix.get("last_token_time_ns") is not None:
         return ix["last_token_time_ns"], "observed", "last_token_time_ns"
-    if start is not None and ix.get("api_latency_ms") is not None:
+    if start is not None and (ix.get("api_latency_ms") or 0) > 0:
         return start + int(ix["api_latency_ms"] * 1e6), "derived", "api_latency_ms"
+    if start is not None and (ix.get("total_time_ms") or 0) > 0:
+        return start + int(ix["total_time_ms"] * 1e6), "derived", "total_time_ms"
+    if start is not None:
+        return start, "unknown", "no_end_recorded"
     return None, "unknown", "none"
 
 
@@ -231,9 +239,12 @@ def _build_llm_span(writer, parent_id, ix, node, has_gpu, parent_source="default
                                             "api_latency_ms", "ttft_ms", "tpot_ms", "prefill_energy_uj")})
     if span_id is None:
         return
-    writer.add_placement(span_id, node=node, device=_CPU_DEVICE, phase="prefill")
-    if has_gpu:
-        writer.add_placement(span_id, node=node, device=_GPU_DEVICE, phase="decode")
+    # SPEC 46.17 (B3): prefill and decode placements only from measured engine boundaries;
+    # without them no phase row is written (older rows stay, flagged as unmeasured labels).
+    if ix.get("engine_first_token_ns"):
+        writer.add_placement(span_id, node=node, device=_CPU_DEVICE, phase="prefill")
+        if has_gpu:
+            writer.add_placement(span_id, node=node, device=_GPU_DEVICE, phase="decode")
     if ix.get("ttft_ms") and ix["ttft_ms"] > 2000:
         writer.add_event(span_id, "high_ttft", start_ns, {"ttft_ms": ix["ttft_ms"]})
     if ix.get("tpot_ms") and ix["tpot_ms"] > 200:

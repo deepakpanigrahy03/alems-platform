@@ -399,6 +399,7 @@ class LinearExecutor:
             'last_token_time_ns':  phase_metrics.get('last_token_time_ns'),
             'request_start_ns':    phase_metrics.get('request_start_ns'),
             'ttft_null_reason':    phase_metrics.get('ttft_null_reason'),            
+            **_et_keys(phase_metrics),  # SPEC 46.17: engine timing and cache keys
         }
 
     def _build_result(self, experiment_id: str, start_time: float, end_time: float,
@@ -440,3 +441,6 @@ class LinearExecutor:
             "model": self.config.get('model_id'),
             "provider": self.provider
         }
+
+
+from core.llm.engine_timing import interaction_keys as _et_keys  # SPEC 46.17: row keys

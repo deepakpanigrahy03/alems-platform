@@ -582,7 +582,7 @@ class ExperimentHarness:
         # ====================================================================
         # Step 4: Energy per token (using Layer 3)
         # ====================================================================
-        if (exec_result.get("tokens", {}).get("total") or 0) > 0:
+        if (exec_result.get("tokens", {}).get("total") or 0) > 0 and derived.workload_energy_j is not None:  # B19
             energy_per_token = (
                 derived.workload_energy_j / exec_result["tokens"]["total"]
             )
@@ -910,7 +910,7 @@ class ExperimentHarness:
             logger.warning("energy_engine has no last_interrupt_samples attribute")
 
         progress.info(
-            "measure  linear  %.2f s  dynamic %.4f J",
+            "measure  linear  %.2f s  dynamic %s J",  # B19: energy may be unknown
             task_duration_sec, derived.workload_energy_j,
         )
         # 39.5.2c: run identity travels with the result (runs.global_run_id).
@@ -1200,7 +1200,7 @@ class ExperimentHarness:
         # ====================================================================
         # Step 4: Energy per token
         # ====================================================================
-        if (exec_result.get("tokens", {}).get("total") or 0) > 0:
+        if (exec_result.get("tokens", {}).get("total") or 0) > 0 and derived.workload_energy_j is not None:  # B19
             energy_per_token = (
                 derived.workload_energy_j / exec_result["tokens"]["total"]
             )
@@ -1597,7 +1597,7 @@ class ExperimentHarness:
         if "thermal_samples" in result:
             logger.info("thermal samples in result: %d", len(result["thermal_samples"]))
         progress.info(
-            "measure  agentic  %.2f s  dynamic %.4f J",
+            "measure  agentic  %.2f s  dynamic %s J",  # B19: energy may be unknown
             task_duration_sec, derived.workload_energy_j,
         )
         # 39.5.2c: run identity travels with the result (runs.global_run_id).

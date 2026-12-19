@@ -1,0 +1,27 @@
+method_id: engine_phase_timing_v1
+formula: "queue = first_scheduled - arrival; prefill = first_token - first_scheduled; decode = last_token - first_token (engine clock = host wall clock, offset 0)"
+parameters:
+  same_host_uncertainty_ns: 1000000
+  clock_tolerance_ns: 5000000
+confidence: 0.9
+references:
+  - title: "vLLM tracing span attributes (gen_ai.latency.*), vllm/tracing/utils.py, v0.23.0"
+    authors: "vLLM project"
+    year: 2026
+    ref_type: "manual"
+    relevance: "Definition of time_in_queue, time_to_first_token, time_in_model_prefill and time_in_model_decode."
+  - title: "OpenTelemetry Protocol (OTLP) specification, traces over HTTP"
+    authors: "OpenTelemetry"
+    year: 2024
+    ref_type: "manual"
+    relevance: "Transport and span model used by the A-LEMS receiver."
+  - title: "Efficient Memory Management for Large Language Model Serving with PagedAttention"
+    authors: "Kwon et al."
+    year: 2023
+    ref_type: "paper"
+    relevance: "Scheduler, prefill and decode phases in vLLM."
+  - title: "llama.cpp server per response timings"
+    authors: "ggml-org"
+    year: 2026
+    ref_type: "manual"
+    relevance: "prompt_ms and predicted_ms durations reused under engine neutral names."

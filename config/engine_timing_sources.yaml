@@ -1,0 +1,46 @@
+# config/engine_timing_sources.yaml: per request engine timing source per engine (SPEC 46.17).
+# source: otel | response | metrics | log | unavailable
+#   otel        spans from the OTLP receiver, joined by request id after the run (vLLM)
+#   response    timings carried in the response itself (llama.cpp timings, Ollama durations)
+#   unavailable NULL with the reason below
+# match: substrings of the client adapter name that select the entry (first match wins).
+# Histograms on /metrics are aggregate only and never a per request source (Q1).
+engines:
+  vllm:
+    match: [vllm]
+    source: otel
+  llama_cpp:
+    match: [llama]
+    source: response
+    partial_reason: durations_only_no_boundaries_no_queue
+  ollama:
+    match: [ollama]
+    source: response
+    partial_reason: durations_only_no_boundaries_no_queue
+  sglang:
+    match: [sglang]
+    source: unavailable
+    reason: sglang_0.5.20_trace_fields_not_verified
+  tensorrt_llm:
+    match: [tensorrt, trt]
+    source: unavailable
+    reason: tensorrt_llm_env_broken_libc10_cuda
+  colibri:
+    match: [colibri]
+    source: unavailable
+    reason: engine_exposes_no_request_timing
+default:
+  source: unavailable
+  reason: remote_api_no_engine_timing
+
+otel:
+  # Written by scripts/serving/otlp_receiver.py; read by core/llm/engine_timing.fill_run.
+  spool_dir: ~/.alems/engine_spool
+  endpoint: http://127.0.0.1:4318/v1/traces
+  # Engine and recorder read the same host wall clock: offset 0, this bound covers
+  # clock read granularity and NTP slew over one request.
+  same_host_uncertainty_ns: 1000000
+  # Allowed slack in the arrival and first token clock checks.
+  clock_tolerance_ns: 5000000
+  # vLLM BatchSpanProcessor exports about every 5 s; wait once when spans are missing.
+  export_wait_s: 6

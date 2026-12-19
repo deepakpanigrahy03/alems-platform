@@ -277,6 +277,10 @@ class SustainabilityCalculator:
         """
         # Use workload energy (package - idle) instead of total [Req 2.8]
         energy_j = derived.workload_energy_j
+        if energy_j is None:
+            # B19: workload energy unknown (failed call or baseline above run power): no receipt
+            logger.warning("sustainability: workload energy unknown; receipt skipped")
+            return None
         energy_kwh = energy_j / EnergyConverter.JOULES_PER_KWH
 
         # Get grid factors [Req 2.1-2.3]
@@ -553,7 +557,7 @@ if __name__ == "__main__":
     derived = EnergyAnalyzer.compute(raw, baseline)
 
     con.kv("raw package", "%.4f J" % raw.package_energy_j)
-    con.kv("workload", "%.4f J" % derived.workload_energy_j)
+    con.kv("workload", ("%.4f J" % derived.workload_energy_j) if derived.workload_energy_j is not None else "unknown")
 
     # ------------------------------------------------------------------------
     # Step 3: Calculate sustainability
@@ -579,7 +583,7 @@ if __name__ == "__main__":
     # ------------------------------------------------------------------------
     con.section("geographic arbitrage potential [Req 2.12]")
     arbitrage = calculator.calculate_arbitrage(
-        derived.workload_energy_j / 3.6e6, country_code
+        (derived.workload_energy_j if derived.workload_energy_j is not None else float("nan")) / 3.6e6, country_code
     )
     con.kv("current (%s)" % country_code, "%.6f kg CO2e" % arbitrage["current_carbon_kg"])
     con.kv("best (%s)" % arbitrage["best_country"], "%.6f kg CO2e" % arbitrage["best_carbon_kg"])
@@ -587,7 +591,7 @@ if __name__ == "__main__":
 
     con.section("energy scarcity index [Req 2.13]")
     esi = calculator.calculate_scarcity_index(
-        derived.workload_energy_j / 3.6e6, country_code
+        (derived.workload_energy_j if derived.workload_energy_j is not None else float("nan")) / 3.6e6, country_code
     )
     con.kv("ESI", "%.6f (experiment over household daily energy)" % esi)
 

@@ -1109,3 +1109,45 @@ def boundary_read_rows(run_id, ml, catalog):
         if gpu is not None:
             rows.append((run_id, mark, "gpu_counter", "gpu_dcgm", domains.get("gpu_dcgm"), int(gpu), wall))
     return rows
+
+
+# ---------------------------------------------------------------------------
+# SPEC 46.17: engine phase timing join after the derived stages, on every run path (EPS-1).
+# Wraps the module function and any class method of the same name; the collector
+# guards against a double call per run. Never raises into the run path.
+# ---------------------------------------------------------------------------
+def _engine_timing_hook(db, run_id):
+    """Join engine trace spans to this run's LLM calls (core/llm/engine_timing)."""
+    try:
+        from core.llm.engine_timing import fill_run_with_db
+        fill_run_with_db(db, run_id)
+        from core.attribution.run_context import fill_run_context  # 46.18d: manifest and goal context
+        fill_run_context(db, run_id)
+    except Exception as _exc:  # DC-3: logged, run continues
+        import logging as _lg
+        _lg.getLogger(__name__).warning("engine timing hook failed for run %s: %s", run_id, _exc)
+
+
+_run_derived_pre_46_17 = run_derived
+
+
+def run_derived(db, run_id, result, stages=None):  # noqa: F811
+    """run_derived followed by the engine timing join (SPEC 46.17)."""
+    out = _run_derived_pre_46_17(db, run_id, result, stages=stages)
+    _engine_timing_hook(db, run_id)
+    return out
+
+
+def _wrap_method_46_17(cls):
+    orig = cls.__dict__["run_derived"]
+
+    def run_derived(self, db, run_id, result, stages=None):
+        out = orig(self, db, run_id, result, stages=stages)
+        _engine_timing_hook(db, run_id)
+        return out
+    run_derived.__doc__ = orig.__doc__
+    cls.run_derived = run_derived
+
+
+for _cls in [o for o in list(globals().values()) if isinstance(o, type) and "run_derived" in o.__dict__]:
+    _wrap_method_46_17(_cls)

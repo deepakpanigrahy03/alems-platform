@@ -178,7 +178,7 @@ class ThermalReadings:
     thermal_throttle_count: int = 0
     """Number of thermal throttling events during measurement."""
 
-    prochot_events: int = 0
+    prochot_events: "Optional[int]" = None   # B5: no working source yet; unknown, never 0
     """PROCHOT (processor hot) assertion count."""
 
     def is_throttling(self, threshold: float = 85.0) -> bool:

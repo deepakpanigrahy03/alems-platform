@@ -597,6 +597,33 @@ def check_gpu_completeness(conn, run_ids: list) -> list:
                          "provider LIKE 'llama%%' AND engine_timings_json IS NULL" % ph, run_ids).fetchone()[0]
         if k:
             results.append(warn("llm_interactions: %d llama.cpp calls without engine timings" % k))
+    # 46.18e (B1): phases plus the between phase residual equal the attributed energy (process share)
+    _pc = conn.execute("SELECT run_id, attributed_energy_uj, planning_energy_uj, execution_energy_uj, "
+                       "synthesis_energy_uj, inter_phase_energy_uj FROM runs WHERE run_id IN (%s) "
+                       "AND planning_energy_uj IS NOT NULL" % ph, run_ids).fetchall()
+    _pc = [r for r in _pc if None not in r]
+    _bad = [r[0] for r in _pc if r[1] and abs(sum(r[2:6]) - r[1]) > 0.01 * abs(r[1])]
+    if _pc:
+        results.append(warn("phase energy: runs %s do not sum to attributed energy within 1%%" % _bad) if _bad
+                       else ok("phase energy: %d runs sum to attributed energy within 1%%" % len(_pc)))
+    # SPEC 46.17: engine phase timing coverage and per call cache hits
+    if "engine_timing_source" in _cols(conn, "llm_interactions"):
+        k = conn.execute("SELECT COUNT(*) FROM llm_interactions WHERE run_id IN (%s) AND "
+                         "engine_timing_source = 'pending'" % ph, run_ids).fetchone()[0]
+        if k:
+            results.append(warn("llm_interactions: %d calls with engine timing still pending" % k))
+        k = conn.execute("SELECT COUNT(*) FROM llm_interactions WHERE run_id IN (%s) AND "
+                         "(engine_timing_version LIKE '%%|vllm|%%' OR engine_timing_version LIKE '%%|sglang|%%') "
+                         "AND prompt_cached_tokens IS NULL" % ph, run_ids).fetchone()[0]
+        if k:
+            results.append(warn("llm_interactions: %d vLLM or SGLang calls without cached token count" % k))
+        nv = conn.execute("SELECT COUNT(*) FROM llm_interactions WHERE run_id IN (%s) AND "
+                          "engine_timing_version LIKE '%%|vllm|%%'" % ph, run_ids).fetchone()[0]
+        ns = conn.execute("SELECT COUNT(*) FROM engine_phase_spans WHERE run_id IN (%s)" % ph,
+                          run_ids).fetchone()[0] if _cols(conn, "engine_phase_spans") else 0
+        if nv:
+            results.append(ok("engine_phase_spans: %d rows for %d vLLM calls" % (ns, nv)) if ns else
+                           warn("engine_phase_spans: 0 rows for %d vLLM calls (receiver or tracing off?)" % nv))
     return results or [ok("gpu completeness: power, memory and timings present")]
 
 
@@ -1051,6 +1078,10 @@ def check_run_window(conn, run_ids: list) -> list:
         bad = False
         for name, e, d in (("pre", pre, d_pre), ("task", task, d_task), ("post", post, d_post)):
             if not d:
+                continue
+            if d < 100_000_000:
+                # 46.18b: the energy counter cannot resolve power in a window under 100 ms
+                results.append(warn(f"run_window run={rid}: {name} window {d / 1e6:.1f} ms too short to measure power"))
                 continue
             w = e / d * 1e3
             if not RUN_WINDOW_W_RANGE[0] <= w <= RUN_WINDOW_W_RANGE[1]:

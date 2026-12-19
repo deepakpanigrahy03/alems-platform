@@ -25,8 +25,11 @@ logger = logging.getLogger(__name__)
 
 def _connect():
     """The run's own store (store resolver), read only. Raises when it cannot be opened."""
-    from scripts.tools.path_loader import get_alems_db_path
-    path = str(get_alems_db_path())
+    import os
+    path = os.environ.get("ALEMS_STUB_SNAPSHOT")
+    if not path:
+        from scripts.tools.path_loader import get_alems_db_path
+        path = str(get_alems_db_path())
     if not Path(path).exists():
         raise FileNotFoundError("store not found: %s" % path)
     return sqlite3.connect("file:%s?mode=ro" % path, uri=True, timeout=3.0)

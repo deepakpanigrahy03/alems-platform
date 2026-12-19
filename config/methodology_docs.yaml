@@ -213,6 +213,10 @@ methods:
     method_anchor: "gpu-process-mem-v1"
     section: "GPU Process Memory"
 
+  engine_phase_timing_v1:
+    doc: "engine-phase-timing.md"
+    method_anchor: "engine-phase-timing-v1"
+    section: "Engine Phase Timing"
   llm_engine_timings_v1:
     doc: "gpu-energy.md"
     method_anchor: "llm-engine-timings-v1"

@@ -414,6 +414,20 @@ def _load_measured_methods() -> List[Dict]:
             "parameters":    {"cache_s": 1.0},
         },
         {
+            "id":            "engine_phase_timing_v1",
+            "name":          "Engine Phase Timing",
+            "provenance":    "MEASURED",
+            "layer":         "application",
+            "confidence":    0.9,
+            "description":   (
+                "Per request queue, prefill and decode intervals from the serving engine (vLLM OTLP "
+                "request spans joined by X-Request-Id; llama.cpp and Ollama response durations), on the "
+                "recorder clock, stored in llm_interactions engine_* columns and engine_phase_spans."
+            ),
+            "formula_latex": r"t_q = t_{sched} - t_{arr},\; t_{pf} = t_{ft} - t_{sched},\; t_{dec} = t_{last} - t_{ft}",
+            "parameters":    {"same_host_uncertainty_ns": 1000000, "clock_tolerance_ns": 5000000},
+        },
+        {
             "id":            "llm_engine_timings_v1",
             "name":          "LLM Engine Timings",
             "provenance":    "MEASURED",

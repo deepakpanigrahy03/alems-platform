@@ -1053,6 +1053,9 @@ You can use tools like calculator or web search if needed.
                 "memory_delta_kb":      result.memory_delta_kb,
                 "result_rows":          result.row_count,
                 "result_preview":       str(result.result)[:200],
+                "tool_args_json":       _trunc_json(args),          # 46.18b: what the model asked
+                "tool_result_json":     _trunc_json(result.result), # 46.18b: what the tool returned
+                "fixture_version":      _fixture_version(),
                 "error":                result.error,
                 **_held,                # injected_delay_ms, tool_wait_mode when active
             })
@@ -1442,6 +1445,7 @@ You can use tools like calculator or web search if needed.
                 "last_token_time_ns":  phase_metrics.get("last_token_time_ns"), 
                 "request_start_ns":    phase_metrics.get("request_start_ns"),
                 "ttft_null_reason":    phase_metrics.get("ttft_null_reason"),               
+                **_et_keys(phase_metrics),  # SPEC 46.17: engine timing and cache keys
                 "status":                   "success",
             }
  
@@ -1581,3 +1585,9 @@ You can use tools like calculator or web search if needed.
                 "tool_call", "tool:%s" % ((metadata or {}).get("tool") or "unknown"), live.phase)
         self._events.append(event)
         logger.debug("event %s.%s (%.2f ms)", phase, event_type, event["duration_ns"] / 1e6)
+
+
+
+from core.llm.engine_timing import interaction_keys as _et_keys  # SPEC 46.17: row keys
+
+from core.attribution.verifiers import trunc_json as _trunc_json, fixture_version as _fixture_version  # 46.18b

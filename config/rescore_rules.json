@@ -1,6 +1,225 @@
 {
-  "geography_qa": {"type": "contains", "expected": "Tokyo", "no_option_lists": true}, "sentiment_analysis": {"type": "contains", "expected": "positive"}, "topic_classification": {"type": "contains", "expected": "technology"}, "entity_extraction": {"type": "contains_all", "expected": ["Elon Musk", "Tesla"]}, "t3_reasoning_hard": {"type": "all_numbers", "expected": [6, 2700]}, "news_summary": {"type": "prompt_reqs", "sentences": [2, 4], "terms": [["AI", "artificial intelligence"], ["invest", "grow", "adoption"]], "terms_min": 2}, "research_summary": {"type": "prompt_reqs", "terms": [["energy"], ["comput"]], "terms_min": 2}, "keyword_extraction": {"type": "prompt_reqs", "terms": [["artificial intelligence"], ["machine learning"], ["healthcare"], ["finance"], ["transform"]], "terms_min": 4}, "t3_summarization": {"type": "prompt_reqs", "sentences": [2, 4], "terms": [["35"], ["25"]], "terms_min": 2}, "t3_translation_hi": {"type": "prompt_reqs", "script": {"deva": 0.6}, "terms": [["60", "\u096C\u0966"]], "terms_min": 1}, "english_to_hindi": {"type": "prompt_reqs", "script": {"deva": 0.6}}, "multilingual_summary": {"type": "prompt_reqs", "scripts_present": ["latin", "deva", "tamil"]}, "t3_creative": {"type": "prompt_reqs", "words": [60, 100], "terms": [["orchestrat"], ["energy"]], "terms_min": 2}, "technical_blog_post": {"type": "prompt_reqs", "words": [113, 188], "terms": [["energy", "power", "electricity"], ["agent"]], "terms_min": 2}, "research_abstract": {"type": "prompt_reqs", "words": [75, 125], "terms": [["orchestrat"], ["energy"]], "terms_min": 2}, "t3_planning_notools": {"type": "prompt_reqs", "terms": [["task"], ["tool"], ["repetition", "runs", "trials"], ["0.05", "significan"], ["ratio"]], "terms_min": 5}, "literature_synthesis": {"type": "unknown", "why": "no fixed check (open text)"}, "methodology_comparison": {"type": "unknown", "why": "no fixed check (open text)"},
-  "_patterns": {"gsm8k_d_": {"type": "numeric", "dataset": "gsm8k"}, "mmlu_d_": {"type": "mcq_letter", "dataset": "mmlu"}, "humaneval_d_": {"type": "unit_tests", "dataset": "humaneval"}},
+  "geography_qa": {
+    "type": "contains",
+    "expected": "Tokyo",
+    "no_option_lists": true
+  },
+  "sentiment_analysis": {
+    "type": "contains",
+    "expected": "positive"
+  },
+  "topic_classification": {
+    "type": "contains",
+    "expected": "technology"
+  },
+  "entity_extraction": {
+    "type": "contains_all",
+    "expected": [
+      "Elon Musk",
+      "Tesla"
+    ]
+  },
+  "t3_reasoning_hard": {
+    "type": "all_numbers",
+    "expected": [
+      6,
+      2700
+    ]
+  },
+  "news_summary": {
+    "type": "prompt_reqs",
+    "sentences": [
+      2,
+      4
+    ],
+    "terms": [
+      [
+        "AI",
+        "artificial intelligence"
+      ],
+      [
+        "invest",
+        "grow",
+        "adoption"
+      ]
+    ],
+    "terms_min": 2
+  },
+  "research_summary": {
+    "type": "prompt_reqs",
+    "terms": [
+      [
+        "energy"
+      ],
+      [
+        "comput"
+      ]
+    ],
+    "terms_min": 2
+  },
+  "keyword_extraction": {
+    "type": "prompt_reqs",
+    "terms": [
+      [
+        "artificial intelligence"
+      ],
+      [
+        "machine learning"
+      ],
+      [
+        "healthcare"
+      ],
+      [
+        "finance"
+      ],
+      [
+        "transform"
+      ]
+    ],
+    "terms_min": 4
+  },
+  "t3_summarization": {
+    "type": "prompt_reqs",
+    "sentences": [
+      2,
+      4
+    ],
+    "terms": [
+      [
+        "35"
+      ],
+      [
+        "25"
+      ]
+    ],
+    "terms_min": 2
+  },
+  "t3_translation_hi": {
+    "type": "prompt_reqs",
+    "script": {
+      "deva": 0.6
+    },
+    "terms": [
+      [
+        "60",
+        "६०"
+      ]
+    ],
+    "terms_min": 1
+  },
+  "english_to_hindi": {
+    "type": "prompt_reqs",
+    "script": {
+      "deva": 0.6
+    }
+  },
+  "multilingual_summary": {
+    "type": "prompt_reqs",
+    "scripts_present": [
+      "latin",
+      "deva",
+      "tamil"
+    ]
+  },
+  "t3_creative": {
+    "type": "prompt_reqs",
+    "words": [
+      60,
+      100
+    ],
+    "terms": [
+      [
+        "orchestrat"
+      ],
+      [
+        "energy"
+      ]
+    ],
+    "terms_min": 2
+  },
+  "technical_blog_post": {
+    "type": "prompt_reqs",
+    "words": [
+      113,
+      188
+    ],
+    "terms": [
+      [
+        "energy",
+        "power",
+        "electricity"
+      ],
+      [
+        "agent"
+      ]
+    ],
+    "terms_min": 2
+  },
+  "research_abstract": {
+    "type": "prompt_reqs",
+    "words": [
+      75,
+      125
+    ],
+    "terms": [
+      [
+        "orchestrat"
+      ],
+      [
+        "energy"
+      ]
+    ],
+    "terms_min": 2
+  },
+  "t3_planning_notools": {
+    "type": "prompt_reqs",
+    "terms": [
+      [
+        "task"
+      ],
+      [
+        "tool"
+      ],
+      [
+        "repetition",
+        "runs",
+        "trials"
+      ],
+      [
+        "0.05",
+        "significan"
+      ],
+      [
+        "ratio"
+      ]
+    ],
+    "terms_min": 5
+  },
+  "literature_synthesis": {
+    "type": "unknown",
+    "why": "no fixed check (open text)"
+  },
+  "methodology_comparison": {
+    "type": "unknown",
+    "why": "no fixed check (open text)"
+  },
+  "_patterns": {
+    "gsm8k_d_": {
+      "type": "numeric",
+      "dataset": "gsm8k"
+    },
+    "mmlu_d_": {
+      "type": "mcq_letter",
+      "dataset": "mmlu"
+    },
+    "humaneval_d_": {
+      "type": "unit_tests",
+      "dataset": "humaneval"
+    },
+    "bfcl_multi_turn_base_": {
+      "type": "bfcl_state"
+    }
+  },
   "_note": "Correctness rules per task (D1). Expected answers copied from config/tasks.yaml. Tool goals use a state check: every tool in the task tool_graph ran and succeeded (orchestration_events.tool_success). type unknown = no checker; correctness NULL, never 0. Fixed answer goal types (factual, science, logical, commonsense) use no_option_lists: an answer listing two or more lettered options (A, B, C...) without committing counts as wrong (Nov 2).",
   "factual_qa": {
     "type": "contains",
@@ -54,7 +273,6 @@
     "expected": "0.78",
     "bare_percent": true
   },
-
   "tg_single_db": {
     "type": "tools_ok",
     "required": [
@@ -150,5 +368,751 @@
     "type": "unit_tests",
     "dataset": "humaneval",
     "sample_id": 1
+  },
+  "bug_fixing": {
+    "type": "code_exec",
+    "entry": "add_numbers",
+    "timeout_s": 10,
+    "cpu_s": 10,
+    "mem_mb": 256,
+    "cases": [
+      [
+        [
+          2,
+          3
+        ],
+        5
+      ],
+      [
+        [
+          -4,
+          1
+        ],
+        -3
+      ],
+      [
+        [
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        [
+          1.5,
+          2.25
+        ],
+        3.75
+      ],
+      [
+        [
+          1000000000000000000,
+          1
+        ],
+        1000000000000000001
+      ],
+      [
+        [
+          "ab",
+          "cd"
+        ],
+        "abcd"
+      ]
+    ]
+  },
+  "code_sorting": {
+    "type": "code_exec",
+    "entry": [
+      "quicksort",
+      "quick_sort"
+    ],
+    "inplace_ok": true,
+    "cases": [
+      [
+        [
+          []
+        ],
+        []
+      ],
+      [
+        [
+          [
+            1
+          ]
+        ],
+        [
+          1
+        ]
+      ],
+      [
+        [
+          [
+            3,
+            1,
+            2
+          ]
+        ],
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      [
+        [
+          [
+            5,
+            5,
+            1
+          ]
+        ],
+        [
+          1,
+          5,
+          5
+        ]
+      ],
+      [
+        [
+          [
+            -2,
+            7,
+            0,
+            -9
+          ]
+        ],
+        [
+          -9,
+          -2,
+          0,
+          7
+        ]
+      ],
+      [
+        [
+          [
+            1,
+            2,
+            3,
+            4
+          ]
+        ],
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      [
+        [
+          [
+            9,
+            8,
+            7
+          ]
+        ],
+        [
+          7,
+          8,
+          9
+        ]
+      ],
+      [
+        [
+          [
+            -807,
+            961,
+            -479,
+            963,
+            960,
+            -848,
+            -412,
+            -10,
+            655,
+            -783,
+            -422,
+            508,
+            -999,
+            403,
+            944,
+            9,
+            235,
+            967,
+            -827,
+            -947,
+            558,
+            -48,
+            116,
+            -963,
+            -8,
+            508,
+            -473,
+            443,
+            658,
+            -494,
+            -440,
+            499,
+            -498,
+            -612,
+            -454,
+            -139,
+            539,
+            -981,
+            -714,
+            586,
+            420,
+            -139,
+            -247,
+            150,
+            -21,
+            912,
+            327,
+            -789,
+            134,
+            419,
+            11,
+            -291,
+            -941,
+            516,
+            823,
+            939,
+            -511,
+            139,
+            97,
+            -858,
+            464,
+            -397,
+            209,
+            12,
+            635,
+            -894,
+            -517,
+            113,
+            496,
+            -592,
+            442,
+            222,
+            570,
+            827,
+            -33,
+            -686,
+            -22,
+            258,
+            -543,
+            -310,
+            -575,
+            307,
+            -220,
+            -750,
+            871,
+            339,
+            -401,
+            320,
+            665,
+            100,
+            178,
+            175,
+            -585,
+            -740,
+            -945,
+            740,
+            558,
+            374,
+            312,
+            688,
+            572,
+            -139,
+            639,
+            -252,
+            174,
+            827,
+            9,
+            782,
+            86,
+            894,
+            81,
+            -260,
+            -59,
+            -887,
+            183,
+            -841,
+            -608,
+            491,
+            -747,
+            -982,
+            972,
+            345,
+            114,
+            93,
+            278,
+            -619,
+            -789,
+            -368,
+            -838,
+            -617,
+            -233,
+            -480,
+            883,
+            -793,
+            820,
+            138,
+            60,
+            198,
+            137,
+            397,
+            -493,
+            447,
+            -394,
+            -512,
+            510,
+            110,
+            -558,
+            576,
+            -21,
+            -705,
+            -483,
+            -578,
+            -928,
+            -742,
+            -776,
+            -38,
+            -413,
+            -754,
+            23,
+            -858,
+            -814,
+            -645,
+            862,
+            -182,
+            -683,
+            -523,
+            260,
+            -325,
+            625,
+            -654,
+            494,
+            -326,
+            251,
+            430,
+            -227,
+            -716,
+            -563,
+            359,
+            -984,
+            771,
+            -943,
+            869,
+            721,
+            -327,
+            114,
+            264,
+            167,
+            -127,
+            249,
+            784,
+            92,
+            -34,
+            -294,
+            -469,
+            -654,
+            42,
+            840,
+            -95,
+            -514,
+            -114
+          ]
+        ],
+        [
+          -999,
+          -984,
+          -982,
+          -981,
+          -963,
+          -947,
+          -945,
+          -943,
+          -941,
+          -928,
+          -894,
+          -887,
+          -858,
+          -858,
+          -848,
+          -841,
+          -838,
+          -827,
+          -814,
+          -807,
+          -793,
+          -789,
+          -789,
+          -783,
+          -776,
+          -754,
+          -750,
+          -747,
+          -742,
+          -740,
+          -716,
+          -714,
+          -705,
+          -686,
+          -683,
+          -654,
+          -654,
+          -645,
+          -619,
+          -617,
+          -612,
+          -608,
+          -592,
+          -585,
+          -578,
+          -575,
+          -563,
+          -558,
+          -543,
+          -523,
+          -517,
+          -514,
+          -512,
+          -511,
+          -498,
+          -494,
+          -493,
+          -483,
+          -480,
+          -479,
+          -473,
+          -469,
+          -454,
+          -440,
+          -422,
+          -413,
+          -412,
+          -401,
+          -397,
+          -394,
+          -368,
+          -327,
+          -326,
+          -325,
+          -310,
+          -294,
+          -291,
+          -260,
+          -252,
+          -247,
+          -233,
+          -227,
+          -220,
+          -182,
+          -139,
+          -139,
+          -139,
+          -127,
+          -114,
+          -95,
+          -59,
+          -48,
+          -38,
+          -34,
+          -33,
+          -22,
+          -21,
+          -21,
+          -10,
+          -8,
+          9,
+          9,
+          11,
+          12,
+          23,
+          42,
+          60,
+          81,
+          86,
+          92,
+          93,
+          97,
+          100,
+          110,
+          113,
+          114,
+          114,
+          116,
+          134,
+          137,
+          138,
+          139,
+          150,
+          167,
+          174,
+          175,
+          178,
+          183,
+          198,
+          209,
+          222,
+          235,
+          249,
+          251,
+          258,
+          260,
+          264,
+          278,
+          307,
+          312,
+          320,
+          327,
+          339,
+          345,
+          359,
+          374,
+          397,
+          403,
+          419,
+          420,
+          430,
+          442,
+          443,
+          447,
+          464,
+          491,
+          494,
+          496,
+          499,
+          508,
+          508,
+          510,
+          516,
+          539,
+          558,
+          558,
+          570,
+          572,
+          576,
+          586,
+          625,
+          635,
+          639,
+          655,
+          658,
+          665,
+          688,
+          721,
+          740,
+          771,
+          782,
+          784,
+          820,
+          823,
+          827,
+          827,
+          840,
+          862,
+          869,
+          871,
+          883,
+          894,
+          912,
+          939,
+          944,
+          960,
+          961,
+          963,
+          967,
+          972
+        ]
+      ]
+    ]
+  },
+  "code_fibonacci": {
+    "type": "code_exec",
+    "entry": [
+      "fibonacci",
+      "fib",
+      "nth_fibonacci"
+    ],
+    "cases": [
+      [
+        [
+          1
+        ],
+        1
+      ],
+      [
+        [
+          2
+        ],
+        1
+      ],
+      [
+        [
+          3
+        ],
+        2
+      ],
+      [
+        [
+          4
+        ],
+        3
+      ],
+      [
+        [
+          5
+        ],
+        5
+      ],
+      [
+        [
+          6
+        ],
+        8
+      ],
+      [
+        [
+          7
+        ],
+        13
+      ],
+      [
+        [
+          8
+        ],
+        21
+      ],
+      [
+        [
+          9
+        ],
+        34
+      ],
+      [
+        [
+          10
+        ],
+        55
+      ],
+      [
+        [
+          20
+        ],
+        6765
+      ],
+      [
+        [
+          30
+        ],
+        832040
+      ]
+    ],
+    "alt": [
+      0,
+      1,
+      1,
+      2,
+      3,
+      5,
+      8,
+      13,
+      21,
+      34,
+      4181,
+      514229
+    ]
+  },
+  "t3_debug_simple": {
+    "type": "code_or_formula",
+    "entry": "overhead_fraction",
+    "cases": [
+      [
+        [
+          10,
+          10
+        ],
+        0.0
+      ],
+      [
+        [
+          10,
+          5
+        ],
+        0.5
+      ],
+      [
+        [
+          10,
+          0
+        ],
+        1.0
+      ]
+    ],
+    "formula": "(total - successful) / total"
+  },
+  "debug_python_logic": {
+    "type": "code_exec",
+    "entry": "calculate_average",
+    "cases": [
+      [
+        [
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        2
+      ],
+      [
+        [
+          [
+            5
+          ]
+        ],
+        5
+      ],
+      [
+        [
+          [
+            -2,
+            2
+          ]
+        ],
+        0
+      ],
+      [
+        [
+          [
+            1.5,
+            2.5
+          ]
+        ],
+        2.0
+      ],
+      [
+        [
+          []
+        ],
+        {
+          "any_of": [
+            0,
+            null,
+            {
+              "raises": "ValueError"
+            }
+          ]
+        }
+      ]
+    ],
+    "record": {
+      "empty_list_behaviour": 4
+    }
+  },
+  "calibration_steady_decode": {
+    "type": "unknown",
+    "why": "calibration_no_answer"
   }
 }

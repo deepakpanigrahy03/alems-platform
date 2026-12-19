@@ -98,6 +98,10 @@ from .schema import (CREATE_STAGE_GRAPH, CREATE_STAGE_EVENT, CREATE_SANDBOX_IDEN
                      CREATE_VIEW_FRACTION_VERIFICATION,
                      CREATE_VIEW_OUTCOME_EFFICIENCY,
                      CREATE_SCHEMA_VERSION,
+                     CREATE_ENGINE_PHASE_SPANS,
+                     CREATE_MODEL_ALIASES,
+                     CREATE_V_GUARD_REST_WINDOWS,
+                     CREATE_V_INTER_GOAL_WINDOWS,
                      CREATE_ENERGY_NORMALIZED_VIEW, 
                      CREATE_ATTRIBUTION_SUMMARY_VIEW,
                      CREATE_THERMAL_ZONES, CREATE_COOLING_DEVICES,
@@ -346,6 +350,40 @@ class SQLiteAdapter(DatabaseInterface):
             ("llm_interactions",     "decode_ms",                 "REAL CHECK(decode_ms IS NULL OR decode_ms >= 0)"),
             ("llm_interactions",     "decode_tok_s",              "REAL CHECK(decode_tok_s IS NULL OR decode_tok_s >= 0)"),
             ("llm_interactions",     "engine_timings_json",       "TEXT"),
+            ("llm_interactions", "engine_request_id", "TEXT"),
+            ("llm_interactions", "engine_queue_ms", "REAL CHECK(engine_queue_ms IS NULL OR engine_queue_ms >= 0)"),
+            ("llm_interactions", "engine_arrival_ns", "INTEGER"),
+            ("llm_interactions", "engine_first_scheduled_ns", "INTEGER"),
+            ("llm_interactions", "engine_first_token_ns", "INTEGER"),
+            ("llm_interactions", "engine_last_token_ns", "INTEGER"),
+            ("llm_interactions", "engine_prefill_active_ms", "REAL CHECK(engine_prefill_active_ms IS NULL OR engine_prefill_active_ms >= 0)"),
+            ("llm_interactions", "engine_decode_active_ms", "REAL CHECK(engine_decode_active_ms IS NULL OR engine_decode_active_ms >= 0)"),
+            ("llm_interactions", "engine_preemption_count", "INTEGER CHECK(engine_preemption_count IS NULL OR engine_preemption_count >= 0)"),
+            ("llm_interactions", "engine_clock_uncertainty_ns", "INTEGER CHECK(engine_clock_uncertainty_ns IS NULL OR engine_clock_uncertainty_ns >= 0)"),
+            ("llm_interactions", "engine_timing_source", "TEXT CHECK(engine_timing_source IS NULL OR engine_timing_source IN ('otel','metrics','response','log','pending','unavailable'))"),
+            ("llm_interactions", "engine_timing_null_reason", "TEXT"),
+            ("llm_interactions", "engine_timing_version", "TEXT"),
+            ("goal_attempt", "completed", "INTEGER CHECK(completed IS NULL OR completed IN (0, 1))"),
+            ("goal_attempt", "verified_correct", "INTEGER CHECK(verified_correct IS NULL OR verified_correct IN (0, 1))"),
+            ("goal_attempt", "infra_failure", "INTEGER CHECK(infra_failure IS NULL OR infra_failure IN (0, 1))"),
+            ("goal_attempt", "verifier_failure", "INTEGER CHECK(verifier_failure IS NULL OR verifier_failure IN (0, 1))"),
+            ("goal_attempt", "verifier_version", "TEXT"),
+            ("goal_attempt", "verifier_evidence", "TEXT"),
+            ("orchestration_events", "tool_args_json", "TEXT"),
+            ("orchestration_events", "tool_result_json", "TEXT"),
+            ("orchestration_events", "fixture_version", "TEXT"),
+            ("runs", "tracing_mode", "TEXT"),
+            ("runs", "engine_name", "TEXT"),
+            ("runs", "engine_version", "TEXT"),
+            ("runs", "model_revision", "TEXT"),
+            ("runs", "model_precision", "TEXT"),
+            ("runs", "serving_config_hash", "TEXT"),
+            ("runs", "stub_snapshot_sha256", "TEXT"),
+            ("goal_execution", "previous_goal_id", "INTEGER"),
+            ("goal_execution", "inter_goal_pause_s", "REAL CHECK(inter_goal_pause_s IS NULL OR inter_goal_pause_s >= 0)"),
+            ("goal_execution", "pre_goal_idle_temp_c", "REAL"),
+            ("firmware_config", "backfilled", "INTEGER NOT NULL DEFAULT 0 CHECK (backfilled IN (0, 1))"),
+            ("goal_attempt", "lead_in_s", "REAL CHECK(lead_in_s IS NULL OR lead_in_s >= 0)"),
             ("goal_execution",       "wall_dynamic_uj",           "INTEGER"),
             ("runs",                 "rapl_at_t0_uj",    "INTEGER"),
             ("thermal_samples",      "sensors_json",         "TEXT"),   # v129
@@ -509,6 +547,14 @@ class SQLiteAdapter(DatabaseInterface):
         self.conn.executescript(CREATE_VIEW_OUTCOME_EFFICIENCY)
         self.conn.executescript(CREATE_VIEW_FRACTION_VERIFICATION)
         self.conn.executescript(CREATE_SCHEMA_VERSION)
+        self.conn.executescript(CREATE_ENGINE_PHASE_SPANS)  # SPEC 46.17 (SC-6)
+        self.conn.executescript(CREATE_MODEL_ALIASES)  # 46.18e (SC-6)
+        for _view in (CREATE_V_GUARD_REST_WINDOWS, CREATE_V_INTER_GOAL_WINDOWS):  # 46.18d views (SC-6)
+            try:
+                self.conn.executescript(_view)
+            except Exception as _ve:  # a view over an extension table that is not created yet
+                import logging as _lg
+                _lg.getLogger(__name__).warning("view not created: %s", _ve)
         # Chunk 16D: Thermal V2 + Cooling + CPU Idle States — registry tables first (FK targets)
         self.conn.executescript(CREATE_THERMAL_ZONES)
         self.conn.executescript(CREATE_COOLING_DEVICES)
@@ -1002,7 +1048,7 @@ class SQLiteAdapter(DatabaseInterface):
                  tool_name, io_bytes_read, io_bytes_written,
                  input_payload_hash, output_payload_hash,
                  tool_success, tool_result_rows,
-                 tool_cpu_time_ns, tool_memory_delta_kb)
+                 tool_cpu_time_ns, tool_memory_delta_kb, tool_args_json, tool_result_json, fixture_version)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
@@ -1031,6 +1077,9 @@ class SQLiteAdapter(DatabaseInterface):
                     ev.get("metadata", {}).get("result_rows"),
                     ev.get("metadata", {}).get("cpu_time_ns"),
                     ev.get("metadata", {}).get("memory_delta_kb"),
+                    ev.get("metadata", {}).get("tool_args_json"),    # 46.18b: verifier input
+                    ev.get("metadata", {}).get("tool_result_json"),
+                    ev.get("metadata", {}).get("fixture_version"),
                 ),
             )
 
@@ -1266,8 +1315,8 @@ class SQLiteAdapter(DatabaseInterface):
                 cpu_percent_during_wait,
                 bytes_sent_approx, bytes_recv_approx, tcp_retransmits,
                     error_message, status, ttft_null_reason,
-                    prompt_cached_tokens, prompt_eval_tokens, prompt_eval_ms, decode_ms, decode_tok_s, engine_timings_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    prompt_cached_tokens, prompt_eval_tokens, prompt_eval_ms, decode_ms, decode_tok_s, engine_timings_json, engine_request_id, engine_timing_source, engine_timing_null_reason, engine_timing_version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 interaction_data.get("run_id"),
@@ -1313,6 +1362,12 @@ class SQLiteAdapter(DatabaseInterface):
                     interaction_data.get("decode_ms"),
                     interaction_data.get("decode_tok_s"),
                     interaction_data.get("engine_timings_json"),
+                    interaction_data.get("engine_request_id"),
+                    # a path that did not collect engine timing still states why (MIC-1)
+                    interaction_data.get("engine_timing_source") or "unavailable",
+                    (interaction_data.get("engine_timing_null_reason") if interaction_data.get("engine_timing_source")
+                     else "not_collected_on_this_path"),
+                    interaction_data.get("engine_timing_version"),
             ),
         )
         return cursor.lastrowid

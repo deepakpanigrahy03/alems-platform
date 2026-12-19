@@ -46,6 +46,7 @@ _CLOUD_TYPES = {"cloud_api"}
 _OLLAMA_CHAT_PATH = "/api/chat"
 
 # OpenAI-compat chat completions path (groq, openai)
+from core.llm import engine_timing as _engine_timing  # SPEC 46.17
 _OAI_CHAT_PATH = "/chat/completions"
 
 
@@ -74,6 +75,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
         self._base_url = provider_config.get("base_url", "").rstrip("/")
         self._api_key_env = provider_config.get("api_key_env", "")
         self._is_ollama = provider_config.get("provider_id", "").startswith("ollama")      # controls endpoint + response parsing
+        self._provider_id = provider_config.get("provider_id", "")  # SPEC 46.17: selects the engine timing source
         # derive is_cloud from network_type or is_local — works for all providers
         self._is_cloud = (
             self._type in _CLOUD_TYPES or
@@ -210,12 +212,17 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
         phase_metrics["ttft_null_reason"] = stream_metrics.get("ttft_null_reason")
         # engine timings (llama-server) under engine neutral names; NULL for engines without them
         _t = stream_metrics.get("engine_timings") or {}
-        phase_metrics["prompt_cached_tokens"] = _t.get("cache_n")
+        # cache_n (llama.cpp) first, else usage cached_tokens (vLLM, SGLang); unknown stays NULL
+        phase_metrics["prompt_cached_tokens"] = (_t.get("cache_n") if _t.get("cache_n") is not None
+                                                 else stream_metrics.get("usage_cached_tokens"))
         phase_metrics["prompt_eval_tokens"] = _t.get("prompt_n")
         phase_metrics["prompt_eval_ms"] = _t.get("prompt_ms")
         phase_metrics["decode_ms"] = _t.get("predicted_ms")
         phase_metrics["decode_tok_s"] = _t.get("predicted_per_second")
         phase_metrics["engine_timings_json"] = _json.dumps(_t) if _t else None
+        # SPEC 46.17: source, request id, version and null reason for engine phase timing
+        phase_metrics.update(_engine_timing.insert_fields(
+            self._provider_id or self.get_name(), stream_metrics.get("request_id"), have_response_timings=bool(_t)))
 
         return {
             "content": content,
@@ -330,6 +337,10 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
         assembled_content = []
         usage_prompt_tokens = None
         engine_timings = None   # llama-server per response timings (final chunk)
+        usage_cached_tokens = None   # prefix cache hit tokens from usage (vLLM, SGLang); unknown stays None
+        # SPEC 46.17: A-LEMS request id; vLLM puts it into its request id, so trace spans join on it
+        request_id = _engine_timing.new_request_id()
+        headers = dict(headers, **{"X-Request-Id": request_id})
  
         request_start_ns = time.time_ns()
  
@@ -379,6 +390,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
                 if chunk.get("usage"):
                     usage_completion_tokens = chunk["usage"].get("completion_tokens")
                     usage_prompt_tokens = chunk["usage"].get("prompt_tokens")
+                    usage_cached_tokens = _engine_timing.cached_tokens_from_usage(chunk["usage"])
                 if chunk.get("timings"):
                     engine_timings = chunk["timings"]
  
@@ -429,6 +441,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
                 "last_token_time_ns": _fallback_end_ns,
                 "request_start_ns": request_start_ns,
                 "ttft_null_reason": "stream_failed_fallback",
+                "request_id": request_id,  # fallback
             }
             logger.debug("fallback round trip %.1f ms (not a ttft)", _fallback_ms)
             return response.json()
@@ -458,6 +471,8 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
         # Store for call() to read — avoids changing return type
         self._last_stream_metrics = {
             "engine_timings": engine_timings,
+            "usage_cached_tokens": usage_cached_tokens,
+            "request_id": request_id,
             "ttft_ms": ttft_ms,
             "tpot_ms": tpot_ms,
             "token_throughput": throughput,

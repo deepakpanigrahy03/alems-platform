@@ -365,6 +365,9 @@ ORDER BY rollback_depth_turns;
 # ========================================================================
 CREATE_GOAL_EXECUTION = """
 CREATE TABLE IF NOT EXISTS goal_execution (
+    previous_goal_id INTEGER,  -- v145
+    inter_goal_pause_s REAL CHECK(inter_goal_pause_s IS NULL OR inter_goal_pause_s >= 0),
+    pre_goal_idle_temp_c REAL,
     goal_id                 INTEGER PRIMARY KEY AUTOINCREMENT,
     exp_id                  INTEGER NOT NULL,
     first_run_id            INTEGER,
@@ -436,6 +439,13 @@ CREATE INDEX IF NOT EXISTS idx_goal_exec_winning_attempt  ON goal_execution(winn
 # ========================================================================
 CREATE_GOAL_ATTEMPT = """
 CREATE TABLE IF NOT EXISTS goal_attempt (
+    lead_in_s REAL CHECK(lead_in_s IS NULL OR lead_in_s >= 0),  -- v147 (B6)
+    completed INTEGER CHECK(completed IS NULL OR completed IN (0, 1)),  -- v145
+    verified_correct INTEGER CHECK(verified_correct IS NULL OR verified_correct IN (0, 1)),
+    infra_failure INTEGER CHECK(infra_failure IS NULL OR infra_failure IN (0, 1)),
+    verifier_failure INTEGER CHECK(verifier_failure IS NULL OR verifier_failure IN (0, 1)),
+    verifier_version TEXT,
+    verifier_evidence TEXT,
     attempt_id              INTEGER PRIMARY KEY AUTOINCREMENT,
     goal_id                 INTEGER NOT NULL,
     run_id                  INTEGER NOT NULL,
@@ -1247,6 +1257,13 @@ CREATE INDEX IF NOT EXISTS idx_gpu_config_vendor
 # ========================================================================
 CREATE_RUNS = """
 CREATE TABLE IF NOT EXISTS runs (
+    tracing_mode TEXT,  -- v145
+    engine_name TEXT,
+    engine_version TEXT,
+    model_revision TEXT,
+    model_precision TEXT,
+    serving_config_hash TEXT,
+    stub_snapshot_sha256 TEXT,
     run_id INTEGER PRIMARY KEY AUTOINCREMENT,
     exp_id INTEGER NOT NULL,
     hw_id INTEGER,
@@ -1498,6 +1515,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_nk_orchestration_events
 # ========================================================================
 CREATE_ORCHESTRATION_EVENTS = """
 CREATE TABLE IF NOT EXISTS orchestration_events (
+    tool_args_json TEXT,  -- v145
+    tool_result_json TEXT,
+    fixture_version TEXT,
     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id INTEGER NOT NULL,
     step_index INTEGER,
@@ -2095,6 +2115,7 @@ CREATE TABLE IF NOT EXISTS hardware_config (
 # never updated or deleted; environment_config.fw_id and hardware_config.fw_id point here.
 CREATE_FIRMWARE_CONFIG = """
 CREATE TABLE IF NOT EXISTS firmware_config (
+    backfilled INTEGER NOT NULL DEFAULT 0 CHECK (backfilled IN (0, 1)),  -- v146 (B11)
     fw_id                  INTEGER PRIMARY KEY AUTOINCREMENT,
     firmware_hash          TEXT    UNIQUE NOT NULL,   -- sha256 (16 hex) of the identity fields
     hostname               TEXT,
@@ -2206,6 +2227,19 @@ CREATE TABLE IF NOT EXISTS llm_interactions (
     decode_ms REAL CHECK(decode_ms IS NULL OR decode_ms >= 0),
     decode_tok_s REAL CHECK(decode_tok_s IS NULL OR decode_tok_s >= 0),
     engine_timings_json TEXT,
+    engine_request_id TEXT,  -- engine phase timing (v144)
+    engine_queue_ms REAL CHECK(engine_queue_ms IS NULL OR engine_queue_ms >= 0),
+    engine_arrival_ns INTEGER,
+    engine_first_scheduled_ns INTEGER,
+    engine_first_token_ns INTEGER,
+    engine_last_token_ns INTEGER,
+    engine_prefill_active_ms REAL CHECK(engine_prefill_active_ms IS NULL OR engine_prefill_active_ms >= 0),
+    engine_decode_active_ms REAL CHECK(engine_decode_active_ms IS NULL OR engine_decode_active_ms >= 0),
+    engine_preemption_count INTEGER CHECK(engine_preemption_count IS NULL OR engine_preemption_count >= 0),
+    engine_clock_uncertainty_ns INTEGER CHECK(engine_clock_uncertainty_ns IS NULL OR engine_clock_uncertainty_ns >= 0),
+    engine_timing_source TEXT CHECK(engine_timing_source IS NULL OR engine_timing_source IN ('otel','metrics','response','log','pending','unavailable')),
+    engine_timing_null_reason TEXT,
+    engine_timing_version TEXT,
     global_run_id TEXT,               -- cross-machine run correlation ID
 
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -2213,6 +2247,7 @@ CREATE TABLE IF NOT EXISTS llm_interactions (
 );
 CREATE INDEX IF NOT EXISTS idx_llm_run ON llm_interactions(run_id);
 CREATE INDEX IF NOT EXISTS idx_llm_workflow ON llm_interactions(workflow_type);
+CREATE INDEX IF NOT EXISTS idx_llm_engine_request ON llm_interactions(engine_request_id);
 """
 # ========================================================================
 # Table: IO_SAMPLES 
@@ -4179,4 +4214,61 @@ CREATE TABLE IF NOT EXISTS campaign_events (
     PRIMARY KEY (campaign_run_id, seq)
 );
 CREATE INDEX IF NOT EXISTS idx_campaign_events_kind ON campaign_events(campaign_run_id, kind);
+"""
+
+
+# ========================================================================
+# Table: ENGINE_PHASE_SPANS (v144, SPEC 46.17): measured queue, prefill, decode intervals
+# ========================================================================
+CREATE_ENGINE_PHASE_SPANS = """
+CREATE TABLE IF NOT EXISTS engine_phase_spans (
+    phase_span_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    interaction_id     INTEGER NOT NULL REFERENCES llm_interactions(interaction_id),
+    run_id             INTEGER NOT NULL REFERENCES runs(run_id),
+    engine_request_id  TEXT NOT NULL,
+    phase              TEXT NOT NULL CHECK(phase IN ('queue','prefill','decode','preempted')),
+    start_ns           INTEGER NOT NULL,
+    end_ns             INTEGER NOT NULL CHECK(end_ns >= start_ns),
+    active_compute_ns  INTEGER CHECK(active_compute_ns IS NULL OR active_compute_ns >= 0),
+    source             TEXT NOT NULL,
+    timing_version     TEXT NOT NULL,
+    created_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_eps_run ON engine_phase_spans(run_id);
+CREATE INDEX IF NOT EXISTS idx_eps_interaction ON engine_phase_spans(interaction_id);
+"""
+
+# ========================================================================
+# Table: MODEL_ALIASES (v146, B10): canonical model id per stored model name
+# ========================================================================
+CREATE_MODEL_ALIASES = """
+CREATE TABLE IF NOT EXISTS model_aliases (
+    alias               TEXT NOT NULL,
+    provider            TEXT NOT NULL,
+    canonical_model_id  TEXT NOT NULL,
+    quantization        TEXT,
+    source              TEXT NOT NULL,
+    PRIMARY KEY (alias, provider)
+);
+"""
+
+
+# v147 view (SPEC 46.18d)
+CREATE_V_GUARD_REST_WINDOWS = """
+CREATE VIEW IF NOT EXISTS v_guard_rest_windows AS
+SELECT e.episode_id, e.event_id, e.run_id, e.goal_id, e.utc_ns AS rest_start_utc_ns,
+       (SELECT MIN(n.utc_ns) FROM safety_guard_events n WHERE n.episode_id = e.episode_id AND n.seq > e.seq) AS rest_end_utc_ns,
+       json_extract(e.detail_json, '$.rest_s') AS rest_s,
+       json_extract(e.detail_json, '$.requested_rest_s') AS requested_rest_s
+FROM safety_guard_events e WHERE e.event_type = 'rest_wait';
+"""
+
+# v147 view (SPEC 46.18d)
+CREATE_V_INTER_GOAL_WINDOWS = """
+CREATE VIEW IF NOT EXISTS v_inter_goal_windows AS
+SELECT g.exp_id, g.previous_goal_id, g.goal_id,
+       (SELECT MAX(a.finished_at_ns) FROM goal_attempt a WHERE a.goal_id = g.previous_goal_id) AS gap_start_ns,
+       (SELECT MIN(a.started_at_ns) FROM goal_attempt a WHERE a.goal_id = g.goal_id) AS gap_end_ns,
+       g.inter_goal_pause_s, g.pre_goal_idle_temp_c
+FROM goal_execution g WHERE g.previous_goal_id IS NOT NULL;
 """

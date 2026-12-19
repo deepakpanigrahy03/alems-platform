@@ -264,9 +264,13 @@ def run_provider_task(
                 if linear_result and agentic_result:
                     linear_energy  = linear_result["ml_features"]["energy_j"]
                     agentic_energy = agentic_result["ml_features"]["energy_j"]
-                    tax = agentic_energy / linear_energy if linear_energy > 0 else 0
-                    taxes.append(tax)
-                    progress.info("pair  linear %.4f J  agentic %.4f J  tax %.2fx", linear_energy, agentic_energy, tax)
+                    # B19: unknown energy gives an unknown tax (None), never 0
+                    tax = (agentic_energy / linear_energy) if (agentic_energy is not None and linear_energy is not None
+                                                               and linear_energy > 0) else None
+                    if tax is not None:
+                        taxes.append(tax)
+                    progress.info("pair  linear %s J  agentic %s J  tax %sx",
+                                  *[("%.4f" % _v) if _v is not None else "unknown" for _v in (linear_energy, agentic_energy, tax)])
 
                 # Save — pair or single depending on workflow_mode
                 # Save — retry path when max_retries > 0, normal path otherwise.
@@ -439,9 +443,9 @@ def run_provider_task(
                 _lin, _agt = [], []
                 for wf, ej in rows:
                     if wf == "linear":
-                        _lin.append(ej or 0.0)
+                        _lin.append(ej)  # B19: unknown stays None, never 0 (MIC-2)
                     elif wf == "agentic":
-                        _agt.append(ej or 0.0)
+                        _agt.append(ej)  # B19: unknown stays None, never 0 (MIC-2)
                 if _lin:
                     linear_energies = _lin
                 else:
@@ -454,8 +458,8 @@ def run_provider_task(
                                         for r in agentic_results]
                 # Recompute taxes from DB values
                 if _lin and _agt and len(_lin) == len(_agt):
-                    taxes = [a / l if l > 0 else 0
-                             for a, l in zip(_agt, _lin)]
+                    taxes = [a / l for a, l in zip(_agt, _lin)
+                             if a is not None and l is not None and l > 0]  # B19: unknown pairs left out
             except Exception as _e:
                 logger.warning("run_provider_task: DB energy fallback failed: %s", _e)
                 linear_energies = [r["ml_features"]["energy_j"]

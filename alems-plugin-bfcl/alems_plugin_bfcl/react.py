@@ -762,6 +762,10 @@ class BFCLReactAdapter(FrameworkAdapterABC):
         prep = (getattr(executor, "_raf_prepare", None) or {}).get(attempt)
         meta["raf"]["prepare"] = prep
         meta["pending_annotations"] = _annotations(attempt, run.calls, prep)
+        # 46.18b (QCC-2): the scorer input of every attempt, success or not, so it can be rescored
+        meta["pending_annotations"].append({"annotation_type": "raf.scorer_output", "annotation_version": "1",
+                                            "source": "alems-plugin-bfcl",
+                                            "payload": {"attempt": attempt, "scorer_output": scored}})
         fc = getattr(session, "failure", None)
         if fc and fc.get("attempt") == attempt:
             # R6: what the controller knows at this failure, rendered by the same
