@@ -273,7 +273,7 @@ def law_results(conn, tl, sessions, cache=None):
                 laws[v.id] = ({"id": _slug(v.name), "spec_id": v.id, "group": "accounting (HeatSpan %s)" % getattr(heatspan, "__version__", "?"),
                                "rule": v.name, "name": v.name, "scope": "session", "op": "=", "tolerance": 0, "unit": ""}, [])
             d = None if v.left is None or v.right is None else float(v.left) - float(v.right)
-            laws[v.id][1].append((sid, v.left, v.right, status.get(v.status, tl.UNCHECKED), d if v.status == "fails" else 0.0))
+            laws[v.id][1].append((sid, v.left, v.right, status.get(v.status, tl.UNCHECKED), (1.0 if d is None else d) if v.status == "fails" else 0.0))
     return [(laws[i][0], laws[i][1], None) for i in order], errors
 
 

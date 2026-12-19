@@ -127,7 +127,7 @@ def summary(law, rows):
     fails = [r for r in rows if r[3] == FAIL]
     note = ""
     if fails:
-        k, l, r, _, _ = max(fails, key=lambda x: x[4])
+        k, l, r, _, _ = max(fails, key=lambda x: float("-inf") if x[4] is None else x[4])
         note = "run %s: %s vs %s" % (k, fmt(l, law["unit"]), fmt(r, law["unit"]))
     mark = "x" if nb else ("ok" if ok else "-")
     return mark, ok, nb, un, note
