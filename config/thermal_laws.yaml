@@ -1,0 +1,275 @@
+# Thermal law catalog (config/thermal_laws.yaml). Read by core/validation/thermal_laws.py, `alems validate thermal`
+# and `alems show thermal`. Spec: SPEC 46.19 v2 (trust half: H, T, E). Accounting laws A1 to A9 come from HeatSpan
+# (account.laws) through the adapter (46.19 step 4) and are not listed here.
+# Each law: id, group, rule, name, scope, op (= or <=), tolerance, unit, one read only SQL returning
+# (key, left, right[, row tolerance]) for the selected runs. The SQL runs after the shared prefix below, which
+# defines sel(run_id), rs (run t0, t1) and rss (run, its thermal session, workload window ws..we, session start and
+# the previous session's end). A NULL on either side means not checked for that row, never a failure.
+# Levels are named parameters (:stop_c, ...) taken from the levels block; no limit lives in code.
+# Ids are plain English names (spec_id keeps the spec's short id). Ids are permanent, never renumbered or reused; a retired law keeps its id with retired: true.
+# Time base: te_* timestamp_ns and run_boundary_reads mark_wall_ns are both wall clock ns (checked by the 46.19
+# installer dry run against the store).
+version: thermal_laws_v1.3
+
+levels:
+  stop_c:
+    value: 92.0
+    source: "gb10.json stop_c (inferred, 2026-11-30); a run's heatguard summary overrides it (46.19 step 4)"
+  start_c:
+    value: 80.0
+    source: "gb10.json start_cap_c (inferred, 2026-12-01); the start level measured per session comes from heatguard (step 4)"
+  clock_mhz:
+    value: 1400.0
+    source: "gb10.json clock_throttle_mhz (inferred, 2026-12-02)"
+  util_pct:
+    value: 50.0
+    source: "spec v1.1 T1b: clock_check_util_pct default"
+  margin_min_c:
+    value: 5.0
+    source: "PROPOSED, in no profile: to be confirmed by Deepak"
+  pre_ns:
+    value: 5000000000
+    source: "look back before the workload start for the start temperature and counters (5 s)"
+
+# Attempts failed by one of these causes were never judged: their goal is unscored for HeatSpan (success None),
+# as core/attribution/verifiers.py gives verified_correct NULL for infrastructure and verifier failures.
+unscored_failure_causes: [api_error, infra_failure, verifier_failure]
+
+prefix: |
+  rs AS MATERIALIZED (
+    SELECT sel.run_id,
+           (SELECT min(b.mark_wall_ns) FROM run_boundary_reads b WHERE b.run_id = sel.run_id AND b.mark = 't0') AS t0,
+           (SELECT min(b.mark_wall_ns) FROM run_boundary_reads b WHERE b.run_id = sel.run_id AND b.mark = 't1') AS t1
+    FROM sel),
+  rss AS MATERIALIZED (
+    SELECT rs.run_id, rs.t0, rs.t1, s.session_id, s.workload_start_ns AS ws, s.workload_end_ns AS we,
+           s.start_ns AS s_start, p.end_ns AS prev_end
+    FROM rs
+    LEFT JOIN te_session s ON rs.t0 BETWEEN s.workload_start_ns AND s.workload_end_ns
+    LEFT JOIN te_session p ON p.session_id = s.prev_session_id)
+
+laws:
+  # ---------------------------------------------------------------- recording
+  - id: recorder_gaps
+    spec_id: H1
+    group: recording
+    rule: "worst gap - its threshold <= 0"
+    name: Every gap of the recorder within its threshold (all sources)
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: ms
+    sql: |
+      SELECT rss.run_id,
+             (SELECT max(c.value - c.threshold) FROM te_session_check c
+               WHERE c.session_id = rss.session_id AND c.check_name LIKE 'gap\_%' ESCAPE '\'), 0
+      FROM rss
+  - id: sample_rate
+    spec_id: H2
+    group: recording
+    rule: "rate off configured <= 20 %"
+    name: Achieved sample rate within 20 % of the configured rate (worst source)
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: "%"
+    sql: |
+      SELECT rss.run_id,
+             (SELECT max(abs(c.value - c.threshold) * 100.0 / c.threshold) FROM te_session_check c
+               WHERE c.session_id = rss.session_id AND c.check_name LIKE 'rate\_%' ESCAPE '\' AND c.threshold > 0), 20
+      FROM rss
+  - id: clock_mapping
+    spec_id: H3
+    group: recording
+    rule: "clock mapping error <= 5 ms"
+    name: Wall to monotonic mapping error within its threshold
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: ms
+    sql: |
+      SELECT rss.run_id, c.value, c.threshold
+      FROM rss LEFT JOIN te_session_check c ON c.session_id = rss.session_id AND c.check_name = 'clock_mapping_error'
+  - id: clock_step
+    spec_id: H3b
+    group: recording
+    rule: "clock step <= 50 ms"
+    name: No wall clock step during the session
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: ms
+    sql: |
+      SELECT rss.run_id, c.value, c.threshold
+      FROM rss LEFT JOIN te_session_check c ON c.session_id = rss.session_id AND c.check_name = 'clock_step'
+  - id: spans_tile_session
+    spec_id: H4
+    group: recording
+    rule: "spans tile; slot = one run"
+    name: Spans tile the session and each run slot matches exactly one run
+    scope: run
+    op: "="
+    tolerance: 0
+    unit: count
+    sql: |
+      SELECT rss.run_id,
+             (SELECT max(c.value) FROM te_session_check c
+               WHERE c.session_id = rss.session_id AND c.check_name IN ('spans_partition', 'spans_run_match')), 0
+      FROM rss
+  - id: no_samples_inside_run
+    spec_id: H5
+    group: recording
+    rule: "recorder samples in [t0, t1) = 0"
+    name: No recorder sample inside the run
+    scope: run
+    op: "="
+    tolerance: 0
+    unit: count
+    sql: |
+      SELECT rss.run_id,
+             CASE WHEN rss.session_id IS NULL THEN NULL ELSE
+               (SELECT count(*) FROM te_thermal_samples t
+                 WHERE t.session_id = rss.session_id AND t.timestamp_ns >= rss.t0 AND t.timestamp_ns < rss.t1) END, 0
+      FROM rss
+  - id: recording_covers_gaps
+    spec_id: H6
+    group: recording
+    rule: "uncovered time before the session <= 2 s"
+    name: The recording covers the gap from the previous session
+    scope: run
+    op: "<="
+    tolerance: 2000
+    unit: ms
+    sql: |
+      SELECT rss.run_id, (rss.s_start - rss.prev_end) / 1e6, 0 FROM rss
+
+  # ---------------------------------------------------------------- run
+  - id: no_gpu_throttle
+    spec_id: T1
+    group: run
+    rule: "GPU throttle time across the run = 0"
+    name: No NVML throttle counter (reason_ns, any reason) moves across the run
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: ns
+    sql: |
+      SELECT rss.run_id,
+        ((SELECT x.value_int FROM te_signal_samples x WHERE x.session_id = rss.session_id
+            AND x.signal_id = 'nvml:gpu0:reason_ns:hw_power_brake' AND x.timestamp_ns >= rss.t1 ORDER BY x.timestamp_ns LIMIT 1)
+       - (SELECT x.value_int FROM te_signal_samples x WHERE x.session_id = rss.session_id
+            AND x.signal_id = 'nvml:gpu0:reason_ns:hw_power_brake' AND x.timestamp_ns <= rss.t0 ORDER BY x.timestamp_ns DESC LIMIT 1))
+      +         ((SELECT x.value_int FROM te_signal_samples x WHERE x.session_id = rss.session_id
+            AND x.signal_id = 'nvml:gpu0:reason_ns:hw_thermal_slowdown' AND x.timestamp_ns >= rss.t1 ORDER BY x.timestamp_ns LIMIT 1)
+       - (SELECT x.value_int FROM te_signal_samples x WHERE x.session_id = rss.session_id
+            AND x.signal_id = 'nvml:gpu0:reason_ns:hw_thermal_slowdown' AND x.timestamp_ns <= rss.t0 ORDER BY x.timestamp_ns DESC LIMIT 1))
+      +         ((SELECT x.value_int FROM te_signal_samples x WHERE x.session_id = rss.session_id
+            AND x.signal_id = 'nvml:gpu0:reason_ns:sw_power_cap' AND x.timestamp_ns >= rss.t1 ORDER BY x.timestamp_ns LIMIT 1)
+       - (SELECT x.value_int FROM te_signal_samples x WHERE x.session_id = rss.session_id
+            AND x.signal_id = 'nvml:gpu0:reason_ns:sw_power_cap' AND x.timestamp_ns <= rss.t0 ORDER BY x.timestamp_ns DESC LIMIT 1))
+      +         ((SELECT x.value_int FROM te_signal_samples x WHERE x.session_id = rss.session_id
+            AND x.signal_id = 'nvml:gpu0:reason_ns:sw_thermal_slowdown' AND x.timestamp_ns >= rss.t1 ORDER BY x.timestamp_ns LIMIT 1)
+       - (SELECT x.value_int FROM te_signal_samples x WHERE x.session_id = rss.session_id
+            AND x.signal_id = 'nvml:gpu0:reason_ns:sw_thermal_slowdown' AND x.timestamp_ns <= rss.t0 ORDER BY x.timestamp_ns DESC LIMIT 1))
+      +         ((SELECT x.value_int FROM te_signal_samples x WHERE x.session_id = rss.session_id
+            AND x.signal_id = 'nvml:gpu0:reason_ns:sync_boost' AND x.timestamp_ns >= rss.t1 ORDER BY x.timestamp_ns LIMIT 1)
+       - (SELECT x.value_int FROM te_signal_samples x WHERE x.session_id = rss.session_id
+            AND x.signal_id = 'nvml:gpu0:reason_ns:sync_boost' AND x.timestamp_ns <= rss.t0 ORDER BY x.timestamp_ns DESC LIMIT 1)), 0
+      FROM rss
+  - id: gpu_clock_floor
+    spec_id: T1b
+    group: run
+    rule: "lowest GPU clock under load >= floor"
+    name: GPU clock under load not below the platform floor
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: MHz
+    not_applicable: "no floor on platforms whose profile sets none; no load samples in the run"
+    sql: |
+      SELECT rss.run_id, :clock_mhz,
+             (SELECT min(g.sm_clock_mhz) FROM gpu_samples g
+               WHERE g.run_id = rss.run_id AND g.util_gpu_pct >= :util_pct)
+      FROM rss
+  - id: start_temperature
+    spec_id: T2
+    group: run
+    rule: "hottest at start <= start level"
+    name: Start rule met (hottest chip zone in the 5 s before the run's t0)
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: C
+    sql: |
+      SELECT rss.run_id,
+             (SELECT max(t.temp_celsius) FROM te_thermal_samples t
+               WHERE t.session_id = rss.session_id AND coalesce(t.quality_flag, 'VALID') = 'VALID'
+                 AND t.timestamp_ns BETWEEN rss.t0 - :pre_ns AND rss.t0), :start_c
+      FROM rss
+  - id: peak_below_stop
+    spec_id: T3
+    group: run
+    rule: "peak in run <= stop level"
+    name: Peak of the hottest chip zone inside the run below the stop level
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: C
+    sql: |
+      SELECT rss.run_id, (SELECT max(v.temp_celsius) FROM thermal_samples_v2 v
+                             WHERE v.run_id = rss.run_id AND coalesce(v.quality_flag, 'VALID') = 'VALID'), :stop_c
+      FROM rss
+  - id: components_within_limits
+    spec_id: T3b
+    group: run
+    rule: "components <= own limits"
+    name: No component (SSD, NIC) above its own published limit
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: C
+    not_applicable: "component temperatures are not in the store; heatguard files (step 4) carry them"
+    sql: |
+      SELECT rss.run_id, NULL, NULL FROM rss
+  - id: gpu_temperature_margin
+    spec_id: T4
+    group: run
+    rule: "GPU temperature margin >= minimum"
+    name: NVML temperature margin around the run never below the minimum
+    scope: run
+    op: "<="
+    tolerance: 0
+    unit: C
+    sql: |
+      SELECT rss.run_id, :margin_min_c,
+             (SELECT min(x.value_int) FROM te_signal_samples x
+               WHERE x.session_id = rss.session_id AND x.signal_id = 'nvml:gpu0:temp_margin_c'
+                 AND (x.timestamp_ns BETWEEN rss.t0 - :pre_ns AND rss.t0
+                      OR x.timestamp_ns BETWEEN rss.t1 AND rss.t1 + :pre_ns))
+      FROM rss
+  - id: cooldown_reached
+    spec_id: T5
+    group: run
+    rule: "cooldown reached when requested"
+    name: Cooldown reached before the run (unknown when not requested)
+    scope: run
+    op: "="
+    tolerance: 0
+    unit: count
+    sql: |
+      SELECT rss.run_id, CASE c.result WHEN 'pass' THEN 0 WHEN 'fail' THEN 1 END, 0
+      FROM rss LEFT JOIN te_session_check c ON c.session_id = rss.session_id AND c.check_name = 'cooling_reached'
+
+  # ---------------------------------------------------------------- environment
+  - id: no_external_gpu_activity
+    spec_id: E1
+    group: environment
+    rule: "external GPU activity = 0"
+    name: No other process active on the GPU around the run
+    scope: run
+    op: "="
+    tolerance: 0
+    unit: count
+    sql: |
+      SELECT rss.run_id, CASE c.result WHEN 'pass' THEN 0 WHEN 'fail' THEN c.value END, 0
+      FROM rss LEFT JOIN te_session_check c ON c.session_id = rss.session_id AND c.check_name = 'gpu_external_activity'
