@@ -56,10 +56,36 @@ def _session(conn, session_id):
     return r
 
 
+DIE_SENSORS_SQL = (
+    # die probes named by the recorder's own sensor catalog (kind sensor, scope die); no sensor names in code
+    "SELECT DISTINCT json_extract(e.value, '$.id') FROM te_sensor_catalog c, json_each(c.catalog_json) e "
+    "WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') = 'die'")
+
+
+def die_sensors(conn):
+    """Catalog ids of the die temperature probes the recorder knows; [] when the store has no sensor catalog."""
+    try:
+        return [r[0] for r in conn.execute(DIE_SENSORS_SQL) if r[0]]
+    except Exception:            # no te_sensor_catalog (older store) or no JSON support: no fallback source
+        return []
+
+
 def samples(conn, session_id):
-    """[(timestamp_ns, temp_celsius, zone_id, valid)] of the session."""
-    return conn.execute("SELECT timestamp_ns, temp_celsius, zone_id, coalesce(quality_flag, 'VALID') = 'VALID' "
+    """([(timestamp_ns, temp_celsius, zone or sensor id, valid)], source) of the session.
+
+    Thermal zones (te_thermal_samples) where the platform has them; otherwise the die probes in te_sensor_samples
+    (platforms without thermal zones, such as macOS, whose recorder writes IOKit die sensors there)."""
+    rows = conn.execute("SELECT timestamp_ns, temp_celsius, zone_id, coalesce(quality_flag, 'VALID') = 'VALID' "
                         "FROM te_thermal_samples WHERE session_id = ? ORDER BY timestamp_ns", (session_id,)).fetchall()
+    if rows:
+        return rows, "thermal zones (te_thermal_samples)"
+    ids = die_sensors(conn)
+    if not ids:
+        return [], "no thermal zones and no die sensors in the sensor catalog"
+    rows = conn.execute("SELECT timestamp_ns, temp_celsius, catalog_id, coalesce(quality_flag, 'VALID') = 'VALID' "
+                        "FROM te_sensor_samples WHERE session_id = ? AND catalog_id IN (%s) ORDER BY timestamp_ns"
+                        % ",".join("?" * len(ids)), (session_id,) + tuple(ids)).fetchall()
+    return rows, "die sensors (te_sensor_samples, %d probes from the sensor catalog)" % len(ids)
 
 
 def _success(rows, has_vc):
@@ -215,12 +241,13 @@ def account(conn, session_id, run_ids, view="goal"):
     s0, s1, w0, w1 = _session(conn, session_id)
     base, source = baseline_c(conn, session_id)
     params = replace(heatspan.DEFAULT, baseline_c=base)
-    rows = samples(conn, session_id)
+    rows, source = samples(conn, session_id)
     t = [(r[0] - s0) / 1e9 for r in rows]
     zones = sorted({r[2] for r in rows})
     trace = heatspan.from_zones(t, [r[1] for r in rows], [r[2] for r in rows], params,
                                 valid=[bool(r[3]) for r in rows], origin="none", expected_zones=zones)
     ws, notes = windows(conn, session_id, run_ids)
+    notes.insert(0, "temperature source: " + source)
     acc = heatspan.account(trace, ws, session=(0.0, (s1 - s0) / 1e9), view=VIEWS[view])
     n_completed = sum(1 for w in ws if w.kind == "goal" and w.attrs.get("completed"))
     info = {"trace_t": trace.t.tolist(), "trace_y": trace.y.tolist(), "duration_s": (s1 - s0) / 1e9, "n_completed": n_completed, "summary": summary(ws, run_ids, s0, s1, w0, w1), "baseline_c": base, "baseline_source": source, "notes": notes, "view": view, "zones": zones,
