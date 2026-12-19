@@ -1056,7 +1056,8 @@ You can use tools like calculator or web search if needed.
                 "result_rows":          result.row_count,
                 "result_preview":       str(result.result)[:200],
                 "tool_args_json":       _trunc_json(args),          # 46.18b: what the model asked
-                "tool_result_json":     _trunc_json(result.result), # 46.18b: what the tool returned
+                "tool_result_json":     _trunc_json(result.result if result.result is not None else  # 46.18c2b: never empty
+                                        {"result": None, "success": result.success, "error": result.error}),
                 "fixture_version":      _fixture_version(),
                 "error":                result.error,
                 **_held,                # injected_delay_ms, tool_wait_mode when active

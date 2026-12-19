@@ -1672,6 +1672,9 @@ class ExperimentRunner:
         # never an invented type (classify(run_result=None) always answered "crashed").
         failure_type = None
 
+        # 46.18c2c (EPS-1): plugin annotations onto the attempt span, as goal_execution_manager does
+        from core.execution.pending_annotations import flush_for_attempt as _flush_ann
+        _flush_ann(conn, goal_id, (goal_span_ids or {}).get("attempt"))
         _goal_tracker.finish_attempt(
             conn=conn,
             attempt_id=attempt_id,

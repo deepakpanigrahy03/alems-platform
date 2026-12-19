@@ -1008,7 +1008,8 @@ class ExperimentHarness:
         # optimizer_wrapper.py all construct `executor` directly and never
         # pass framework_type — none of them are touched by this branch.
         if framework_type != "builtin":
-            from core.execution.frameworks.bootstrap import framework_registry
+            from core.execution.frameworks.bootstrap import framework_registry, register_all_frameworks
+            register_all_frameworks()   # 46.18c2b: every entry path registers plugin frameworks (EPS-1); idempotent
             framework = framework_registry.get(framework_type)
             task_config = {
                 "model_config": getattr(executor, "config", {}),
@@ -1045,6 +1046,10 @@ class ExperimentHarness:
                 task, tool_graph=tool_graph, tool_selector_config=tool_selector_config,
                 declared_tools=declared_tools,
             ))
+
+        # 46.18c2c: keep plugin annotations (raf.scorer_output) for the runner path; None clears
+        from core.execution.pending_annotations import stash as _stash_ann
+        _stash_ann(exec_result.get("pending_annotations") if isinstance(exec_result, dict) else None)
 
         # t1: task boundary — agentic executor has returned, all phases complete.
 

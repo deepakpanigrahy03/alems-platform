@@ -1123,6 +1123,8 @@ def _engine_timing_hook(db, run_id):
         fill_run_with_db(db, run_id)
         from core.attribution.run_context import fill_run_context  # 46.18d: manifest and goal context
         fill_run_context(db, run_id)
+        # 46.18c2c: verified fields moved to goal_tracker.finish_goal (winning attempt known there)
+        # 46.18c2f: stale fill_verified call removed (it raised NameError, logged as an engine timing warning)
     except Exception as _exc:  # DC-3: logged, run continues
         import logging as _lg
         _lg.getLogger(__name__).warning("engine timing hook failed for run %s: %s", run_id, _exc)

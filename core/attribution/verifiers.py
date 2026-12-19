@@ -106,7 +106,9 @@ def verify_bfcl(con, attempt: Dict[str, Any], task_id: str, scorer=None) -> Dict
         scorer = scorer or _entry_point("alems.scorers", "bfcl_state")
         if scorer is None:
             return outcome(attempt.get("completed"), None, vfail=1, how="bfcl_plugin_missing")
-        score, conf, reason = (scorer() if isinstance(scorer, type) else scorer).score(actual, task_id)
+        # 46.18c2e: A-LEMS ids are bfcl_<upstream id>; the scorer checks the upstream id in the stored output
+        _uid = task_id[len("bfcl_"):] if (task_id or "").startswith("bfcl_") else task_id
+        score, conf, reason = (scorer() if isinstance(scorer, type) else scorer).score(actual, _uid)
     except Exception as exc:
         return outcome(attempt.get("completed"), None, vfail=1, how="bfcl_error:%s" % type(exc).__name__)
     if conf == 0.0:

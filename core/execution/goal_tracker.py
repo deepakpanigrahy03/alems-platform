@@ -608,3 +608,19 @@ def sync_goal_window_from_attempts(conn, attempt_id):
           AND (SELECT MAX(finished_at_ns) FROM goal_attempt WHERE goal_id = goal_execution.goal_id) >
               (SELECT MIN(started_at_ns) FROM goal_attempt WHERE goal_id = goal_execution.goal_id)
         """, (attempt_id,))
+
+# ---------------------------------------------------------------------------
+# 46.18c2c: verified outcome fields at goal end. finish_goal is the one place every entry path
+# passes once the winning attempt is known (manager, runner, retries).
+# ---------------------------------------------------------------------------
+_finish_goal_core = GoalTracker.finish_goal
+
+
+def _finish_goal_verified(self, conn, goal_id, *args, **kwargs):
+    _finish_goal_core(self, conn, goal_id, *args, **kwargs)
+    if goal_id is not None:
+        from core.attribution.live_verify import fill_goal
+        fill_goal(conn, goal_id)
+
+
+GoalTracker.finish_goal = _finish_goal_verified

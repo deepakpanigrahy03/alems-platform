@@ -929,6 +929,8 @@ def _write_attempt_spans(db, conn, run_id, m, workflow_type, goal_id, trace):
         # Plugin frameworks may return annotations for the attempt
         # span (D8.5b), e.g. cached tokens per LLM call. Absent key: no op.
         _pending = ((m["result"] or {}).get("execution") or {}).get("pending_annotations") or []
+        from core.execution.pending_annotations import clear as _clear_ann  # 46.18c2c: written here; nothing stale
+        _clear_ann()
         if attempt_sid is not None and _pending:
             try:
                 with db.transaction():
