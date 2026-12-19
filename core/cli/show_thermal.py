@@ -29,7 +29,43 @@ def _args(argv):
     p.add_argument("--heatguard", help="heatguard output folder (format 1 files)")
     p.add_argument("--html", nargs="?", const="", default=None, help="HTML page (46.19 step 5)")
     p.add_argument("--theme", choices=["dark", "white"], default="dark")
+    p.add_argument("--public", action="store_true", help="first line without local paths (store name, schema, machine)")
     return p.parse_args(argv)
+
+
+def _per(total, n):
+    """Ratio of a HeatSpan session total to a goal count; None when undefined."""
+    return None if total is None or not n else total / n
+
+
+def schema_of(conn):
+    """The store's schema: highest vNNN_ schema file in migration_history, else max(schema_version), else None."""
+    import re
+    best = None
+    try:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(migration_history)")]
+        for row in conn.execute("SELECT %s FROM migration_history" % ", ".join(cols)) if cols else []:
+            for v in row:
+                m = re.match(r"v(\d{3})_", str(v or "").split("/")[-1])   # core schema files: v001_ to v999_
+                if m:
+                    best = max(best or 0, int(m.group(1)))
+    except Exception:
+        best = None
+    if best is None:
+        try:
+            best = conn.execute("SELECT max(version) FROM schema_version").fetchone()[0]
+        except Exception:
+            best = None
+    return best
+
+
+def public_line(conn, store, catalog, plat):
+    """First line for published reports: store name, schema, machine; no local paths, users or hosts."""
+    import os
+    name = os.path.basename(os.path.dirname(os.path.abspath(str(store)))) or "store"
+    sv = schema_of(conn)
+    machines = sorted({p["label"] for p in plat.values()}) or ["machine n/a"]
+    return "store %s%s · machine %s · %s" % (name, " · schema %s" % sv if sv else "", ", ".join(machines), catalog.get("version"))
 
 
 def _n(x, f="%.1f"):
@@ -81,9 +117,14 @@ def _cost(acc, info):
         ("goals judged, successful", "%d, %d" % (acc.n_judged, acc.n_success), "%d unscored" % acc.n_unscored),
         ("successful goals per hour", _n(acc.goals_per_hour, "%.2f"),
          "%.0f of %.0f s observed" % (acc.observed_s, acc.duration_s)),
-        ("TESG session / goals", "%s / %s" % (_n(acc.tesg_session, "%.2f"), _n(acc.tesg_goals, "%.2f")),
-         "exposure per successful goal"),
-        ("TCSG session", _n(acc.tcsg_session, "%.3f"), "cycling per successful goal"),
+        ("TEG / TCG per goal (%d)" % acc.n_goals, "%s / %s" % (_n(_per(acc.exposure, acc.n_goals), "%.2f"),
+         _n(_per(acc.cycling, acc.n_goals), "%.3f")), "every goal, failed and unscored included (EPG)"),
+        ("TECG / TCCG per completed goal (%d)" % info["n_completed"], "%s / %s" % (
+         _n(_per(acc.exposure, info["n_completed"]), "%.2f"), _n(_per(acc.cycling, info["n_completed"]), "%.3f")),
+         "LLM request completed, answer returned (EPCG)"),
+        ("TESG / TCSG per successful goal (%d)" % acc.n_success, "%s / %s" % (_n(acc.tesg_session, "%.2f"),
+         _n(acc.tcsg_session, "%.3f")), "HeatSpan per success, failed work included (EPSG)"),
+        ("TESG goals only", _n(acc.tesg_goals, "%.2f"), "goal windows only"),
         ("TCSG goals isolated / allocated", "%s / %s" % (_n(acc.tcsg_goals_isolated, "%.3f"),
                                                          _n(acc.tcsg_goals_allocated, "%.3f")), ""),
     ]
@@ -98,10 +139,47 @@ def _cost(acc, info):
         print("  %s: %s" % (k, v))
 
 
+def _state(w, attrs):
+    """Goal class in plain words: failed midway, completed (correct, wrong, no verdict)."""
+    if w.kind == "goal" and not attrs.get("completed"):
+        return "[yellow]failed midway[/]"
+    if w.success is True:
+        return "[green]correct[/]"
+    if w.success is False:
+        return "[red]wrong[/]"
+    return "no verdict" if w.kind == "goal" else "[yellow]failed midway[/]"
+
+
+def _summary(sm):
+    """Session summary: duration, goals in the three classes, attempts, retries, runs, kinds, experiments."""
+    from rich.console import Console
+    from rich.table import Table
+    print("session: recorded %.1f min, workload %s min · goals %d: %d completed (%d correct, %d wrong%s), %d failed midway"
+          " · attempts %d, retries %d · runs %d" % (
+              sm["recorded_s"] / 60, "n/a" if sm["workload_s"] is None else "%.1f" % (sm["workload_s"] / 60), sm["goals"],
+              sm["completed"], sm["correct"], sm["wrong"], ", %d no verdict" % sm["unverdicted"] if sm["unverdicted"] else "",
+              sm["failed_midway"], sm["attempts"], sm["retries"], sm["runs"]))
+    from core.validation.thermal_account import exp_range
+    for model, provider, ids in sm.get("models", []):
+        print("model: %s · %s · experiments %s" % (model or "n/a", provider or "provider n/a", exp_range(ids)))
+    if sm["kinds"]:
+        t = Table(title="goal kinds", box=None, header_style="bold", pad_edge=False)
+        nums = ("goals", "completed", "correct", "wrong", "failed midway", "retries")
+        for h in ("task", "category", "type", "difficulty") + nums:
+            t.add_column(h, justify="right" if h in nums else "left")
+        for (task, cat, typ, diff), (n, c, ok, bad, rt) in sm["kinds"]:
+            t.add_row(str(task or "n/a"), str(cat or ""), str(typ or ""), str(diff or ""), str(n), str(c),
+                      "[green]%d[/]" % ok, "[red]%d[/]" % bad if bad else "0", "[yellow]%d[/]" % (n - c) if n - c else "0",
+                      "[yellow]%d[/]" % rt if rt else "0")
+        Console().print(t)
+
+
 def _by_goal(acc, info, goal=None):
     from rich.console import Console
     from rich.table import Table
+    from core.validation.thermal_account import window_label as ta_label
     parent = {w.id: w.parent for w in info["windows"]}
+    attrs = {w.id: w.attrs for w in info["windows"]}
     keep = None if goal is None else "goal:%s" % goal
     t = Table(title="by goal and attempt", box=None, header_style="bold", pad_edge=False)
     for h in ("window", "outcome", "start C", "peak C", "rise C", "TEG eq s", "TCG alone", "TCG allocated",
@@ -110,8 +188,9 @@ def _by_goal(acc, info, goal=None):
     for w in acc.windows:
         if w.kind not in ("goal", "attempt") or (keep and keep not in (w.id, parent.get(w.id))):
             continue
-        out = {True: "[green]success[/]", False: "[red]failure[/]", None: "unscored"}[w.success]
-        t.add_row(w.id if w.kind == "goal" else "  " + w.id, out, _n(w.start_c), _n(w.peak_c), _n(w.rise_c),
+        out = _state(w, attrs.get(w.id, {}))
+        name = ta_label(w, attrs.get(w.id, {}))
+        t.add_row(name if w.kind == "goal" else "  " + name, out, _n(w.start_c), _n(w.peak_c), _n(w.rise_c),
                   _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated, "%.3f" % w.cycling_allocated,
                   "%.0f" % w.above_s.get("85", 0.0), "%.0f" % w.above_s.get("92", 0.0), _n(w.coverage, "%.2f"), w.reason)
     Console().print(t)
@@ -138,16 +217,25 @@ def handle(argv):
         acc, info = ta.account(conn, sid, ids, a.view)
     except RuntimeError as e:
         acc, info = None, {"baseline_c": None, "baseline_source": str(e), "zones": [], "notes": [str(e)]}
-    print("store %s · catalog %s · session %s · runs %s" % (store, catalog.get("version"), sid,
-          "%d to %d (%d)" % (min(ids), max(ids), len(ids)) if ids else "none"))
+    from core.cli.validate_thermal import platforms
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):            # platform lines print after the store line
+        plat = platforms(conn, ids, results, tl) if ids else {}
+    first = public_line(conn, store, catalog, plat) if a.public else "store %s · catalog %s" % (store, catalog.get("version"))
+    print("%s · session %s · runs %s" % (first, sid, "%d to %d (%d)" % (min(ids), max(ids), len(ids)) if ids else "none"))
+    print(buf.getvalue(), end="")
     if acc is not None:
      print("HeatSpan %s · params %s · %s" % (acc.version, acc.params_hash[:16],
           ", ".join("%s %s" % kv for kv in sorted(acc.methods.items()))))
     print("baseline: %s (%s)" % (_n(info["baseline_c"]), info["baseline_source"]))
-    print("zones %s · levels fallback: %s" % (",".join(map(str, info["zones"])),
-          ", ".join("%s %s" % kv for kv in tl.levels(catalog).items())))
+    print("zones %s" % ",".join(map(str, info["zones"])))
     hg = heatguard_levels(results, a.heatguard, tl, rw) if a.heatguard else None
     print()
+    if info.get("summary"):
+        _summary(info["summary"])
+        print()
     _trust(ids, results, rw, hg)
     fw = conn.execute("SELECT signal_id, min(value_int), max(value_int) FROM te_signal_samples WHERE session_id = ? "
                       "AND signal_id IN ('spbm:prochot', 'spbm:pl_level') GROUP BY 1", (sid,)).fetchall()
@@ -178,5 +266,7 @@ def handle(argv):
     if a.export and acc is not None:
         print("export: " + ta.export(info, a.export))
     if a.html is not None:
-        print("HTML page: 46.19 step 5, not built yet")
+        from core.cli.show_thermal_page import write_page
+        print("page: %s" % write_page(a, store, catalog, sid, acc, info, ids, results + acc_rows, rw, hg, tl, plat,
+                                      public_line(conn, store, catalog, plat) if a.public else None))
     return 0

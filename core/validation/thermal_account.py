@@ -64,6 +64,9 @@ def samples(conn, session_id):
 
 def _success(rows, has_vc):
     """Goal verdict from its attempts: verified_correct when stored, else outcome; None when unscored."""
+    rows = [r for r in rows if not r.get("infra")]          # never judged: infrastructure or verifier failure
+    if not rows:
+        return None
     if has_vc and any(r["vc"] is not None for r in rows):
         return any(r["vc"] == 1 for r in rows)
     outs = [str(r["outcome"] or "").lower() for r in rows]
@@ -74,6 +77,82 @@ def _success(rows, has_vc):
     return None
 
 
+def _has_table(conn, name):
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?", (name,)).fetchone() is not None
+
+
+def goal_info(conn, goal_ids):
+    """{goal: {task, category, goal_type, difficulty, description, exp_id, model, provider}} from goal_execution,
+    task_categories and experiments; {} where the store lacks them."""
+    if not goal_ids or not _has_table(conn, "goal_execution"):
+        return {}
+    cat = _has_table(conn, "task_categories")
+    q = ("SELECT g.goal_id, g.task_id, %s, g.goal_type, g.difficulty_level, g.goal_description, g.exp_id "
+         "FROM goal_execution g %s WHERE g.goal_id IN (%s)" % (
+             "c.category" if cat else "NULL", "LEFT JOIN task_categories c ON c.task_id = g.task_id" if cat else "",
+             ",".join("?" * len(goal_ids))))
+    out = {r[0]: {"task": r[1], "category": r[2], "goal_type": r[3], "difficulty": r[4], "description": r[5], "exp_id": r[6]}
+           for r in conn.execute(q, goal_ids)}
+    exps = sorted({v["exp_id"] for v in out.values() if v["exp_id"] is not None})
+    if exps and _has_table(conn, "experiments"):
+        m = {r[0]: (r[1], r[2]) for r in conn.execute(
+            "SELECT exp_id, model_name, provider FROM experiments WHERE exp_id IN (%s)" % ",".join("?" * len(exps)), exps)}
+        for v in out.values():
+            v["model"], v["provider"] = m.get(v["exp_id"], (None, None))
+    return out
+
+
+def summary(ws, info_runs, s0, s1, w0, w1):
+    """Counts of the session for the summary panel: goals by class, attempts, retries, runs, kinds, experiments."""
+    goals = [w for w in ws if w.kind == "goal"]
+    att = [w for w in ws if w.kind == "attempt"]
+    done = [g for g in goals if g.attrs.get("completed")]
+    kinds = {}
+    for g in goals:
+        k = (g.attrs.get("task"), g.attrs.get("category"), g.attrs.get("goal_type"), g.attrs.get("difficulty"))
+        e = kinds.setdefault(k, [0, 0, 0, 0, 0])     # goals, completed, correct, wrong, retries
+        e[0] += 1
+        e[1] += 1 if g.attrs.get("completed") else 0
+        e[2] += 1 if g.success is True else 0
+        e[3] += 1 if g.attrs.get("completed") and g.success is False else 0
+        e[4] += max(g.attrs.get("attempts", 1) - 1, 0)
+    exps = {}
+    for g in goals:
+        if g.attrs.get("exp_id") is not None:
+            exps[g.attrs["exp_id"]] = (g.attrs.get("model"), g.attrs.get("provider"))
+    return {"goals": len(goals), "completed": len(done), "correct": sum(1 for g in goals if g.success is True),
+            "wrong": sum(1 for g in done if g.success is False), "unverdicted": sum(1 for g in done if g.success is None),
+            "failed_midway": len(goals) - len(done), "attempts": len(att),
+            "retries": sum(max(g.attrs.get("attempts", 1) - 1, 0) for g in goals), "runs": len(info_runs),
+            "recorded_s": (s1 - s0) / 1e9, "workload_s": None if w0 is None or w1 is None else (w1 - w0) / 1e9,
+            "kinds": sorted(([k, v] for k, v in kinds.items()), key=lambda x: -x[1][0]),
+            "experiments": sorted(exps.items()), "models": _models(exps)}
+
+
+def _models(exps):
+    """[(model, provider, [exp ids])]: experiments grouped by the model they ran."""
+    by = {}
+    for e, mp in exps.items():
+        by.setdefault(mp, []).append(e)
+    return [(m, p, sorted(ids)) for (m, p), ids in sorted(by.items(), key=lambda x: str(x[0]))]
+
+
+def exp_range(ids):
+    """'1077 to 1085 (9)' for a contiguous run of ids, else a short list."""
+    if not ids:
+        return ""
+    if ids == list(range(ids[0], ids[-1] + 1)) and len(ids) > 2:
+        return "%s to %s (%d)" % (ids[0], ids[-1], len(ids))
+    return ", ".join(map(str, ids[:6])) + (" and %d more" % (len(ids) - 6) if len(ids) > 6 else "")
+
+
+def window_label(w, attrs):
+    """Display name: goal N, or attempt K (id A, run R)."""
+    if w.kind == "attempt":
+        return "attempt %s (id %s, run %s)" % (attrs.get("attempt_number", "?"), w.id.split(":")[-1], attrs.get("run_id", "?"))
+    return w.id.replace(":", " ")
+
+
 def windows(conn, session_id, run_ids):
     """(heatspan Windows, notes) of the session in seconds since its start_ns."""
     s0, s1, ws, we = _session(conn, session_id)
@@ -81,8 +160,11 @@ def windows(conn, session_id, run_ids):
     notes = []
     cols = [r[1] for r in conn.execute("PRAGMA table_info(goal_attempt)")]
     has_vc = "verified_correct" in cols
+    from core.validation import thermal_laws as tl
+    unscored = set(tl.load_catalog().get("unscored_failure_causes") or [])
+    extra = ", %s" % ", ".join(c if c in cols else "NULL" for c in ("failure_type", "failure_cause", "completed"))
     q = ("SELECT goal_id, attempt_id, run_id, attempt_number, is_winning, outcome, started_at_ns, finished_at_ns%s "
-         "FROM goal_attempt WHERE run_id IN (%s) ORDER BY started_at_ns" % (", verified_correct" if has_vc else "",
+         "FROM goal_attempt WHERE run_id IN (%s) ORDER BY started_at_ns" % (extra + (", verified_correct" if has_vc else ""),
                                                                              ",".join("?" * len(run_ids))))
     goals = {}
     out = []
@@ -90,21 +172,28 @@ def windows(conn, session_id, run_ids):
         if r[6] is None or r[7] is None:
             notes.append("attempt %s has no start or end time; left out" % r[1])
             continue
-        a = {"gid": r[0], "aid": r[1], "run": r[2], "win": r[4], "outcome": r[5], "a": r[6], "b": r[7],
-             "vc": r[8] if has_vc else None}
+        a = {"gid": r[0], "aid": r[1], "run": r[2], "num": r[3], "win": r[4], "outcome": r[5], "a": r[6], "b": r[7],
+             "vc": r[11] if has_vc else None, "infra": bool({r[8], r[9]} & unscored),
+             "done": (r[10] == 1) if r[10] is not None else (r[5] is not None and not ({r[8], r[9]} & unscored))}
         goals.setdefault(r[0], []).append(a)
+    n_infra = sum(1 for rows in goals.values() for x in rows if x["infra"])
+    if n_infra:
+        notes.append("%d attempt(s) failed by %s: never judged, so unscored" % (n_infra, "/".join(sorted(unscored))))
     if not has_vc:
         notes.append("goal_attempt has no verified_correct in this store; goal success taken from outcome")
+    info = goal_info(conn, list(goals))
     spans = []
     for gid, rows in goals.items():
         ok = _success(rows, has_vc)
         a, b = min(x["a"] for x in rows), max(x["b"] for x in rows)
-        out.append(heatspan.Window("goal:%s" % gid, sec(a), sec(b), "goal", ok))
+        out.append(heatspan.Window("goal:%s" % gid, sec(a), sec(b), "goal", ok,
+                                   attrs=dict(info.get(gid, {}), completed=any(x["done"] for x in rows),
+                                              attempts=len(rows))))
         spans.append((a, b))
         for x in rows:
             out.append(heatspan.Window("attempt:%s" % x["aid"], sec(x["a"]), sec(x["b"]), "attempt",
-                                       None if x["outcome"] is None else str(x["outcome"]).lower() == "success",
-                                       "goal:%s" % gid, attrs={"run_id": x["run"]}))
+                                       None if x["outcome"] is None or x["infra"] else str(x["outcome"]).lower() == "success",
+                                       "goal:%s" % gid, attrs={"run_id": x["run"], "attempt_number": x["num"]}))
     spans.sort()
     for (a0, b0), (a1, _) in zip(spans, spans[1:]):
         if a1 > b0:
@@ -123,7 +212,7 @@ def account(conn, session_id, run_ids, view="goal"):
     """(heatspan Account, info) of one thermal session; info has baseline, its source, notes and the inputs."""
     if heatspan is None:
         raise RuntimeError(MISSING)
-    s0, s1, _, _ = _session(conn, session_id)
+    s0, s1, w0, w1 = _session(conn, session_id)
     base, source = baseline_c(conn, session_id)
     params = replace(heatspan.DEFAULT, baseline_c=base)
     rows = samples(conn, session_id)
@@ -133,7 +222,8 @@ def account(conn, session_id, run_ids, view="goal"):
                                 valid=[bool(r[3]) for r in rows], origin="none", expected_zones=zones)
     ws, notes = windows(conn, session_id, run_ids)
     acc = heatspan.account(trace, ws, session=(0.0, (s1 - s0) / 1e9), view=VIEWS[view])
-    info = {"baseline_c": base, "baseline_source": source, "notes": notes, "view": view, "zones": zones,
+    n_completed = sum(1 for w in ws if w.kind == "goal" and w.attrs.get("completed"))
+    info = {"trace_t": trace.t.tolist(), "trace_y": trace.y.tolist(), "duration_s": (s1 - s0) / 1e9, "n_completed": n_completed, "summary": summary(ws, run_ids, s0, s1, w0, w1), "baseline_c": base, "baseline_source": source, "notes": notes, "view": view, "zones": zones,
             "samples": rows, "windows": ws, "start_ns": s0, "end_ns": s1, "heatspan": heatspan.__version__}
     return acc, info
 

@@ -31,6 +31,10 @@ levels:
     value: 5000000000
     source: "look back before the workload start for the start temperature and counters (5 s)"
 
+# Attempts failed by one of these causes were never judged: their goal is unscored for HeatSpan (success None),
+# as core/attribution/verifiers.py gives verified_correct NULL for infrastructure and verifier failures.
+unscored_failure_causes: [api_error, infra_failure, verifier_failure]
+
 prefix: |
   rs AS MATERIALIZED (
     SELECT sel.run_id,

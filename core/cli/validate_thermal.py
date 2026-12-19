@@ -58,6 +58,24 @@ def heatguard_levels(results, folder, tl, rw):
     return hg
 
 
+def platforms(conn, ids, results, tl):
+    """Resolve each run's platform (heatguard profiles), judge the level laws against it, print it once per platform."""
+    from core.validation import thermal_platforms as tp
+    plat = tp.runs_platform(conn, ids)
+    tp.apply_levels(results, plat, tl.HOLD, tl.FAIL, tl.UNCHECKED)
+    seen = {}
+    for run, p in plat.items():
+        seen.setdefault(p["label"], [p, 0])[1] += 1
+    for lab, (p, n) in seen.items():
+        lv = ", ".join("%s %s" % (k, tp.value(p["profile"], k)) for k in ("stop_c", "start_cap_c", "clock_throttle_mhz")
+                       if tp.value(p["profile"], k) is not None) or "no levels: level laws not checked"
+        print("platform %s · %d runs · %s · matched by %s%s · %s" % (
+            lab, n, p["source"], p["how"], " (inferred: %s)" % "; ".join(p["inferred"]) if p["inferred"] else "", lv))
+    if not plat:
+        print("platform: hardware_config missing; level laws not checked")
+    return plat
+
+
 def handle(argv):
     """Entry from cmd_validate: returns the exit code."""
     from core.cli import cmd_validate as cv
@@ -72,9 +90,9 @@ def handle(argv):
     catalog = tl.load_catalog(a.catalog)
     exclusions = tl.load_exclusions(store)
     print("%s · %s · %d runs (%d to %d)" % (store, catalog.get("version"), len(ids), min(ids), max(ids)))
-    print("levels (profile fallback): " + ", ".join("%s %s" % kv for kv in tl.levels(catalog).items()))
     results = tl.evaluate_all(conn, catalog, ids, only=a.law, exclusions=exclusions)
     rw = run_windows(tl, conn, catalog, ids)
+    plat = platforms(conn, ids, results, tl)
     if a.heatguard:
         heatguard_levels(results, a.heatguard, tl, rw)
     if not a.no_accounting:
