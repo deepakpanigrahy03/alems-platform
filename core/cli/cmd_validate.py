@@ -19,7 +19,7 @@ COLUMNS = (("", "left"), ("law", "left"), ("rule", "left"), ("hold", "right"), (
 def _args(argv):
     """Command line: action energy and the run selection (one of run, goal, since, last)."""
     p = argparse.ArgumentParser(prog="alems validate")
-    p.add_argument("action", choices=["energy"])
+    p.add_argument("action", choices=["energy", "thermal"])
     p.add_argument("--store", help="store path (default: the resolved store, as for alems run)")
     p.add_argument("--catalog", help="law catalog (default: config/energy_laws.yaml)")
     g = p.add_mutually_exclusive_group()
@@ -90,6 +90,9 @@ def _print_exclusions(el, results, exclusions):
 @register("validate")
 def handle_validate(argv):
     """alems validate energy: exit 0 when every checked row holds, 1 when any fails, 2 when nothing is selected."""
+    if argv and argv[0] == "thermal":  # 46.19: thermal subject
+        from core.cli.validate_thermal import handle as thermal_handle
+        raise SystemExit(thermal_handle(argv[1:]))
     from core.validation import energy_laws as el
     a = _args(argv)
     store = _store(a.store)

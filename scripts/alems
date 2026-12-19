@@ -464,6 +464,10 @@ print(resolve_store())
                 # Energy law catalog (config/energy_laws.yaml): every law over the selected runs
                 _python_cli validate energy "$@"
                 ;;
+            thermal)
+                # 46.19: thermal subject: thermal laws (config/thermal_laws.yaml) and HeatSpan accounting
+                _python_cli validate thermal "$@"
+                ;;
             chain)
                 # Older chain validator (JSON facts per experiment), kept until its checks are mapped to the laws
                 python3 scripts/validate_energy_chain_v2.py "$@"
@@ -486,6 +490,7 @@ print(resolve_store())
                 echo "  invariants   -- invariant catalog (C-INV), --since RUN_ID, --json, --out FILE"
                 echo "  error-codes  -- error code catalog (C-ERR), --write-docs"
                 echo "  energy       -- energy chain validation"
+                echo "  thermal      -- thermal laws and heat accounting"
                 echo "  phase        -- phase attribution validation"
                 echo "  attribution  -- chunk61 attribution validation"
                 echo "  boundaries   -- attempt boundary validation"

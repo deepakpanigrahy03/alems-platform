@@ -15,7 +15,7 @@ from core.cli.main import register
 def _args(argv):
     """Command line: what to show, the selection, and the page options."""
     p = argparse.ArgumentParser(prog="alems show")
-    p.add_argument("what", choices=["energy"])
+    p.add_argument("what", choices=["energy", "thermal"])
     g = p.add_mutually_exclusive_group()
     g.add_argument("--goal", type=int, help="goal id (default: the newest goal)")
     g.add_argument("--run", type=int, help="the goal of this run (a run without a goal is shown alone)")
@@ -55,6 +55,9 @@ def _write_page(es, m, a, store):
 @register("show")
 def handle_show(argv):
     """alems show energy: exit 0, or 2 when the store has nothing to show."""
+    if argv and argv[0] == "thermal":  # 46.19: thermal subject
+        from core.cli.show_thermal import handle as thermal_handle
+        raise SystemExit(thermal_handle(argv[1:]))
     from core.validation import energy_laws as el
     from core.validation import energy_show as es
     a = _args(argv)
