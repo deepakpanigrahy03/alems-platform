@@ -191,6 +191,7 @@ def _by_goal(acc, info, goal=None):
     from rich.console import Console
     from rich.table import Table
     from core.validation.thermal_account import window_label as ta_label
+    from core.validation import thermal_account as tacc
     parent = {w.id: w.parent for w in info["windows"]}
     attrs = {w.id: w.attrs for w in info["windows"]}
     keep = None if goal is None else "goal:%s" % goal
@@ -203,6 +204,10 @@ def _by_goal(acc, info, goal=None):
             continue
         out = _state(w, attrs.get(w.id, {}))
         name = ta_label(w, attrs.get(w.id, {}))
+        bad = tacc.unreliable(w)
+        if bad:
+            t.add_row(name if w.kind == "goal" else "  " + name, out, bad, *[""] * 8, w.reason)
+            continue
         t.add_row(name if w.kind == "goal" else "  " + name, out, _n(w.start_c), _n(w.peak_c), _n(w.rise_c),
                   _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated, "%.3f" % w.cycling_allocated,
                   "%.1f" % w.above_s.get("85", 0.0), "%.1f" % w.above_s.get("92", 0.0), _n(w.coverage, "%.2f"), w.reason)
@@ -342,6 +347,13 @@ def _goal_level(a, ta, acc, info, results, sid):
     print("model %s · engine %s · attempts %s · completed %s · verified %s" % (
         at.get("model"), at.get("provider"), at.get("attempts"), "yes" if at.get("completed") else "no", verdict))
     print()
+    bad = ta.unreliable(v)
+    if bad:
+        print("thermal values of this goal: %s, below the %.0f %% floor; not shown as numbers" % (
+            bad, 100 * ta.COVERAGE_FLOOR))
+        print()
+        _by_goal(acc, info, a.goal)
+        return 0
     pair = (info.get("zv") or {}).get(gid)
     goals = sorted((w for w in info["windows"] if w.kind == "goal"), key=lambda w: w.start)
     k = [w.id for w in goals].index(gid)

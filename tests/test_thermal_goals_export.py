@@ -35,3 +35,10 @@ def test_goal_rows(tmp_path):
         assert rows[0]["before_cleaning"] == "0" and float(rows[0]["v_s"]) == pytest.approx(190.0)
         text = (tmp_path / "goals.csv").read_text().lower()
         assert not [b for b in ("/home", "/mnt", "dpani", "gn100-2b96", "alems") if b in text]
+
+def test_unreliable_below_coverage_floor():
+        """A window under 0.9 coverage is labelled, never given as a number."""
+        from types import SimpleNamespace
+        from core.validation import thermal_account as ta
+        assert ta.unreliable(SimpleNamespace(coverage=0.34)) == "unreliable (coverage 34%)"
+        assert ta.unreliable(SimpleNamespace(coverage=0.95)) is None
