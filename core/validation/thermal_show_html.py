@@ -409,7 +409,7 @@ def goal_data(acc, info, goal, results, session):
             "share_teg": None if v.exposure is None or not acc.exposure else v.exposure / acc.exposure,
             "share_tcg": None if not acc.cycling_goals_allocated else v.cycling_allocated / acc.cycling_goals_allocated,
             "rank": (peaks.index(v.peak_c) + 1) if v.peak_c in peaks else None, "n_goals": len(goals),
-            "tesg": session_unreliable(acc) or acc.tesg_session, "tcsg": session_unreliable(acc) or acc.tcsg_session, "pop": population(acc, info, session), "run_s": run_s, "run_spans": run_spans}
+            "tesg": session_unreliable(acc) or acc.tesg_session, "tcsg": session_unreliable(acc) or acc.tcsg_session, "pop": population(acc, info, session), "run_s": run_s, "run_spans": run_spans, "breached": sorted(set(info.get("breached_runs", [])) & set(runs))}
 
 
 SIGNATURE = (   # (label, getter, format); the 12 entry signature of the leaderboard notes plus Z, V, coverage
@@ -568,7 +568,8 @@ def render_goal(d, header, theme="dark"):
             _e(title), _e(header), _goal_head(d), _box("Thermal values", "", "<p><b>%s</b>: below the %.0f %% coverage "
             "floor, so no thermal value of this goal is shown as a number.</p>" % (_e(unreliable(v)), 100 * COVERAGE_FLOOR))), theme)
     b = ["<h1>%s</h1>" % _e(title), "<p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s</p>" % _e(header),
-         _goal_head(d)]
+         _goal_head(d)] + ([("<p style='color:#ef4b55'><b>stop_breached</b>: run %s reached its stop level</p>"
+                            % ", ".join(map(str, d["breached"])))] if d.get("breached") else [])
     k = [_kpi("peak C", _n(v.peak_c), "start %s, rise %s" % (_n(v.start_c), _n(v.rise_c)),
               "bad" if (v.peak_c or 0) >= 92 else ("warn" if (v.peak_c or 0) >= 85 else "")),
          _kpi("TEG eq s", _n(v.exposure, "%.2f"), "baseline %s C" % _n(d["baseline_c"])),
@@ -737,7 +738,9 @@ def render(d, theme="dark"):
                      "valid zone at each instant).", zones(d)))
         b.append(box("By goal and attempt", "", _table(
             ("window", "outcome", "start C", "peak C", "rise C", "TEG eq s", "TCG alone", "TCG allocated", "s >85 C", "coverage", "note"),
-            [(_e(window_label(w, wattrs.get(w.id, {}))) if w.kind == "goal" else "&nbsp;&nbsp;" + _e(window_label(w, wattrs.get(w.id, {}))),
+            [((("<a href='thermal_goal_%s.html'>%s</a>" % (_e(w.id.split(":", 1)[1]), _e(window_label(w, wattrs.get(w.id, {})))))
+               if d.get("goal_links") else _e(window_label(w, wattrs.get(w.id, {})))) if w.kind == "goal"
+              else "&nbsp;&nbsp;" + _e(window_label(w, wattrs.get(w.id, {}))),
               _state(w, wattrs.get(w.id, {})), *_cells(w),
               _n(w.coverage, "%.2f"), _e(w.reason)) for w in acc.windows if w.kind in ("goal", "attempt")])))
     else:
@@ -745,7 +748,8 @@ def render(d, theme="dark"):
     b.append(box("Trust per run", "", _table(
         ("run", "start C", "peak C", "stop C", "headroom C", "throttle s", "min clock MHz", "min margin C", "levels"),
         [(r["run"], _n(r["start"]), _n(r["peak"]), _n(r["stop"]), _n(None if r["peak"] is None or r["stop"] is None else r["stop"] - r["peak"]),
-          _n(None if r["throttle_ns"] is None else r["throttle_ns"] / 1e9, "%.3f"), _n(r["clock"], "%.0f"), _n(r["margin"], "%.0f"), _e(r["levels"])) for r in runs])))
+          _n(None if r["throttle_ns"] is None else r["throttle_ns"] / 1e9, "%.3f"), _n(r["clock"], "%.0f"), _n(r["margin"], "%.0f"), _e(r["levels"]) + ("" if r["peak"] is None or r["stop"] is None
+          or r["peak"] < r["stop"] else " · <b style='color:#ef4b55'>stop_breached</b>")) for r in runs])))
     b.append(box("Laws", "Trust laws from config/thermal_laws.yaml; accounting laws from HeatSpan.", laws(d["results"], tl)))
     notes = ["platform %s" % x for x in d.get("platforms", [])] + list(info.get("notes", [])) + d.get("extra_notes", [])
     b.append("<p style='opacity:.7;font-size:12px'>%s</p>" % "<br>".join(_e(n) for n in notes))
@@ -782,7 +786,7 @@ def render_index(rows, tl, theme="dark", header=""):
     body = ("<h1>Thermal sessions</h1><p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s · %d sessions"
             "</p><div class='th-box'>%s</div><p style='opacity:.7;font-size:12px'>TEG exposure, TCG cycling (HeatSpan), TESG and "
             "TCSG per successful goal; peak is the hottest reading inside runs; open a session for its laws and charts.</p>" % (
-                _e(header), len(rows), _table(head, [_index_row(r, tl) for r in rows])))
+                _e(header), len(rows), _table(head, [r if isinstance(r, (list, tuple)) else _index_row(r, tl) for r in rows])))
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Thermal sessions</title><style>%s%s%s</style></head>"
             "<body>%s</body></html>" % (theme_css, CSS, EXTRA_CSS, body))
 

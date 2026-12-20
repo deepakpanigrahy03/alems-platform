@@ -51,7 +51,7 @@ def write_page(a, store, catalog, sid, acc, info, ids, results, rw, hg, tl, plat
                                                 for p in (plat or {}).values()}),
          "baseline_c": info.get("baseline_c"), "trace_t": info.get("trace_t", []), "trace_y": info.get("trace_y", []),
          "duration_s": info.get("duration_s", 0), "windows": info.get("windows", []), "samples": info.get("samples", []),
-         "start_ns": info.get("start_ns"),
+         "start_ns": info.get("start_ns"), "goal_links": getattr(a, "goal_links", False),
          "zone_labels": tp.zone_labels(next(iter((plat or {}).values()), {}).get("profile"), info.get("zones", [])),
          "extra_notes": ["levels per run from its platform profile (heatguard), or from heatguard files when given; "
                          "zone labels from the profile"]}

@@ -50,3 +50,10 @@ def test_session_unreliable_uses_lowest_goal_coverage():
         acc = S(windows=[S(kind="goal", coverage=0.95), S(kind="goal", coverage=0.06), S(kind="attempt", coverage=0.01)])
         assert ta.session_unreliable(acc) == "unreliable (coverage 6%)"
         assert ta.session_unreliable(S(windows=[S(kind="goal", coverage=0.95)])) is None
+
+def test_board_range_and_stop_breached_column():
+        """--sessions A-B parses; goals.csv carries stop_breached."""
+        from core.cli.show_thermal import _range
+        from core.validation import thermal_account as ta
+        assert _range("447-520") == (447, 520) and _range("11") == (11, 11)
+        assert "stop_breached" in ta.GOAL_COLUMNS

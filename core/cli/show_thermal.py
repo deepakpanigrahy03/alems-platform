@@ -37,6 +37,8 @@ def _args(argv):
     p.add_argument("--html", nargs="?", const="", default=None, help="HTML page (46.19 step 5)")
     p.add_argument("--theme", choices=["dark", "white"], default="dark")
     p.add_argument("--out", help="folder for --all (pages and index.html)")
+    p.add_argument("--sessions", help="with --all: session range A-B; only these sessions are written")
+    p.add_argument("--goal-links", action="store_true", help=argparse.SUPPRESS)   # session page links goal pages
     p.add_argument("--public", action="store_true", help="kept for old commands; the store name without paths is now always used")
     return p.parse_args(argv)
 
@@ -111,7 +113,8 @@ def _trust(ids, results, rw, hg):
                   "n/a" if peak is None or stop is None else "%.1f" % (float(stop) - float(peak)),
                   "n/a" if thr is None else ("[red]%.3f[/]" % (thr / 1e9) if thr else "0"),
                   _n(g("gpu_clock_floor", 1), "%.0f"), _n(g("gpu_temperature_margin", 1), "%.0f"),
-                  "heatguard %s" % wid if w and w.get("levels") else "profile")
+                  ("heatguard %s" % wid if w and w.get("levels") else "profile")
+                  + (" · STOP BREACHED" if peak is not None and stop is not None and float(peak) >= float(stop) else ""))
     Console().print(t)
 
 
@@ -353,6 +356,10 @@ def _goal_level(a, ta, acc, info, results, sid):
                                            at.get("difficulty")))
     print("model %s · engine %s · attempts %s · completed %s · verified %s" % (
         at.get("model"), at.get("provider"), at.get("attempts"), "yes" if at.get("completed") else "no", verdict))
+    br = sorted(set(info.get("breached_runs", [])) & {(w.attrs or {}).get("run_id") for w in info["windows"]
+                                                     if w.kind == "attempt" and w.parent == gid})
+    if br:
+        print("STOP BREACHED: run %s reached its stop level" % ", ".join(map(str, br)))
     print()
     bad = ta.unreliable(v)
     if bad:
@@ -412,41 +419,107 @@ def _goal_level(a, ta, acc, info, results, sid):
 _LAST = {}          # what the last handle() computed, for the --all index (no second computation)
 
 
+def _stamp(acc):
+    """What produced a page: HeatSpan version and params, the law catalog hash, and a hash of the thermal code."""
+    import hashlib
+    import os
+    from core.validation import thermal_account as ta
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    code = hashlib.sha256()
+    for rel in ("core/validation/thermal_account.py", "core/validation/thermal_show_html.py", "core/cli/show_thermal.py",
+                "core/cli/show_thermal_page.py", "core/validation/thermal_laws.py"):
+        with open(os.path.join(root, rel), "rb") as fh:
+            code.update(fh.read())
+    return {"heatspan": getattr(acc, "version", None), "params": (getattr(acc, "params_hash", "") or "")[:16],
+            "yaml": ta._laws_yaml()[1], "code": code.hexdigest()[:12]}
+
+
+def _range(text):
+    """'A-B' or 'A' into (A, B)."""
+    lo, _, hi = str(text).partition("-")
+    return int(lo), int(hi or lo)
+
+
+def _goal_pages(page, out, r, header, theme, sid):
+    """One page per goal of a session from what handle() computed (no second accounting); returns the count."""
+    import os
+    acc, info, n = r.get("acc"), r.get("info") or {}, 0
+    if acc is None:
+        return 0
+    for w in info.get("windows", []):
+        if w.kind != "goal":
+            continue
+        gid = w.id.split(":", 1)[1]
+        d = page.goal_data(acc, info, gid, r.get("results") or [], sid)
+        if d is not None:
+            with open(os.path.join(out, "thermal_goal_%s.html" % gid), "w", encoding="utf-8") as fh:
+                fh.write(page.render_goal(d, header, theme))
+            n += 1
+    return n
+
+
+def _aggregate(stored, header):
+    """board.json totals over every stored session row (this run and earlier ones)."""
+    tot = [v["totals"] for v in stored.values()]
+    agg = {"header": header, "machines": sorted({m for t in tot for m in t.get("machines") or []}), "sessions": len(tot)}
+    for f in ("goals", "completed", "correct", "failed_midway", "retries", "law_rows_failing"):
+        agg[f] = sum(t.get(f) or 0 for t in tot)
+    peaks = [t["peak_c"] for t in tot if t.get("peak_c") is not None]
+    agg["peak_c"] = max(peaks) if peaks else None
+    return agg
+
+
 def _board(a):
-    """--all: one page per session that has runs, then index.html linking them. Returns the exit code."""
+    """--all --sessions A-B --out DIR: writes pages for those sessions only (one per session, one per goal), then
+    index.html and board.json from every stored session row. Sessions built under other rules (stamp) are listed,
+    never rebuilt on their own. Returns the exit code."""
     import contextlib
     import io
+    import json
     import os
     from core.cli import cmd_validate as cv
     from core.validation import thermal_laws as tl
     from core.validation import thermal_show_html as page
-    if not a.out:
-        print("--all needs --out DIR")
+    if not a.out or not a.sessions:
+        print("--all needs --sessions A-B and --out DIR; only that range is written")
         return 2
+    lo, hi = _range(a.sessions)
     os.makedirs(a.out, exist_ok=True)
     store = cv._store(a.store)
     conn = tl.open_ro(store)
-    sids = [r[0] for r in conn.execute("SELECT session_id FROM te_session WHERE workload_start_ns IS NOT NULL "
-                                       "AND end_ns IS NOT NULL ORDER BY session_id")]
-    rows = []
+    catalog = tl.load_catalog(a.catalog)
+    bpath = os.path.join(a.out, "board.json")
+    old = json.load(open(bpath)) if os.path.exists(bpath) else {}
+    stored = old.get("session_rows") if isinstance(old.get("session_rows"), dict) else {}
+    sids = [r[0] for r in conn.execute("SELECT session_id FROM te_session WHERE workload_start_ns IS NOT NULL AND end_ns "
+                                       "IS NOT NULL AND session_id BETWEEN ? AND ? ORDER BY session_id", (lo, hi))]
+    stamp, header = None, old.get("header", "")
     for sid in sids:
         if not tl.runs_of_session(conn, sid):        # gap sessions between batches have no runs: no page
             continue
         name = "thermal_session_%s.html" % sid
-        sub = ["--session", str(sid), "--store", store, "--html", os.path.join(a.out, name), "--theme", a.theme]
-        sub += (["--public"] if a.public else []) + (["--heatguard", a.heatguard] if a.heatguard else [])
-        with contextlib.redirect_stdout(io.StringIO()):   # one page per session; the console stays quiet
+        sub = ["--session", str(sid), "--store", store, "--html", os.path.join(a.out, name), "--theme", a.theme,
+               "--goal-links"] + (["--heatguard", a.heatguard] if a.heatguard else [])
+        with contextlib.redirect_stdout(io.StringIO()):   # the console stays quiet; one page per session
             handle(sub)
-        rows.append(dict(_LAST, page=name))
-        print("session %s: %s" % (sid, name))
-    plat_all = {i: p for r in rows for i, p in enumerate((r.get("plat") or {}).values())}   # every machine seen
-    header = public_line(conn, store, tl.load_catalog(a.catalog), plat_all)
+        r = dict(_LAST, page=name)
+        header = public_line(conn, store, catalog, r.get("plat") or {})
+        n = _goal_pages(page, a.out, r, header, a.theme, sid)
+        stamp = _stamp(r.get("acc"))
+        stored[str(sid)] = {"stamp": stamp, "cells": [str(c) for c in page._index_row(r, tl)],
+                            "totals": page.board_totals([r], tl, header)}
+        print("session %s: %s, %d goal pages" % (sid, name, n))
+    keys = sorted(stored, key=int)
+    if stamp is not None:
+        stale = [k for k in keys if stored[k]["stamp"] != stamp]
+        if stale:
+            print("WARNING: %d sessions were built under other rules (%s to %s); current %s. Rebuild with --sessions."
+                  % (len(stale), stale[0], stale[-1], stamp))
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as fh:
-        fh.write(page.render_index(rows, tl, a.theme, header))
-    import json
-    with open(os.path.join(a.out, "board.json"), "w", encoding="utf-8") as fh:   # totals for --board
-        json.dump(page.board_totals(rows, tl, header), fh, indent=1)
-    print("index: %s (%d sessions)" % (os.path.join(a.out, "index.html"), len(rows)))
+        fh.write(page.render_index([stored[k]["cells"] for k in keys], tl, a.theme, header))
+    with open(bpath, "w", encoding="utf-8") as fh:   # totals for --board, plus every session row and its stamp
+        json.dump(dict(_aggregate(stored, header), session_rows=stored), fh, indent=1)
+    print("index: %s (%d sessions, %d written now)" % (os.path.join(a.out, "index.html"), len(keys), len(sids)))
     return 0
 
 
@@ -510,6 +583,8 @@ def handle(argv):
           ", ".join("%s %s" % kv for kv in sorted(acc.methods.items()))))
     print("baseline: %s (%s)" % (_n(info["baseline_c"]), info["baseline_source"]))
     print("zones %s" % ",".join(map(str, info["zones"])))
+    info["breached_runs"] = sorted(k for law, rws, err in results if law["id"] == "peak_below_stop"
+                                   for k, l, r, st, *_ in rws or [] if str(st).lower() == "fail")
     if a.goal is not None:
         rc = _goal_level(a, ta, acc, info, results, sid)
         if a.html is not None and acc is not None and rc == 0:

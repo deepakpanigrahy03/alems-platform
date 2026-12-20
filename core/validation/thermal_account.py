@@ -438,7 +438,7 @@ def export(info, folder):
 
 GOAL_COLUMNS = (
     "session", "goal", "task", "category", "goal_type", "difficulty", "model", "engine", "attempts",
-    "completed", "verified", "start_s", "length_s", "run_s", "harness_wait_s", "start_c", "peak_c", "rise_c", "heat_rate_c_s", "time_to_peak_s",
+    "completed", "verified", "stop_breached", "start_s", "length_s", "run_s", "harness_wait_s", "start_c", "peak_c", "rise_c", "heat_rate_c_s", "time_to_peak_s",
     "above_85_s", "above_92_s", "teg", "teg_pos", "tcg_isolated", "tcg_allocated", "z", "v_s", "recovery_fall_c",
     "coverage", "reliable", "reason", "prev_peak_c", "prev_length_s", "prev_pause_s", "before_cleaning",
     "baseline_c", "baseline_source", "loaded_idle_c", "heatspan", "params_hash", "yaml_hash")
@@ -472,7 +472,10 @@ def goal_rows(acc, info, session_id):
             "session": session_id, "goal": g.id.split(":", 1)[-1], "task": a.get("task"), "category": a.get("category"),
             "goal_type": a.get("goal_type"), "difficulty": a.get("difficulty"), "model": a.get("model"),
             "engine": a.get("provider"), "attempts": a.get("attempts"), "completed": a.get("completed"),
-            "verified": g.success, "start_s": g.start, "length_s": g.end - g.start,
+            "verified": g.success,
+            "stop_breached": bool(set(info.get("breached_runs", [])) & {(x.attrs or {}).get("run_id")
+                                  for x in info["windows"] if x.kind == "attempt" and x.parent == g.id}),
+            "start_s": g.start, "length_s": g.end - g.start,
             "run_s": run_s, "harness_wait_s": None if run_s is None else (g.end - g.start) - run_s,
             "start_c": v and v.start_c, "peak_c": v and v.peak_c, "rise_c": v and v.rise_c,
             "heat_rate_c_s": v and v.heat_rate_c_s, "time_to_peak_s": v and v.time_to_peak_s,
