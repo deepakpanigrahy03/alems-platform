@@ -406,7 +406,7 @@ def fill_run(read_conn, writer, run_id: int, cfg: Optional[Dict[str, Any]] = Non
             if sp is None:
                 counts["missing"] += 1
                 _write_row(writer, run_id, iid, rid, {"engine_timing_source": "unavailable",
-                           "engine_timing_null_reason": "no_trace_span"}, [])
+                           "engine_timing_null_reason": _missing_span_reason(read_conn, run_id)}, [])   # 46.18c4
                 continue
             f, phases = vllm_span_fields(sp, c_start, c_first, unc, tol)
             _write_row(writer, run_id, iid, rid, f, phases)
@@ -479,3 +479,35 @@ def fill_run_with_db(db, run_id: int, lookback_runs: int = 20) -> Dict[str, int]
     except Exception as exc:
         logger.warning("engine_timing.fill_run_with_db(run_id=%s) failed: %s", run_id, exc)
         return {"pending": 0, "filled": 0, "missing": 0}
+
+# ---------------------------------------------------------------------------
+# 46.18c4: why a call has no trace span. tracing_off when the engine was served without trace export (its
+# serve provenance command has no --otlp-traces-endpoint); no_trace_span when tracing was on, or the
+# provenance is unknown, and the span is still missing (a real defect). The two never share a reason;
+# runs marked tracing_off are not retried.
+# ---------------------------------------------------------------------------
+_REASON_CACHE = {}
+
+
+def _missing_span_reason(read_conn, run_id):
+    try:   # per store: run ids repeat across stores; the file path names the store (id for in memory ones)
+        _path = read_conn.execute("PRAGMA database_list").fetchone()[2] or id(read_conn)
+    except Exception:
+        _path = id(read_conn)
+    key = (_path, run_id)
+    if key in _REASON_CACHE:
+        return _REASON_CACHE[key]
+    reason = "no_trace_span"
+    try:
+        import json as _j
+        from core.attribution.run_context import provenance_for
+        r = read_conn.execute(
+            "SELECT r.start_time_ns, (SELECT li.model_name FROM llm_interactions li WHERE li.run_id = r.run_id "
+            "AND li.model_name IS NOT NULL LIMIT 1) FROM runs r WHERE r.run_id = ?", (run_id,)).fetchone()
+        prov = provenance_for(r[1], r[0]) if r else None
+        if prov is not None and "--otlp-traces-endpoint" not in _j.dumps(prov.get("command")):
+            reason = "tracing_off"
+    except Exception:
+        pass
+    _REASON_CACHE[key] = reason
+    return reason
