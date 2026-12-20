@@ -9,7 +9,7 @@
 # Ids are plain English names (spec_id keeps the spec's short id). Ids are permanent, never renumbered or reused; a retired law keeps its id with retired: true.
 # Time base: te_* timestamp_ns and run_boundary_reads mark_wall_ns are both wall clock ns (checked by the 46.19
 # installer dry run against the store).
-version: thermal_laws_v1.6
+version: thermal_laws_v1.7
 
 levels:
   stop_c:
@@ -37,21 +37,45 @@ levels:
     value: 1000000000
     source: "the start temperature is the hottest reading in the last 1 s of recording before t0"
 
-# TEG baseline (HeatSpan baseline_c): one value per machine and era, never per session (master reply to ASK 46.19,
-# 2026-12-19). machine = heatguard profile name of the session's runs; era bounds in UTC. value_c null means
-# exposure is reported missing_baseline (cycling and the other measures are unaffected). Eras are never pooled.
+# TEG baseline (HeatSpan baseline_c): one value per machine and era, never per session.
+# Rule v3 (master, 2026-12-20; freeze/rules.yaml line 21): the machine's first calibration campaign (E0), the pre idle
+# window of each of its sessions (model loaded, settled idle), the package maximum zone, median over sessions. The
+# campaign is an explicit session list; date range and exp_ids are cross checks only (room drift makes dates mislead).
+# machine = heatguard profile name of the session's runs; era bounds in UTC. value_c null: exposure missing_baseline
+# (cycling and the other measures are unaffected). Eras are never pooled.
 baselines:
   - machine: gb10
     era: cleaned
     era_from_utc: "2026-11-30T11:15:00Z"
     value_c: 49.3
-    source: "Paper 3 values.tex REFERENCE profile"
+    rule: first_E0_pre_window_zone1_median
+    zone: "zone:1 (package maximum; hottest zone in every E0 pre window, gap 0.00 C)"
+    sessions: [15, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+    exp_ids: "637 to 675"
+    n: 10
+    iqr_c: [48.45, 51.15]
+    dates_utc: "2026-12-02 22:45 to 2026-12-03 10:10"
+    excluded: "session 16: te_session status aborted (process ended without closing the recording), no exp_id"
+    source: "E0 campaign, rule v3; Paper 3 values.tex REFERENCE profile"
   - machine: gb10
     era: dusty
     era_to_utc: "2026-11-30T11:15:00Z"
     value_c: null
     source: "before the cooler cleaning; never pooled with the cleaned era"
-  # x86 and M4: values come from the analysis window by the same rule; until then missing_baseline.
+  - machine: x86
+    era: all
+    value_c: null
+    candidate_sensor: "coretemp Package id 0"
+    source: "no E0 campaign: one calibration_steps session only (session 3, paper3-x86)"
+  - machine: mac
+    era: all
+    value_c: null
+    candidate_sensor: "undecided: hottest PMU tdie or PMU maximum"
+    source: "no E0 campaign: one calibration_steps session only (session 3, paper3-m4); recorder coverage 6 to 80 %"
+  - machine: generic
+    era: all
+    value_c: null
+    source: "no heatguard profile (AMD and others); no AMD store on the GN100"
 
 prefix: |
   rs AS MATERIALIZED (

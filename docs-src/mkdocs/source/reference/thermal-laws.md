@@ -65,11 +65,26 @@ Every page and output names the store by its sandbox folder only, never by a pat
 TEG uses one baseline per machine and era, from the `baselines` block of the catalog, never per session.
 The session's loaded idle temperature is shown beside it and never enters the integral.
 
-| Machine | Era | Baseline C |
-|---|---|---|
-| gb10 | cleaned, from 2026-11-30 11:15 UTC | 49.3 |
-| gb10 | dusty, before 2026-11-30 11:15 UTC | none (missing_baseline) |
-| other machines | all | none until set |
+Rule (`first_E0_pre_window_zone1_median`): the machine's first calibration campaign (E0), the `pre` idle window of each of its sessions (model loaded, settled idle), the package maximum zone, median over sessions.
+The campaign is an explicit list of session ids; its date range and exp_ids are cross checks only.
+
+| Machine | Era | Baseline C | Evidence |
+|---|---|---|---|
+| gb10 | cleaned, from 2026-11-30 11:15 UTC | 49.30 | E0 sessions 15 and 17 to 25 (exp_ids 637 to 675), n 10, IQR 48.45 to 51.15, 2026-12-02 22:45 to 2026-12-03 10:10 UTC, zone 1; session 16 excluded (aborted, no exp_id) |
+| gb10 | dusty, before 2026-11-30 11:15 UTC | none | never pooled with the cleaned era |
+| x86 | all | none | one calibration session only; candidate sensor for a future E0: coretemp Package id 0 |
+| mac (M4) | all | none | one calibration session only; candidate sensor undecided (hottest PMU tdie or PMU maximum) |
+| generic (AMD and others) | all | none | no heatguard profile; no AMD store |
+
+On GB10 zone 1 is the hottest zone in every E0 pre window (gap 0.00 C), so the baseline sensor and the exposure integrand sensor agree.
 
 With no baseline, exposure is reported as `missing_baseline`; Z and V are still given, so $X(T_b) = Z - a(T_b)\,V$ at any stated baseline.
+
+### Known limits of the reference
+
+- **Room drift.** The 61 later GB10 calibration sessions (Dec 12 to 17) rest at 41.8 to 57.5 C, following the room; a running or store wide value would track the weather, so the reference is one fixed campaign.
+- **Idle windows that are not idle.** Early windows taken just after a load or with carried heat read 55.8 to 76.2 C.
+- **Double windows.** Many sessions hold a 162 s and a 732 s window; a store wide median weights them twice. The rule uses one pre window per session.
+- **Store wide median.** Over all 364 cleaned era windows the median is 50.8 C and over all calibration sessions 51.8 C; neither is the reference.
+
 Method details: [Thermal Accounting](../research/thermal-accounting.md).

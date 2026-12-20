@@ -95,6 +95,26 @@ def samples(conn, session_id, run_ids=()):
     return rows, "die sensors (te_sensor_samples, %d probes from the sensor catalog)" % len(ids)
 
 
+def run_spans(conn, run_ids, s0):
+    """{run: (t0 s, t1 s)} from run_boundary_reads marks t0 and t1, seconds from the session start: the model runs."""
+    if not run_ids:
+        return {}
+    ids = tuple(int(r) for r in run_ids)
+    rows = conn.execute("SELECT run_id, min(CASE WHEN mark = 't0' THEN mark_wall_ns END), "
+                        "max(CASE WHEN mark = 't1' THEN mark_wall_ns END) FROM run_boundary_reads "
+                        "WHERE run_id IN (%s) GROUP BY run_id" % ",".join("?" * len(ids)), ids)
+    return {r[0]: ((r[1] - s0) / 1e9, (r[2] - s0) / 1e9) for r in rows if r[1] is not None and r[2] is not None}
+
+
+def goal_runs(info, gid):
+    """(model run seconds or None, [(t0, t1)]) of a goal's runs. The goal and attempt spans also hold harness waits
+    (the guard's 30 s rest_wait between goals, or the scheduled pause that replaces it); spans are not changed."""
+    spans = [info.get("run_span", {}).get((w.attrs or {}).get("run_id")) for w in info["windows"]
+             if w.kind == "attempt" and w.parent == gid]
+    spans = [s for s in spans if s]
+    return (sum(b - a for a, b in spans) if spans else None), spans
+
+
 def goal_energy(conn, goal_ids):
     """{goal id: {energy column: value in uJ}}: every *_uj column of goal_execution as stored (NULL stays None).
 
@@ -354,6 +374,7 @@ def account(conn, session_id, run_ids, view="goal"):
                                 valid=[bool(r[3]) for r in rows], origin="none", expected_zones=zones)
     ws, notes = windows(conn, session_id, run_ids)
     energy = goal_energy(conn, [w.id.split(":", 1)[1] for w in ws if w.kind == "goal"])   # raw fields for the leaderboard
+    run_span = run_spans(conn, run_ids, s0)        # model runs; goal minus runs = harness waits (guard rest_wait)
     notes.insert(0, "temperature source: " + source)
     session = (0.0, (s1 - s0) / 1e9)
     acc = heatspan.account(trace, ws, session=session, view=VIEWS[view])
@@ -365,7 +386,7 @@ def account(conn, session_id, run_ids, view="goal"):
         notes.insert(3, "baseline free: Z %.6f, V %.3f s; exposure at loaded idle %.1f C = %.2f, per successful goal %s" % (
             pairs["session"][0], pairs["session"][1], idle, x, "%.2f" % (x / acc.n_success) if acc.n_success else "n/a"))
     n_completed = sum(1 for w in ws if w.kind == "goal" and w.attrs.get("completed"))
-    info = {"trace_t": trace.t.tolist(), "trace_y": trace.y.tolist(), "duration_s": (s1 - s0) / 1e9, "n_completed": n_completed, "summary": summary(ws, run_ids, s0, s1, w0, w1), "baseline_c": base, "baseline_source": base_source, "loaded_idle_c": idle, "loaded_idle_source": idle_source, "zv": pairs, "trace": trace, "energy": energy, "notes": notes, "view": view, "zones": zones,
+    info = {"trace_t": trace.t.tolist(), "trace_y": trace.y.tolist(), "duration_s": (s1 - s0) / 1e9, "n_completed": n_completed, "summary": summary(ws, run_ids, s0, s1, w0, w1), "baseline_c": base, "baseline_source": base_source, "loaded_idle_c": idle, "loaded_idle_source": idle_source, "zv": pairs, "trace": trace, "energy": energy, "run_span": run_span, "notes": notes, "view": view, "zones": zones,
             "samples": rows, "windows": ws, "start_ns": s0, "end_ns": s1, "heatspan": heatspan.__version__}
     return acc, info
 
@@ -394,7 +415,7 @@ def export(info, folder):
 
 GOAL_COLUMNS = (
     "session", "goal", "task", "category", "goal_type", "difficulty", "model", "engine", "attempts",
-    "completed", "verified", "start_s", "length_s", "start_c", "peak_c", "rise_c", "heat_rate_c_s", "time_to_peak_s",
+    "completed", "verified", "start_s", "length_s", "run_s", "harness_wait_s", "start_c", "peak_c", "rise_c", "heat_rate_c_s", "time_to_peak_s",
     "above_85_s", "above_92_s", "teg", "teg_pos", "tcg_isolated", "tcg_allocated", "z", "v_s", "recovery_fall_c",
     "coverage", "reliable", "reason", "prev_peak_c", "prev_length_s", "prev_pause_s", "before_cleaning",
     "baseline_c", "baseline_source", "loaded_idle_c", "heatspan", "params_hash", "yaml_hash")
@@ -423,11 +444,13 @@ def goal_rows(acc, info, session_id):
         v, a, pair = vals.get(g.id), g.attrs or {}, (info.get("zv") or {}).get(g.id)
         pv = vals.get(prev.id) if prev else None
         above = (v.above_s or {}) if v else {}
+        run_s, _ = goal_runs(info, g.id)
         out.append({
             "session": session_id, "goal": g.id.split(":", 1)[-1], "task": a.get("task"), "category": a.get("category"),
             "goal_type": a.get("goal_type"), "difficulty": a.get("difficulty"), "model": a.get("model"),
             "engine": a.get("provider"), "attempts": a.get("attempts"), "completed": a.get("completed"),
             "verified": g.success, "start_s": g.start, "length_s": g.end - g.start,
+            "run_s": run_s, "harness_wait_s": None if run_s is None else (g.end - g.start) - run_s,
             "start_c": v and v.start_c, "peak_c": v and v.peak_c, "rise_c": v and v.rise_c,
             "heat_rate_c_s": v and v.heat_rate_c_s, "time_to_peak_s": v and v.time_to_peak_s,
             "above_85_s": above.get("85"), "above_92_s": above.get("92"),
