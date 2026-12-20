@@ -20,7 +20,7 @@ import os
 def _args(argv):
     p = argparse.ArgumentParser(
         prog="alems show thermal",
-        description="Thermal report at one level. --goal N: GOAL LEVEL, that goal only (signature, swings, attempts, its trust laws, one line of session context). --session N: SESSION LEVEL, every goal of the session. --run N: the session level of the session that holds the run.",
+        description="Thermal report at one level. --goal N: GOAL LEVEL, that goal only (signature, swings, attempts, its trust laws, one line of session context). --session N: SESSION LEVEL, every goal of the session. --run N: the session level of the session that holds the run. --compare A B: two goals side by side.",
         epilog="examples: alems show thermal --goal 3009 · alems show thermal --session 447 --html · alems show thermal --session 447 --export DIR (goals.csv, temps.csv, windows.csv)")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--board", help="leaderboard folder: one sub folder per machine from --all; writes its index.html")
@@ -28,6 +28,7 @@ def _args(argv):
     g.add_argument("--run", type=int, help="session level of the session holding this run")
     g.add_argument("--goal", type=int, help="GOAL LEVEL: this goal only (goal_execution id)")
     g.add_argument("--session", type=int, help="SESSION LEVEL: every goal of this thermal session (te_session id)")
+    g.add_argument("--compare", type=int, nargs=2, metavar=("A", "B"), help="GOAL LEVEL: two goals side by side")
     p.add_argument("--store", help="store path (default: the resolved store, as for alems run)")
     p.add_argument("--catalog", help="law catalog (default: config/thermal_laws.yaml)")
     p.add_argument("--view", choices=["goal", "attempt"], default="goal", help="windows that own time (default goal)")
@@ -206,6 +207,76 @@ def _by_goal(acc, info, goal=None):
                   _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated, "%.3f" % w.cycling_allocated,
                   "%.1f" % w.above_s.get("85", 0.0), "%.1f" % w.above_s.get("92", 0.0), _n(w.coverage, "%.2f"), w.reason)
     Console().print(t)
+
+
+def _load(conn, store, ta, tl, sid, view, catalog_path):
+    """(run ids, catalog, trust results, HeatSpan Account, info) of one session."""
+    ids = tl.runs_of_session(conn, sid)
+    catalog = tl.load_catalog(catalog_path)
+    results = tl.evaluate_all(conn, catalog, ids, exclusions=tl.load_exclusions(store)) if ids else []
+    acc, info = ta.account(conn, sid, ids, view)
+    return ids, catalog, results, acc, info
+
+
+def _goal_page(a, store, acc, info, results, sid, header):
+    """Write the goal level HTML page; returns its path."""
+    from core.validation import thermal_show_html as page
+    d = page.goal_data(acc, info, a.goal, results, sid)
+    out = a.html or os.path.join(os.path.dirname(str(store)), "artifacts", "thermal_goal_%s.html" % a.goal)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as fh:
+        fh.write(page.render_goal(d, header, a.theme))
+    return out
+
+
+def _compare(a, store, conn, ta, tl):
+    """--compare A B: two goals side by side (goal level), console and with --html a page. Returns the exit code."""
+    import contextlib
+    import io
+    from rich.console import Console
+    from rich.table import Table
+    from core.cli.validate_thermal import platforms
+    from core.validation import thermal_show_html as page
+    ds, plat_all, catalog = [], {}, None
+    for goal in a.compare:
+        sid = ta.session_of_goal(conn, goal)
+        if sid is None:
+            print("goal %s: no thermal session holds it" % goal)
+            return 2
+        ids, catalog, results, acc, info = _load(conn, store, ta, tl, sid, a.view, a.catalog)
+        with contextlib.redirect_stdout(io.StringIO()):
+            plat_all.update(platforms(conn, ids, results, tl) if ids else {})
+        d = page.goal_data(acc, info, goal, results, sid)
+        if d is None:
+            print("goal %s has no window in session %s" % (goal, sid))
+            return 2
+        ds.append(d)
+    header = public_line(conn, store, catalog, plat_all)
+    print(header)
+    print()
+    for d, name in zip(ds, "AB"):
+        at = d["attrs"]
+        print("%s goal %s · session %s · %s · %s · %s · completed %s · verified %s" % (
+            name, d["goal"], d["session"], at.get("task"), at.get("model") or "model n/a", at.get("provider") or "engine n/a",
+            "yes" if at.get("completed") else "no", {True: "correct", False: "wrong", None: "not judged"}[d["g"].success]))
+    print()
+    t = Table(title="goal A against goal B (B / A is a plain ratio; one pair illustrates, it never ranks)", box=None,
+              header_style="bold", pad_edge=False)
+    for h in ("measure", "A %s" % ds[0]["goal"], "B %s" % ds[1]["goal"], "B / A"):
+        t.add_column(h, justify="left" if h == "measure" else "right")
+    for row in page.compare_rows(ds[0], ds[1]):
+        t.add_row(*row)
+    Console().print(t)
+    for d, name in zip(ds, "AB"):
+        print("%s baseline: %s C, %s" % (name, _n(d["baseline_c"]), d["baseline_source"]))
+    if a.html is not None:
+        out = a.html or os.path.join(os.path.dirname(str(store)), "artifacts",
+                                     "thermal_compare_%s_%s.html" % tuple(a.compare))
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(page.render_compare(ds[0], ds[1], header, a.theme))
+        print("page: %s" % out)
+    return 0
 
 
 def _kv(title, pairs):
@@ -389,6 +460,8 @@ def handle(argv):
         return _leaderboard(a)
     store = cv._store(a.store)
     conn = tl.open_ro(store)
+    if a.compare:
+        return _compare(a, store, conn, ta, tl)
     sid = _session(ta, conn, a)
     if sid is None:
         print("no thermal session holds this selection")
@@ -416,7 +489,10 @@ def handle(argv):
     print("baseline: %s (%s)" % (_n(info["baseline_c"]), info["baseline_source"]))
     print("zones %s" % ",".join(map(str, info["zones"])))
     if a.goal is not None:
-        return _goal_level(a, ta, acc, info, results, sid)
+        rc = _goal_level(a, ta, acc, info, results, sid)
+        if a.html is not None and acc is not None and rc == 0:
+            print("page: %s" % _goal_page(a, store, acc, info, results, sid, public_line(conn, store, catalog, plat)))
+        return rc
     hg = heatguard_levels(results, a.heatguard, tl, rw) if a.heatguard else None
     print()
     if info.get("summary"):

@@ -335,6 +335,290 @@ def _state(w, attrs):
     return {True: "correct", False: "wrong"}.get(w.success, "no verdict" if w.kind == "goal" else "failed midway")
 
 
+def _shell(title, body, theme="dark"):
+    """Full HTML document in the session page's theme and CSS."""
+    try:
+        from core.validation.energy_show_html import CSS, THEMES
+        theme_css = THEMES.get(theme, THEMES["dark"])
+    except Exception:            # page still renders without the energy module
+        CSS, theme_css = "body{font:13px system-ui;padding:24px}", (
+            "body{background:#0d1117;color:#e6edf3}" if theme == "dark" else "body{background:#fff;color:#111}")
+    return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>%s</title><style>%s%s%s</style></head>"
+            "<body>%s</body></html>" % (_e(title), theme_css, CSS, EXTRA_CSS, body))
+
+
+def _box(title, why, inner):
+    return "<div class='th-box'><h3>%s</h3><p class='th-why'>%s</p>%s</div>" % (_e(title), _e(why), inner)
+
+
+def goal_data(acc, info, goal, results, session):
+    """Everything one goal's page and the compare page show; numbers are HeatSpan's (WindowValues, rainflow) or Z, V.
+
+    None when the goal has no window in this session."""
+    import heatspan
+    gid = "goal:%s" % goal
+    wins = {w.id: w for w in info["windows"]}
+    vals = {w.id: w for w in acc.windows}
+    g, v = wins.get(gid), vals.get(gid)
+    if g is None or v is None:
+        return None
+    goals = sorted((w for w in info["windows"] if w.kind == "goal"), key=lambda w: w.start)
+    k = [w.id for w in goals].index(gid)
+    prev = goals[k - 1] if k else None
+    pv = vals.get(prev.id) if prev else None
+    tr = info["trace"]
+    sl = tr.slice_time(g.start, g.end)
+    swings = []
+    for c in heatspan.rainflow(sl):
+        if c.weight <= 0:
+            continue
+        for leg in c.legs:
+            swings.append({"t0": float(sl.t[leg.i0]), "t1": float(sl.t[leg.i1]), "y0": float(sl.y[leg.i0]),
+                           "y1": float(sl.y[leg.i1]), "range": c.range_c, "n": c.n, "weight": c.weight / len(c.legs)})
+    swings.sort(key=lambda s: s["t0"])
+    lo, hi = g.start - 30.0, g.end + 60.0
+    m = (tr.t >= lo) & (tr.t <= hi)
+    attempts = [w for w in info["windows"] if w.kind == "attempt" and w.parent == gid]
+    runs = {(w.attrs or {}).get("run_id") for w in attempts} - {None}
+    trust = []
+    for law, rows, err in results:
+        st = [str(r[3]) for r in rows or [] if r[0] in runs]
+        if st or err:
+            trust.append((law["id"], "error" if err else ("fail" if "fail" in st else st[0])))
+    pair = (info.get("zv") or {}).get(gid)
+    peaks = sorted((vals[w.id].peak_c for w in goals if vals.get(w.id) and vals[w.id].peak_c is not None), reverse=True)
+    return {"goal": goal, "session": session, "g": g, "v": v, "attrs": g.attrs or {}, "pair": pair, "prev": prev,
+            "pv": pv, "t": tr.t[m].tolist(), "y": tr.y[m].tolist(), "swings": swings, "attempts": attempts,
+            "avals": [vals.get(w.id) for w in attempts], "trust": trust, "runs": sorted(runs),
+            "baseline_c": info.get("baseline_c"), "baseline_source": info.get("baseline_source"),
+            "loaded_idle_c": info.get("loaded_idle_c"),
+            "share_teg": None if v.exposure is None or not acc.exposure else v.exposure / acc.exposure,
+            "share_tcg": None if not acc.cycling_goals_allocated else v.cycling_allocated / acc.cycling_goals_allocated,
+            "rank": (peaks.index(v.peak_c) + 1) if v.peak_c in peaks else None, "n_goals": len(goals),
+            "tesg": acc.tesg_session, "tcsg": acc.tcsg_session, "pop": population(acc, info, session)}
+
+
+SIGNATURE = (   # (label, getter, format); the 12 entry signature of the leaderboard notes plus Z, V, coverage
+    ("length s", lambda d: d["g"].end - d["g"].start, "%.1f"),
+    ("start C", lambda d: d["v"].start_c, "%.1f"),
+    ("peak C", lambda d: d["v"].peak_c, "%.1f"),
+    ("rise C", lambda d: d["v"].rise_c, "%.1f"),
+    ("heating rate C/s", lambda d: d["v"].heat_rate_c_s, "%.2f"),
+    ("time to peak s", lambda d: d["v"].time_to_peak_s, "%.1f"),
+    ("time above 85 C s", lambda d: d["v"].above_s.get("85"), "%.1f"),
+    ("time above 92 C s", lambda d: d["v"].above_s.get("92"), "%.1f"),
+    ("TEG eq s", lambda d: d["v"].exposure, "%.2f"),
+    ("TCG goal alone", lambda d: d["v"].cycling_isolated, "%.3f"),
+    ("TCG allocated", lambda d: d["v"].cycling_allocated, "%.3f"),
+    ("largest swing C", lambda d: max((s["range"] for s in d["swings"]), default=None), "%.1f"),
+    ("attempts", lambda d: d["attrs"].get("attempts"), "%d"),
+    ("recovery fall C", lambda d: d["v"].recovery_fall_c, "%.1f"),
+    ("Z baseline free", lambda d: d["pair"][0] if d["pair"] else None, "%.3f"),
+    ("V valid s", lambda d: d["pair"][1] if d["pair"] else None, "%.1f"),
+    ("coverage", lambda d: d["v"].coverage, "%.2f"),
+)
+
+
+SPOKES = (   # radar spokes: (label, key); values from HeatSpan WindowValues, largest swing from HeatSpan rainflow
+    ("start", "start_c"), ("peak", "peak_c"), ("rise", "rise_c"), ("heating rate", "heat_rate_c_s"),
+    ("above 85", "above_85_s"), ("above 92", "above_92_s"), ("exposure TEG", "teg"), ("cycling TCG", "tcg"),
+    ("largest swing", "swing_c"), ("attempts", "attempts"), ("recovery fall", "recovery_fall_c"))
+
+
+def _spoke_values(v, w, tr):
+    """Radar values of one goal window: HeatSpan's numbers only (largest swing from its rainflow on the window)."""
+    import heatspan
+    cyc = [c for c in heatspan.rainflow(tr.slice_time(w.start, w.end)) if c.weight > 0]
+    return {"start_c": v.start_c, "peak_c": v.peak_c, "rise_c": v.rise_c, "heat_rate_c_s": v.heat_rate_c_s,
+            "above_85_s": v.above_s.get("85"), "above_92_s": v.above_s.get("92"), "teg": v.exposure,
+            "tcg": v.cycling_isolated, "swing_c": max((c.range_c for c in cyc), default=None),
+            "attempts": (w.attrs or {}).get("attempts"), "recovery_fall_c": v.recovery_fall_c}
+
+
+def population(acc, info, session):
+    """{(session, goal window id): spoke values} for every goal of the session: the radar's reference set."""
+    vals = {w.id: w for w in acc.windows}
+    return {(session, w.id): _spoke_values(vals[w.id], w, info["trace"])
+            for w in info["windows"] if w.kind == "goal" and w.id in vals}
+
+
+def percentile(x, xs):
+    """Mid rank percentile of x among xs (ties count half); None when x or the set is missing."""
+    xs = [v for v in xs if v is not None]
+    if x is None or not xs:
+        return None
+    return 100.0 * (sum(1 for v in xs if v < x) + 0.5 * sum(1 for v in xs if v == x)) / len(xs)
+
+
+def radar(ds, pop, h=360):
+    """SVG radar: one spoke per signature entry, each goal's percentile among the population; a gap marks unobserved."""
+    import math
+    colors = (BLUE, PURPLE)
+    cx, cy, r = W / 2, h / 2 + 10, h / 2 - 40
+    n = len(SPOKES)
+    ang = lambda i: -math.pi / 2 + 2 * math.pi * i / n
+    pt = lambda i, p: (cx + r * p / 100 * math.cos(ang(i)), cy + r * p / 100 * math.sin(ang(i)))
+    s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'>" % (W, h + 20)]
+    for ring in (25, 50, 75, 100):
+        s.append("<polygon points='%s' fill='none' stroke='currentColor' opacity='.15'/>" % " ".join(
+            "%.1f,%.1f" % pt(i, ring) for i in range(n)))
+    for i, (label, _) in enumerate(SPOKES):
+        x, y = pt(i, 100)
+        lx, ly = pt(i, 118)
+        s.append("<line x1='%.1f' y1='%.1f' x2='%.1f' y2='%.1f' stroke='currentColor' opacity='.2'/>" % (cx, cy, x, y))
+        s.append("<text x='%.1f' y='%.1f' font-size='11' text-anchor='middle' fill='currentColor' opacity='.8'>%s</text>" % (
+            lx, ly + 4, _e(label)))
+    for j, d in enumerate(ds):
+        mine = pop.get((d["session"], "goal:%s" % d["goal"]), {})
+        pcts = [percentile(mine.get(k), [p.get(k) for p in pop.values()]) for _, k in SPOKES]
+        pts = ["%.1f,%.1f" % pt(i, p) for i, p in enumerate(pcts) if p is not None]
+        s.append("<polygon points='%s' fill='%s' fill-opacity='.18' stroke='%s' stroke-width='2'%s/>" % (
+            " ".join(pts), colors[j], colors[j], "" if j == 0 else " stroke-dasharray='6 3'"))
+        for i, p in enumerate(pcts):
+            if p is not None:
+                x, y = pt(i, p)
+                s.append("<circle cx='%.1f' cy='%.1f' r='3' fill='%s'><title>%s: %.0fth percentile</title></circle>" % (
+                    x, y, colors[j], _e(SPOKES[i][0]), p))
+    s.append("</svg>")
+    return "".join(s)
+
+
+def _radar_box(ds, pop):
+    sessions = sorted({k[0] for k in pop})
+    return _box("Signature, as percentiles", "Each spoke ranks one entry among the %d goals of session%s %s (outer = "
+                "higher than most); the tables give the physical units. A missing point means not observed." % (
+                    len(pop), "s" if len(sessions) > 1 else "", ", ".join(map(str, sessions))), radar(ds, pop))
+
+
+def goal_trace(ds, h=300):
+    """SVG of one or two goals on one axis, time from each goal's start; goal band, attempts, levels, counted swings."""
+    colors = (BLUE, PURPLE)
+    xs = [t - d["g"].start for d in ds for t in d["t"]]
+    ys = [y for d in ds for y in d["y"]]
+    if not xs:
+        return "<p>no samples in the goal window</p>"
+    ylo, yhi = min(ys + [d["baseline_c"] or ys[0] for d in ds]) - 2, max(ys + [86.0]) + 2
+    x0, y0, w = 60, 20, W - 90
+    sx, sy, ax = _axes(x0, y0, w, h, min(xs), max(xs), ylo, yhi, "s from goal start", "hottest zone C")
+    s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'>" % (W, h + 60), ax]
+    for i, d in enumerate(ds):
+        c, g0 = colors[i], d["g"].start
+        if len(ds) == 1:
+            s.append("<rect x='%.1f' y='%d' width='%.1f' height='%d' fill='%s' opacity='.08'/>" % (
+                sx(0), y0, sx(d["g"].end - g0) - sx(0), h, c))
+            for a in d["attempts"][1:]:
+                s.append("<line x1='%.1f' x2='%.1f' y1='%d' y2='%d' stroke='%s' stroke-dasharray='3 3' opacity='.6'/>" % (
+                    sx(a.start - g0), sx(a.start - g0), y0, y0 + h, AMBER))
+        for part, dash in ((lambda t: t <= d["g"].end, ""), (lambda t: t >= d["g"].end, " stroke-dasharray='4 3'")):
+            pts = " ".join("%.1f,%.1f" % (sx(t - g0), sy(y)) for t, y in zip(d["t"], d["y"]) if part(t))
+            if pts:
+                s.append("<polyline points='%s' fill='none' stroke='%s' stroke-width='1.4'%s/>" % (pts, c, dash))
+        for sw in d["swings"]:
+            if sw["range"] >= 10:
+                s.append("<line x1='%.1f' y1='%.1f' x2='%.1f' y2='%.1f' stroke='%s' stroke-width='3' opacity='.55'/>" % (
+                    sx(sw["t0"] - g0), sy(sw["y0"]), sx(sw["t1"] - g0), sy(sw["y1"]), BAD if i == 0 else AMBER))
+        s.append("<line x1='%.1f' x2='%.1f' y1='%d' y2='%d' stroke='%s' opacity='.7'/>" % (
+            sx(d["g"].end - g0), sx(d["g"].end - g0), y0, y0 + h, c))
+    for lvl, col in ((85.0, AMBER), (92.0, BAD)):
+        if lvl <= yhi:
+            s.append(_hline(sx, sy, min(xs), max(xs), lvl, col, "%g C" % lvl))
+    b = ds[0]["baseline_c"]
+    if b is not None and ylo <= b <= yhi:
+        s.append(_hline(sx, sy, min(xs), max(xs), b, GREY, "baseline %g C" % b, "2 3"))
+    s.append("</svg>")
+    return "".join(s)
+
+
+def _goal_head(d):
+    a = d["attrs"]
+    verdict = {True: "correct", False: "wrong", None: "not judged"}[d["g"].success]
+    return ("<div class='th-model'><b>goal %s</b>%s%s%s%s<span>%s · %s</span>%s%s</div>" % (
+        _e(d["goal"]), _chip(a.get("task") or "task n/a"), _chip(a.get("category") or "", CAT.get(a.get("category"))),
+        _chip(a.get("difficulty") or "", DIFF.get(a.get("difficulty"))), _chip("session %s" % d["session"]),
+        _e(a.get("model") or "model n/a"), _e(a.get("provider") or "engine n/a"), _chip("completed" if a.get("completed") else "not completed"),
+        _chip(verdict, _outcome_color(d["g"].success))))
+
+
+def render_goal(d, header, theme="dark"):
+    """One goal's page: signature tiles, trace with counted swings, context, swings, attempts, trust, session line."""
+    v, g = d["v"], d["g"]
+    title = "Thermal view of goal %s" % d["goal"]
+    b = ["<h1>%s</h1>" % _e(title), "<p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s</p>" % _e(header),
+         _goal_head(d)]
+    k = [_kpi("peak C", _n(v.peak_c), "start %s, rise %s" % (_n(v.start_c), _n(v.rise_c)),
+              "bad" if (v.peak_c or 0) >= 92 else ("warn" if (v.peak_c or 0) >= 85 else "")),
+         _kpi("TEG eq s", _n(v.exposure, "%.2f"), "baseline %s C" % _n(d["baseline_c"])),
+         _kpi("TCG eq cycles", "%.3f" % v.cycling_isolated, "allocated %.3f" % v.cycling_allocated),
+         _kpi("heating rate C/s", _n(v.heat_rate_c_s, "%.2f"), "largest 5 s rise / 5"),
+         _kpi("above 85 / 92 C s", "%s / %s" % (_n(v.above_s.get("85")), _n(v.above_s.get("92"))), ""),
+         _kpi("in its session", "rank %s of %d" % (_n(d["rank"], "%d"), d["n_goals"]),
+              "%s of TEG" % ("n/a" if d["share_teg"] is None else "%.1f %%" % (100 * d["share_teg"])))]
+    b.append("<div class='th-grid'>%s</div>" % "".join(k))
+    b.append(_box("Temperature of the goal", "30 s before to 60 s after (dashed after the goal); shaded: the goal; dashed amber: later "
+                  "attempts; thick red: swings of 10 C or more that HeatSpan counts in TCG.", goal_trace([d])))
+    b.append(_radar_box([d], d["pop"]))
+    b.append(_box("Thermal signature", "HeatSpan WindowValues; Z and V give TEG at any baseline: Z minus AF(Tb) times V.",
+                  _table(("measure", "value"), [(_e(l), _n(f(d), fmt)) for l, f, fmt in SIGNATURE])))
+    p, pv = d["prev"], d["pv"]
+    b.append(_box("Context", "Start temperature alone is not enough; the previous goal predicts the peak better.",
+                  _table(("context", "value"), [
+                      ("previous goal", _e(p.id.split(":", 1)[1]) if p else "none (first of the session)"),
+                      ("previous peak C", _n(pv.peak_c) if pv else "n/a"),
+                      ("previous length s", _n(p.end - p.start) if p else "n/a"),
+                      ("pause before this goal s", _n(g.start - p.end) if p else "n/a"),
+                      ("loaded idle C (shown only)", _n(d["loaded_idle_c"])),
+                      ("baseline", _e("%s C, %s" % (_n(d["baseline_c"]), d["baseline_source"])))])))
+    tot = sum(s["weight"] for s in d["swings"])
+    b.append(_box("Swings counted in TCG", "HeatSpan rainflow (ASTM E1049) on the goal window; weight n (range/10)^2, "
+                  "ranges under 5 C ignored. Sum %.3f, TCG goal alone %.3f." % (tot, v.cycling_isolated),
+                  _table(("from s", "to s", "from C", "to C", "range C", "count", "weight"),
+                         [("%.1f" % (s["t0"] - g.start), "%.1f" % (s["t1"] - g.start), "%.1f" % s["y0"], "%.1f" % s["y1"],
+                           "%.1f" % s["range"], "%g" % s["n"], "%.3f" % s["weight"]) for s in d["swings"]])))
+    b.append(_box("Attempts", "", _table(
+        ("attempt", "run", "start C", "peak C", "rise C", "TEG eq s", "TCG alone", "s >85 C"),
+        [(_e(w.id.split(":", 1)[1]), _e((w.attrs or {}).get("run_id")), _n(x and x.start_c), _n(x and x.peak_c),
+          _n(x and x.rise_c), _n(x and x.exposure, "%.2f"), _n(x and x.cycling_isolated, "%.3f"),
+          _n(x and x.above_s.get("85"))) for w, x in zip(d["attempts"], d["avals"])])))
+    b.append(_box("Trust laws on this goal's runs (%s)" % ", ".join(map(str, d["runs"])), "",
+                  "<div class='th-laws'>%s</div>" % "".join(
+                      "<div class='th-law %s'><b>%s</b> %s</div>" % ("ok" if st == "hold" else ("bad" if st in ("fail", "error") else ""),
+                                                                    _e(lid), _e(st)) for lid, st in d["trust"])))
+    b.append("<p style='opacity:.7;font-size:12px'>session %s: TESG %s, TCSG %s · this goal %s of the session's TEG, %s "
+             "of its allocated goal TCG</p>" % (
+                 _e(d["session"]), _n(d["tesg"], "%.2f"), _n(d["tcsg"], "%.3f"),
+                 "n/a" if d["share_teg"] is None else "%.1f %%" % (100 * d["share_teg"]),
+                 "n/a" if d["share_tcg"] is None else "%.1f %%" % (100 * d["share_tcg"])))
+    return _shell(title, "".join(b), theme)
+
+
+def compare_rows(a, b):
+    """(label, value A, value B, B / A) for the signature."""
+    out = []
+    for label, f, fmt in SIGNATURE:
+        x, y = f(a), f(b)
+        r = "n/a" if x in (None, 0) or y is None else "%.2f" % (y / x)
+        out.append((label, _n(x, fmt), _n(y, fmt), r))
+    return out
+
+
+def render_compare(a, b, header, theme="dark"):
+    """Two goals on one axis (time from each goal's start) and their signatures side by side, with B / A."""
+    title = "Thermal comparison of goals %s and %s" % (a["goal"], b["goal"])
+    body = ["<h1>%s</h1>" % _e(title), "<p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s</p>" % _e(header),
+            "<p>A (blue)</p>", _goal_head(a), "<p>B (purple)</p>", _goal_head(b),
+            _radar_box([a, b], {**a["pop"], **b["pop"]}),
+            _box("Both goals", "Time from each goal's start; vertical lines: each goal's end; thick: swings of 10 C or more "
+                 "counted in TCG.", goal_trace([a, b])),
+            _box("Signatures", "B / A is a plain ratio; repeat spread of one goal is large (TEG about 34 %, TCG about "
+                 "22 % median), so one pair illustrates, it never ranks.",
+                 _table(("measure", "A goal %s" % a["goal"], "B goal %s" % b["goal"], "B / A"), compare_rows(a, b)))]
+    for d, name in ((a, "A"), (b, "B")):
+        if d["baseline_c"] is None:
+            body.append("<p style='opacity:.7;font-size:12px'>%s: %s; Z and V are shown so TEG can be computed at any "
+                        "baseline.</p>" % (name, _e(d["baseline_source"])))
+    return _shell(title, "".join(body), theme)
+
+
 def render(d, theme="dark"):
     """The page. d: session, store, catalog, acc (HeatSpan Account or None), info, runs, results, tl, levels, marks."""
     try:
@@ -349,8 +633,7 @@ def render(d, theme="dark"):
          "<p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s</p>" % " · ".join(_e(x) for x in (
              [d.get("header") or "%s · %s" % (d["store"], d["catalog"])]
              + ([] if acc is None else ["HeatSpan %s" % acc.version, "params %s" % acc.params_hash[:16]])
-             + ["baseline %s C (%s)" % (_n(info.get("baseline_c")), "loaded idle median" if d.get("header") else
-                                      info.get("baseline_source", ""))]))]
+             + ["baseline %s C (%s)" % (_n(info.get("baseline_c")), (info.get("baseline_source") or "").split(";")[0])]))]
     runs = d["runs"]
     peaks = [r["peak"] for r in runs if r["peak"] is not None]
     run_stops = [r["stop"] for r in runs if r["stop"] is not None]
@@ -421,7 +704,7 @@ def render(d, theme="dark"):
             ("window", "outcome", "start C", "peak C", "rise C", "TEG eq s", "TCG alone", "TCG allocated", "s >85 C", "coverage", "note"),
             [(_e(window_label(w, wattrs.get(w.id, {}))) if w.kind == "goal" else "&nbsp;&nbsp;" + _e(window_label(w, wattrs.get(w.id, {}))),
               _state(w, wattrs.get(w.id, {})), _n(w.start_c), _n(w.peak_c), _n(w.rise_c),
-              _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated, "%.3f" % w.cycling_allocated, "%.0f" % w.above_s.get("85", 0),
+              _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated, "%.3f" % w.cycling_allocated, "%.1f" % w.above_s.get("85", 0),
               _n(w.coverage, "%.2f"), _e(w.reason)) for w in acc.windows if w.kind in ("goal", "attempt")])))
     else:
         b.append(box("Heat cost", "", "<p>%s</p>" % _e(info.get("baseline_source", ""))))

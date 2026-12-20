@@ -95,6 +95,21 @@ def samples(conn, session_id, run_ids=()):
     return rows, "die sensors (te_sensor_samples, %d probes from the sensor catalog)" % len(ids)
 
 
+def goal_energy(conn, goal_ids):
+    """{goal id: {energy column: value in uJ}}: every *_uj column of goal_execution as stored (NULL stays None).
+
+    Raw fields only, for the leaderboard's energy choice; the thermal pages pick none."""
+    if not goal_ids or not _has_table(conn, "goal_execution"):
+        return {}
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(goal_execution)") if r[1].endswith("_uj")]
+    if not cols:
+        return {}
+    ids = tuple(int(g) for g in goal_ids)
+    rows = conn.execute("SELECT goal_id, %s FROM goal_execution WHERE goal_id IN (%s)" % (
+        ", ".join(cols), ",".join("?" * len(ids))), ids)
+    return {r[0]: dict(zip(cols, r[1:])) for r in rows}
+
+
 def _run_zones(conn, run_ids):
     """Zone samples of the run recorder for these runs; [] when the table or the runs are absent."""
     if not run_ids or not _has_table(conn, "thermal_samples_v2"):
@@ -338,6 +353,7 @@ def account(conn, session_id, run_ids, view="goal"):
     trace = heatspan.from_zones(t, [r[1] for r in rows], [r[2] for r in rows], params,
                                 valid=[bool(r[3]) for r in rows], origin="none", expected_zones=zones)
     ws, notes = windows(conn, session_id, run_ids)
+    energy = goal_energy(conn, [w.id.split(":", 1)[1] for w in ws if w.kind == "goal"])   # raw fields for the leaderboard
     notes.insert(0, "temperature source: " + source)
     session = (0.0, (s1 - s0) / 1e9)
     acc = heatspan.account(trace, ws, session=session, view=VIEWS[view])
@@ -349,7 +365,7 @@ def account(conn, session_id, run_ids, view="goal"):
         notes.insert(3, "baseline free: Z %.6f, V %.3f s; exposure at loaded idle %.1f C = %.2f, per successful goal %s" % (
             pairs["session"][0], pairs["session"][1], idle, x, "%.2f" % (x / acc.n_success) if acc.n_success else "n/a"))
     n_completed = sum(1 for w in ws if w.kind == "goal" and w.attrs.get("completed"))
-    info = {"trace_t": trace.t.tolist(), "trace_y": trace.y.tolist(), "duration_s": (s1 - s0) / 1e9, "n_completed": n_completed, "summary": summary(ws, run_ids, s0, s1, w0, w1), "baseline_c": base, "baseline_source": base_source, "loaded_idle_c": idle, "loaded_idle_source": idle_source, "zv": pairs, "trace": trace, "notes": notes, "view": view, "zones": zones,
+    info = {"trace_t": trace.t.tolist(), "trace_y": trace.y.tolist(), "duration_s": (s1 - s0) / 1e9, "n_completed": n_completed, "summary": summary(ws, run_ids, s0, s1, w0, w1), "baseline_c": base, "baseline_source": base_source, "loaded_idle_c": idle, "loaded_idle_source": idle_source, "zv": pairs, "trace": trace, "energy": energy, "notes": notes, "view": view, "zones": zones,
             "samples": rows, "windows": ws, "start_ns": s0, "end_ns": s1, "heatspan": heatspan.__version__}
     return acc, info
 
@@ -374,6 +390,74 @@ def export(info, folder):
     if info["baseline_c"] is not None:
         cmd += " --baseline-c %r" % info["baseline_c"]
     return cmd
+
+
+GOAL_COLUMNS = (
+    "session", "goal", "task", "category", "goal_type", "difficulty", "model", "engine", "attempts",
+    "completed", "verified", "start_s", "length_s", "start_c", "peak_c", "rise_c", "heat_rate_c_s", "time_to_peak_s",
+    "above_85_s", "above_92_s", "teg", "teg_pos", "tcg_isolated", "tcg_allocated", "z", "v_s", "recovery_fall_c",
+    "coverage", "reliable", "reason", "prev_peak_c", "prev_length_s", "prev_pause_s", "before_cleaning",
+    "baseline_c", "baseline_source", "loaded_idle_c", "heatspan", "params_hash", "yaml_hash")
+CLEANED_FROM_UTC = "2026-11-30T11:15:00Z"      # GB10 cooler cleaning (NOTES_leaderboard_spec point 5)
+
+
+def _cell(x, nd=6):
+    """CSV cell: blank for None (never 0), rounded floats, 1/0 for booleans."""
+    if x is None:
+        return ""
+    if isinstance(x, bool):
+        return 1 if x else 0
+    if isinstance(x, float):
+        return round(x, nd)
+    return x
+
+
+def goal_rows(acc, info, session_id):
+    """One dict per goal window, in time order, with GOAL_COLUMNS keys."""
+    vals = {w.id: w for w in acc.windows}
+    goals = sorted((w for w in info["windows"] if w.kind == "goal"), key=lambda w: w.start)
+    before = info["start_ns"] < _utc_ns(CLEANED_FROM_UTC)
+    yaml_hash = _laws_yaml()[1]
+    out, prev = [], None
+    for g in goals:
+        v, a, pair = vals.get(g.id), g.attrs or {}, (info.get("zv") or {}).get(g.id)
+        pv = vals.get(prev.id) if prev else None
+        above = (v.above_s or {}) if v else {}
+        out.append({
+            "session": session_id, "goal": g.id.split(":", 1)[-1], "task": a.get("task"), "category": a.get("category"),
+            "goal_type": a.get("goal_type"), "difficulty": a.get("difficulty"), "model": a.get("model"),
+            "engine": a.get("provider"), "attempts": a.get("attempts"), "completed": a.get("completed"),
+            "verified": g.success, "start_s": g.start, "length_s": g.end - g.start,
+            "start_c": v and v.start_c, "peak_c": v and v.peak_c, "rise_c": v and v.rise_c,
+            "heat_rate_c_s": v and v.heat_rate_c_s, "time_to_peak_s": v and v.time_to_peak_s,
+            "above_85_s": above.get("85"), "above_92_s": above.get("92"),
+            "teg": v and v.exposure, "teg_pos": v and v.exposure_pos,
+            "tcg_isolated": v and v.cycling_isolated, "tcg_allocated": v and v.cycling_allocated,
+            "z": pair[0] if pair else None, "v_s": pair[1] if pair else None,
+            "recovery_fall_c": v and v.recovery_fall_c, "coverage": v and v.coverage, "reliable": v and v.reliable,
+            "reason": (v and v.reason) or None,
+            "prev_peak_c": pv and pv.peak_c, "prev_length_s": (prev.end - prev.start) if prev else None,
+            "prev_pause_s": (g.start - prev.end) if prev else None, "before_cleaning": before,
+            "baseline_c": info.get("baseline_c"), "baseline_source": info.get("baseline_source"),
+            "loaded_idle_c": info.get("loaded_idle_c"), "heatspan": acc.version, "params_hash": acc.params_hash,
+            "yaml_hash": yaml_hash})
+        prev = g
+    return out
+
+
+def goals_csv(acc, info, folder, session_id):
+    """Write folder/goals.csv; returns a one line summary."""
+    rows = goal_rows(acc, info, session_id)
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "goals.csv"), "w", newline="") as fh:
+        w = csv.writer(fh)
+        energy = info.get("energy") or {}
+        ecols = sorted({c for e in energy.values() for c in e})       # raw energy fields, uJ
+        w.writerow(GOAL_COLUMNS + tuple(ecols))
+        for r in rows:
+                e = energy.get(int(r["goal"]), {}) if str(r["goal"]).isdigit() else {}
+                w.writerow([_cell(r[c]) for c in GOAL_COLUMNS] + [_cell(e.get(c)) for c in ecols])
+    return "%s/goals.csv (%d goals, %d verified correct)" % (folder, len(rows), sum(1 for r in rows if r["verified"]))
 
 
 def _slug(text):
