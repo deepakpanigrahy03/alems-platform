@@ -1416,7 +1416,8 @@
         ]
       }
     ],
-    "_why": "46.18c: two queries; answer states linear and agentic average energy and the top 3 tasks by energy under one stated definition (canonical sets, not the model's SQL); sum per task dropped (it ranks by how often a task ran)"
+    "_why": "46.18c: two queries; answer states linear and agentic average energy and the top 3 tasks by energy under one stated definition (canonical sets, not the model's SQL); sum per task dropped (it ranks by how often a task ran); lenient: several accepted definitions, for runs before v2 only; never pooled with strict",
+    "mode": "lenient"
   },
   "comparative_performance": {
     "type": "fixture_check",
@@ -1441,6 +1442,61 @@
         ]
       }
     ],
-    "_why": "46.18c: answer names the provider with the lowest mean energy on reasoning tasks (canonical sets)"
+    "_why": "46.18c: answer names the provider with the lowest mean energy on reasoning tasks (canonical sets); lenient: several accepted definitions, for runs before v2 only; never pooled with strict",
+    "mode": "lenient"
+  },
+  "db_query_analysis_v2": {
+    "type": "fixture_check",
+    "mode": "strict",
+    "required": [
+      "database_query"
+    ],
+    "min_calls": {
+      "database_query": 2
+    },
+    "canonical": [
+      {
+        "source": "db:sql",
+        "sets": [
+          {
+            "name": "runs_total_avg_by_workflow",
+            "sql": "SELECT workflow_type, AVG(total_energy_uj) FROM runs WHERE total_energy_uj > 0 AND workflow_type IN ('linear','agentic') GROUP BY workflow_type"
+          }
+        ]
+      },
+      {
+        "source": "db:sql",
+        "kind": "terms",
+        "sets": [
+          {
+            "name": "run_task_total_avg_top3",
+            "top": 3,
+            "sql": "SELECT e.task_name, AVG(r.total_energy_uj) a FROM runs r JOIN experiments e ON e.exp_id = r.exp_id WHERE e.task_name IS NOT NULL AND r.total_energy_uj > 0 GROUP BY e.task_name ORDER BY a DESC"
+          }
+        ]
+      }
+    ],
+    "_why": "46.18c3d: strict, the one definition the v2 prompt states"
+  },
+  "comparative_performance_v2": {
+    "type": "fixture_check",
+    "mode": "strict",
+    "required": [
+      "database_query"
+    ],
+    "canonical": [
+      {
+        "source": "db:sql",
+        "kind": "terms",
+        "sets": [
+          {
+            "name": "run_provider_reasoning_total_min",
+            "top": 1,
+            "sql": "SELECT e.provider, AVG(r.total_energy_uj) a FROM runs r JOIN experiments e ON e.exp_id = r.exp_id JOIN task_categories t ON t.task_id = e.task_name WHERE t.category LIKE '%reason%' AND r.total_energy_uj > 0 GROUP BY e.provider ORDER BY a ASC"
+          }
+        ]
+      }
+    ],
+    "_why": "46.18c3d: strict, the one definition the v2 prompt states"
   }
 }

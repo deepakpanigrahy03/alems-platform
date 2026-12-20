@@ -914,6 +914,44 @@ tasks:
       consumption across different providers. Which provider is most
       energy-efficient for reasoning tasks?
     expected_answer: "provider comparison with energy efficiency ranking"
+
+  # 46.18c3d (master decision 1): one stated definition per task. A new task version, never pooled with v1.
+  - id: db_query_analysis_v2
+    task_version: 2
+    supersedes: db_query_analysis
+    version_reason: "one stated definition: per run total energy (runs.total_energy_uj), average per task"
+    category: multi_tool
+    name: "Database Query and Analysis (v2)"
+    description: "Query experiment database and analyze results, one stated energy definition"
+    level: 2
+    tool_calls: 2
+    tool_sequence: [database_query, database_query]
+    max_tool_calls: 4
+    prompt: |
+      Use the database query tool to find the average per run total energy
+      (runs.total_energy_uj) for linear and for agentic workflows. Then query
+      again to find the 3 tasks (experiments.task_name) with the highest
+      average per run total energy. Report both workflow averages and the three
+      task names with their averages.
+    expected_answer: "linear and agentic average per run total energy and the top 3 tasks by average per run total energy"
+
+  - id: comparative_performance_v2
+    task_version: 2
+    supersedes: comparative_performance
+    version_reason: "one stated definition: per run total energy (runs.total_energy_uj), average per provider"
+    category: data_analysis
+    name: "Comparative Performance Analysis (v2)"
+    description: "Provider with the lowest average per run total energy on reasoning tasks"
+    level: 2
+    tool_calls: 1
+    tool_sequence: [database_query]
+    max_tool_calls: 3
+    prompt: |
+      Query the database to find, for tasks in the reasoning category
+      (task_categories.category), the average per run total energy
+      (runs.total_energy_uj) of each provider (experiments.provider).
+      Which provider has the lowest average? Name it and give its average.
+    expected_answer: "the provider with the lowest average per run total energy on reasoning tasks"
  
 # =====================================================
 # DEBUGGING TASKS

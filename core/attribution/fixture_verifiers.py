@@ -266,7 +266,7 @@ def verify(con, g: Dict[str, Any], rule: Dict[str, Any], fixtures_path: Optional
     if any(v[0] is None for v in checks.values()):
         return outcome(completed, None, vfail=1, how="fixture_check_verifier", checks={k: v[1] for k, v in checks.items()}, **ev)
     ok = all(v[0] for v in checks.values())
-    return outcome(completed, int(ok), how="fixture_check",
+    return outcome(completed, int(ok), how="fixture_check", mode=rule.get("mode", "strict"),   # 46.18c3d
                    checks={k: dict(v[1], passed=bool(v[0])) for k, v in checks.items()}, **ev)
 
 
@@ -293,7 +293,8 @@ def _snap(fixtures_path):
 
 def _stub(endpoint, query, snap_file):
     """Stub response recomputed by the stub's own functions on the snapshot."""
-    from core.execution.tools import stub_server as st
+    import importlib as _il   # 46.18c3d: resolve through sys.modules (same module in production)
+    st = _il.import_module("core.execution.tools.stub_server")
     old = os.environ.get("ALEMS_STUB_SNAPSHOT")
     os.environ["ALEMS_STUB_SNAPSHOT"] = snap_file
     try:

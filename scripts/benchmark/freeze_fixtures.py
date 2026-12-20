@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, os.getcwd())
 from core.execution.tools.fixtures import fixture_version, sha256_file  # noqa: E402
 
-STUB_CONTRACT = "metrics_null_v1"
+STUB_CONTRACT = "metrics_null_v1+snapshot_label_v1"   # 46.18c3d: snapshot replies labelled with their hash
 DELAYS = {"/search": 0.05, "/metrics": 0.05, "/energy_summary": 0.05}   # fixed loopback service time, seconds
 
 snap = sys.argv[1]

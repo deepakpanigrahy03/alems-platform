@@ -4282,3 +4282,23 @@ SELECT r.run_id, e.episode_id, e.entry_path, e.policy_version, e.config_sha256, 
 FROM runs r JOIN safety_guard_episodes e
   ON r.start_time_ns >= e.started_utc_ns AND r.start_time_ns <= COALESCE(e.ended_utc_ns, 9223372036854775807);
 """
+
+# v150 view (SPEC 46.18c3d)
+CREATE_V_TOOL_FAILURE_CAUSE = """
+CREATE VIEW IF NOT EXISTS v_tool_failure_cause AS
+SELECT oe.event_id, oe.run_id, oe.tool_name,
+  CASE
+    WHEN oe.tool_args_json IS NULL THEN 'not_recorded'
+    WHEN TRIM(oe.tool_args_json) IN ('{}', 'null', '""', '') THEN 'empty_arguments'
+    WHEN oe.tool_name = 'file_processor' AND (json_extract(oe.tool_args_json, '$.operation') IS NULL
+         OR json_extract(oe.tool_args_json, '$.filename') IS NULL) THEN 'wrong_argument_name'
+    WHEN oe.tool_name = 'database_query' AND json_extract(oe.tool_args_json, '$.query') IS NULL THEN 'wrong_argument_name'
+    WHEN oe.tool_name = 'database_query' THEN 'invalid_sql'
+    WHEN oe.tool_name = 'api_query' AND json_extract(oe.tool_args_json, '$.endpoint') IS NULL THEN 'wrong_argument_name'
+    WHEN oe.tool_name = 'api_query' THEN 'stub_unreachable'
+    WHEN oe.tool_name = 'calculator' AND json_extract(oe.tool_args_json, '$.expression') IS NULL THEN 'wrong_argument_name'
+    ELSE 'other'
+  END AS cause
+FROM orchestration_events oe
+WHERE oe.event_type = 'tool_call' AND oe.tool_success = 0;
+"""

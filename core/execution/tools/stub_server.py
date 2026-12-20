@@ -139,7 +139,7 @@ def _get_metrics() -> dict:
             "run_count": row[0],
             "avg_pkg_energy_uj": round(row[1], 2) if row[1] is not None else None,   # metrics_null_v1: unknown is null
             "max_pkg_energy_uj": round(row[2], 2) if row[2] is not None else None,
-            "source": "live_experiments_db",
+            **_source_label("live_experiments_db"),   # 46.18c3d
         }
     except Exception as exc:
         logger.warning("stub_server _get_metrics error: %s", exc)
@@ -164,7 +164,7 @@ def _get_energy_summary() -> dict:
                  "avg_overhead_fraction": round(r[2], 4) if r[2] is not None else None}
                 for r in rows
             ],
-            "source": "goal_execution_table",
+            **_source_label("goal_execution_table"),   # 46.18c3d
         }
     except Exception as exc:
         logger.warning("stub_server _get_energy_summary error: %s", exc)
@@ -276,3 +276,20 @@ def _check_stub_fixture(base_url):
         _STUB_URL = None   # 46.18c3s: a refused stub is never reused
         raise _fx.BenchmarkFixtureError("stub at %s serves fixture_version %s, expected %s (stop the other stub)"
                                         % (base_url, got, want))
+
+# ---------------------------------------------------------------------------
+# 46.18c3d: a reply served from the snapshot says so, with the snapshot hash
+# ---------------------------------------------------------------------------
+_SNAP_SHA = {}
+
+
+def _source_label(live_name):
+    """{"source": live_name} on the live store; {"source": "snapshot", "snapshot_sha256": ...} on a snapshot."""
+    import os as _os
+    path = _os.environ.get("ALEMS_STUB_SNAPSHOT")
+    if not path:
+        return {"source": live_name}
+    if path not in _SNAP_SHA:
+        from core.execution.tools.fixtures import sha256_file
+        _SNAP_SHA[path] = sha256_file(path)
+    return {"source": "snapshot", "snapshot_sha256": _SNAP_SHA[path]}
