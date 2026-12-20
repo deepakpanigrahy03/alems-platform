@@ -79,10 +79,13 @@ def facts(row):
     maker = (row.get("system_manufacturer") or "").lower()
     os_name = "darwin" if ("darwin" in kernel or maker.startswith("apple")) else "linux"
     vendor = (row.get("cpu_vendor") or "").lower()
+    model = (row.get("cpu_model") or "").lower()
+    if not vendor:                   # some stores leave cpu_vendor empty: take the vendor from the CPU model text
+        vendor = "genuineintel" if "intel" in model else ("authenticamd" if "amd" in model else "")
     hw = {"genuineintel": ["coretemp"], "authenticamd": ["k10temp"]}.get(vendor, [])
     return {"gpu_name": row.get("gpu_model"), "dmi_product": row.get("system_product"), "device_tree_model": None,
             "os": os_name, "arch": arch, "hwmon_devices": hw,
-            "_inferred": ["os from kernel or manufacturer"] + (["hwmon %s from cpu_vendor" % hw[0]] if hw else [])}
+            "_inferred": ["os from kernel or manufacturer"] + (["hwmon %s from %s" % (hw[0], "cpu_vendor" if row.get("cpu_vendor") else "cpu_model")] if hw else [])}
 
 
 def identify(profs, f):

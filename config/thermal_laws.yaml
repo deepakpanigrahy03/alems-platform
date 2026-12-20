@@ -9,7 +9,7 @@
 # Ids are plain English names (spec_id keeps the spec's short id). Ids are permanent, never renumbered or reused; a retired law keeps its id with retired: true.
 # Time base: te_* timestamp_ns and run_boundary_reads mark_wall_ns are both wall clock ns (checked by the 46.19
 # installer dry run against the store).
-version: thermal_laws_v1.4
+version: thermal_laws_v1.5
 
 levels:
   stop_c:
@@ -29,7 +29,13 @@ levels:
     source: "PROPOSED, in no profile: to be confirmed by Deepak"
   pre_ns:
     value: 5000000000
-    source: "look back before the workload start for the start temperature and counters (5 s)"
+    source: "look back before the run for counters and the GPU margin (5 s)"
+  start_age_ns:
+    value: 15000000000
+    source: "the start temperature needs recording no older than 15 s before t0 (the macOS recorder pauses about 6 s before a run)"
+  start_span_ns:
+    value: 1000000000
+    source: "the start temperature is the hottest reading in the last 1 s of recording before t0"
 
 prefix: |
   rs AS MATERIALIZED (
@@ -191,7 +197,7 @@ laws:
     spec_id: T2
     group: run
     rule: "hottest at start <= start level"
-    name: Start rule met (hottest chip zone, or die probe where there are no zones, in the 5 s before the run's t0)
+    name: Start rule met (hottest chip zone, or die probe where there are no zones, in the last second of recording before t0)
     scope: run
     op: "<="
     tolerance: 0
@@ -201,12 +207,22 @@ laws:
              coalesce(
                (SELECT max(t.temp_celsius) FROM te_thermal_samples t
                  WHERE t.session_id = rss.session_id AND coalesce(t.quality_flag, 'VALID') = 'VALID'
-                   AND t.timestamp_ns BETWEEN rss.t0 - :pre_ns AND rss.t0),
+                   AND t.timestamp_ns BETWEEN (SELECT max(z.timestamp_ns) FROM te_thermal_samples z WHERE z.session_id = rss.session_id
+                     AND z.timestamp_ns < rss.t0 AND z.timestamp_ns >= rss.t0 - :start_age_ns) - :start_span_ns
+                                          AND (SELECT max(z.timestamp_ns) FROM te_thermal_samples z WHERE z.session_id = rss.session_id
+                     AND z.timestamp_ns < rss.t0 AND z.timestamp_ns >= rss.t0 - :start_age_ns)),
                (SELECT max(x.temp_celsius) FROM te_sensor_samples x            -- no thermal zones: die probes
                  WHERE x.session_id = rss.session_id AND coalesce(x.quality_flag, 'VALID') = 'VALID'
-                   AND x.timestamp_ns BETWEEN rss.t0 - :pre_ns AND rss.t0
                    AND x.catalog_id IN (SELECT DISTINCT json_extract(e.value, '$.id') FROM te_sensor_catalog c, json_each(c.catalog_json) e
-                                WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') = 'die'))), :start_c
+                                  WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') = 'die')
+                   AND x.timestamp_ns BETWEEN (SELECT max(d.timestamp_ns) FROM te_sensor_samples d WHERE d.session_id = rss.session_id
+                     AND d.timestamp_ns < rss.t0 AND d.timestamp_ns >= rss.t0 - :start_age_ns
+                     AND d.catalog_id IN (SELECT DISTINCT json_extract(e.value, '$.id') FROM te_sensor_catalog c, json_each(c.catalog_json) e
+                                  WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') = 'die')) - :start_span_ns
+                                          AND (SELECT max(d.timestamp_ns) FROM te_sensor_samples d WHERE d.session_id = rss.session_id
+                     AND d.timestamp_ns < rss.t0 AND d.timestamp_ns >= rss.t0 - :start_age_ns
+                     AND d.catalog_id IN (SELECT DISTINCT json_extract(e.value, '$.id') FROM te_sensor_catalog c, json_each(c.catalog_json) e
+                                  WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') = 'die')))), :start_c
       FROM rss
   - id: peak_below_stop
     spec_id: T3

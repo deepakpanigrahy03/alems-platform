@@ -19,6 +19,7 @@ import argparse
 def _args(argv):
     p = argparse.ArgumentParser(prog="alems show thermal")
     g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--all", action="store_true", help="every session with runs: one page each plus index.html (needs --out)")
     g.add_argument("--run", type=int)
     g.add_argument("--goal", type=int)
     g.add_argument("--session", type=int, help="thermal session id (te_session)")
@@ -29,6 +30,7 @@ def _args(argv):
     p.add_argument("--heatguard", help="heatguard output folder (format 1 files)")
     p.add_argument("--html", nargs="?", const="", default=None, help="HTML page (46.19 step 5)")
     p.add_argument("--theme", choices=["dark", "white"], default="dark")
+    p.add_argument("--out", help="folder for --all (pages and index.html)")
     p.add_argument("--public", action="store_true", help="first line without local paths (store name, schema, machine)")
     return p.parse_args(argv)
 
@@ -196,6 +198,44 @@ def _by_goal(acc, info, goal=None):
     Console().print(t)
 
 
+_LAST = {}          # what the last handle() computed, for the --all index (no second computation)
+
+
+def _board(a):
+    """--all: one page per session that has runs, then index.html linking them. Returns the exit code."""
+    import contextlib
+    import io
+    import os
+    from core.cli import cmd_validate as cv
+    from core.validation import thermal_laws as tl
+    from core.validation import thermal_show_html as page
+    if not a.out:
+        print("--all needs --out DIR")
+        return 2
+    os.makedirs(a.out, exist_ok=True)
+    store = cv._store(a.store)
+    conn = tl.open_ro(store)
+    sids = [r[0] for r in conn.execute("SELECT session_id FROM te_session WHERE workload_start_ns IS NOT NULL "
+                                       "AND end_ns IS NOT NULL ORDER BY session_id")]
+    rows = []
+    for sid in sids:
+        if not tl.runs_of_session(conn, sid):        # gap sessions between batches have no runs: no page
+            continue
+        name = "thermal_session_%s.html" % sid
+        sub = ["--session", str(sid), "--store", store, "--html", os.path.join(a.out, name), "--theme", a.theme]
+        sub += (["--public"] if a.public else []) + (["--heatguard", a.heatguard] if a.heatguard else [])
+        with contextlib.redirect_stdout(io.StringIO()):   # one page per session; the console stays quiet
+            handle(sub)
+        rows.append(dict(_LAST, page=name))
+        print("session %s: %s" % (sid, name))
+    plat_all = {i: p for r in rows for i, p in enumerate((r.get("plat") or {}).values())}   # every machine seen
+    header = public_line(conn, store, tl.load_catalog(a.catalog), plat_all) if a.public else store
+    with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as fh:
+        fh.write(page.render_index(rows, tl, a.theme, header))
+    print("index: %s (%d sessions)" % (os.path.join(a.out, "index.html"), len(rows)))
+    return 0
+
+
 def handle(argv):
     """Entry from cmd_show: returns the exit code."""
     from core.cli import cmd_validate as cv
@@ -203,6 +243,8 @@ def handle(argv):
     from core.validation import thermal_account as ta
     from core.validation import thermal_laws as tl
     a = _args(argv)
+    if a.all:
+        return _board(a)
     store = cv._store(a.store)
     conn = tl.open_ro(store)
     sid = _session(ta, conn, a)
@@ -259,6 +301,8 @@ def handle(argv):
         print()
         acc_rows, _ = ta.law_results(conn, tl, {sid: ids}, cache={sid: acc})
     cv._table(tl, results + acc_rows)
+    _LAST.clear()
+    _LAST.update(session=sid, acc=acc, info=info, plat=plat, results=results + acc_rows, runs=ids)
     for n in info["notes"]:
         print("note: %s" % n)
     print("not recorded: room temperature, fan speed, component temperatures"
