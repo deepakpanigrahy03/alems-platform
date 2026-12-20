@@ -353,7 +353,8 @@ def render(d, theme="dark"):
     peaks = [r["peak"] for r in runs if r["peak"] is not None]
     run_stops = [r["stop"] for r in runs if r["stop"] is not None]
     stop = min(run_stops) if run_stops else d["levels"].get("stop_c")    # the runs' own level (heatguard or profile)
-    thr = sum((r["throttle_ns"] or 0) for r in runs) / 1e9
+    measured = [r["throttle_ns"] for r in runs if r["throttle_ns"] is not None]
+    thr = sum(measured) / 1e9 if measured else None          # no NVIDIA counters: not measured, never 0 (MIC-1)
     k = []
     if acc is not None:
         k += [_kpi("exposure TEG", _n(acc.exposure, "%.1f") + " eq s", "positive part %s" % _n(acc.exposure_pos, "%.1f")),
@@ -368,7 +369,9 @@ def render(d, theme="dark"):
                "headroom %s C to stop" % _n(None if not peaks or stop is None else stop - max(peaks)),
                "bad" if peaks and stop is not None and max(peaks) > stop else
                ("warn" if peaks and stop is not None and stop - max(peaks) < 5 else "ok")),
-          _kpi("GPU throttle", "%.3f s" % thr, "NVML reason counters", "bad" if thr else "ok")]
+          _kpi("GPU throttle", _n(thr, "%.3f") + (" s" if thr is not None else ""),
+               "NVML reason counters" if thr is not None else "no NVIDIA counters on this machine",
+               "bad" if thr else ("ok" if thr is not None else ""))]
     if acc is not None:
         k.append(_kpi("time above 85 C", "%.0f s" % acc.above_s.get("85", 0), "92 C: %.0f s" % acc.above_s.get("92", 0),
                       "bad" if acc.above_s.get("85", 0) >= 1 else "ok"))
@@ -423,9 +426,41 @@ def render(d, theme="dark"):
     b.append(box("Trust per run", "", _table(
         ("run", "start C", "peak C", "stop C", "headroom C", "throttle s", "min clock MHz", "min margin C", "levels"),
         [(r["run"], _n(r["start"]), _n(r["peak"]), _n(r["stop"]), _n(None if r["peak"] is None or r["stop"] is None else r["stop"] - r["peak"]),
-          "%.3f" % ((r["throttle_ns"] or 0) / 1e9), _n(r["clock"], "%.0f"), _n(r["margin"], "%.0f"), _e(r["levels"])) for r in runs])))
+          _n(None if r["throttle_ns"] is None else r["throttle_ns"] / 1e9, "%.3f"), _n(r["clock"], "%.0f"), _n(r["margin"], "%.0f"), _e(r["levels"])) for r in runs])))
     b.append(box("Laws", "Trust laws from config/thermal_laws.yaml; accounting laws from HeatSpan.", laws(d["results"], tl)))
     notes = ["platform %s" % x for x in d.get("platforms", [])] + list(info.get("notes", [])) + d.get("extra_notes", [])
     b.append("<p style='opacity:.7;font-size:12px'>%s</p>" % "<br>".join(_e(n) for n in notes))
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>%s</title><style>%s%s%s</style></head>"
             "<body>%s</body></html>" % (_e(title), theme_css, CSS, EXTRA_CSS, "".join(b)))
+
+
+def _index_row(r, tl):
+    """One index row: who and what ran, the heat cost, the peak, and how many law rows fail."""
+    acc, info, sm = r["acc"], r["info"], (r["info"] or {}).get("summary") or {}
+    labels = sorted({p["label"] for p in (r.get("plat") or {}).values()}) or ["n/a"]
+    models = ", ".join(m or "n/a" for m, _, _ in sm.get("models", [])) or "n/a"
+    peaks = [l for law, rows, _ in r["results"] if law["id"] == "peak_below_stop" for _, l, _, _, _ in rows or [] if l is not None]
+    fails = sum(tl.summary(law, rows)[2] for law, rows, err in r["results"] if rows and not err)
+    g = lambda name, f="%.2f": _n(getattr(acc, name, None), f) if acc is not None else "n/a"
+    return ("<a href='%s'>%s</a>" % (_e(r["page"]), _e(r["session"])), _e(", ".join(labels)), _e(models),
+            "%.0f" % (sm.get("recorded_s", 0) / 60), sm.get("goals", 0), sm.get("completed", 0), sm.get("correct", 0),
+            sm.get("failed_midway", 0), sm.get("retries", 0), g("exposure", "%.1f"), g("cycling"), g("tesg_session", "%.1f"),
+            g("tcsg_session"), _n(max(peaks) if peaks else None), "n/a" if acc is None else "%.0f" % acc.above_s.get("85", 0),
+            "<span style='color:%s'>%d</span>" % (BAD if fails else OK, fails))
+
+
+def render_index(rows, tl, theme="dark", header=""):
+    """index.html for alems show thermal --all: one row per session, linked to its page."""
+    try:
+        from core.validation.energy_show_html import CSS, THEMES
+        theme_css = THEMES.get(theme, THEMES["dark"])
+    except Exception:            # the index still renders without the energy module
+        CSS, theme_css = "body{font:13px system-ui;padding:24px}", ""
+    head = ("session", "machine", "model", "min", "goals", "completed", "correct", "failed midway", "retries",
+            "TEG eq s", "TCG", "TESG", "TCSG", "peak C", "s >85 C", "law rows failing")
+    body = ("<h1>Thermal sessions</h1><p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s · %d sessions"
+            "</p><div class='th-box'>%s</div><p style='opacity:.7;font-size:12px'>TEG exposure, TCG cycling (HeatSpan), TESG and "
+            "TCSG per successful goal; peak is the hottest reading inside runs; open a session for its laws and charts.</p>" % (
+                _e(header), len(rows), _table(head, [_index_row(r, tl) for r in rows])))
+    return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Thermal sessions</title><style>%s%s%s</style></head>"
+            "<body>%s</body></html>" % (theme_css, CSS, EXTRA_CSS, body))
