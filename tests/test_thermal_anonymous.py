@@ -41,3 +41,16 @@ def test_no_private_name_on_public_pages():
                 if str(p.relative_to(src)) not in private and "/compliance/" not in "/" + str(p.relative_to(src))
                 and "heatguard" in p.read_text(errors="ignore").lower()]
         assert not hits, hits
+
+def test_page_code_has_no_private_name():
+        """No string the HTML page code can print names the external watchdog (pages are public)."""
+        import pathlib
+        import re
+        root = pathlib.Path(__file__).resolve().parents[1]
+        quoted = re.compile(r"[\"'][^\"'\n]*heatguard[^\"'\n]*[\"']", re.I)
+        hits = []
+        for rel in ("core/validation/thermal_show_html.py", "core/cli/show_thermal_page.py"):
+                for n, line in enumerate((root / rel).read_text().splitlines(), 1):
+                        if not line.lstrip().startswith("#") and quoted.search(line.split("  #")[0]):
+                                hits.append("%s:%d" % (rel, n))
+        assert not hits, hits
