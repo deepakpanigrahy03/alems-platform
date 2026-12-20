@@ -50,7 +50,7 @@ def _facts(conn, goal_id):
     """(completed, pass_fail, score, current criterion, current value) of one goal; None if absent."""
     row = conn.execute(
         "SELECT e.winning_run_id, a.pass_fail, a.normalized_score, e.success_criterion, e.success_assessed "
-        "FROM goal_execution e LEFT JOIN goal_attempt a ON a.goal_id = e.goal_id AND a.is_winning = 1 "
+        "FROM goal_execution e LEFT JOIN v_goal_attempt a ON a.goal_id = e.goal_id AND a.is_winning = 1 "
         "WHERE e.goal_id = ?", (goal_id,)).fetchone()
     if row is None:
         return None

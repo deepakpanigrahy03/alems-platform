@@ -85,6 +85,15 @@ class Sequencer:
                 logger.warning("sequencer: ALEMS_RESUME_REASON ignored (%s)", exc)
         for aid in self.store.running_attempts(session_id):
             self.store.finish_attempt(aid, "interrupted", reason)
+        # 46.18: goal attempts cut off with the worker are aborted, never failures.
+        from core.execution.attempt_abort import abort_running_attempts, reason_from, store_connection
+        _gconn = store_connection(self.store)
+        if _gconn is None:
+            logger.warning("sequencer: no store connection; interrupted goal attempts left running")
+        else:
+            _n = abort_running_attempts(_gconn, reason_from(reason))
+            if _n:
+                logger.warning("sequencer: %d interrupted goal attempt(s) marked aborted (%s)", _n, reason_from(reason))
         return self._dispatch(session_id, plan, self.store.pending_steps(session_id))
 
     def _dispatch(self, sid, plan, steps):

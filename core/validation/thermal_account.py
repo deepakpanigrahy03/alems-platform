@@ -33,7 +33,7 @@ def session_of_run(conn, run_id):
 
 
 def session_of_goal(conn, goal_id):
-    r = conn.execute("SELECT run_id FROM goal_attempt WHERE goal_id = ? AND run_id IS NOT NULL ORDER BY attempt_number "
+    r = conn.execute("SELECT run_id FROM v_goal_attempt WHERE goal_id = ? AND run_id IS NOT NULL ORDER BY attempt_number "
                      "LIMIT 1", (goal_id,)).fetchone()
     return session_of_run(conn, r[0]) if r else None
 
@@ -256,7 +256,7 @@ def windows(conn, session_id, run_ids):
     unscored = set(tl.load_catalog().get("unscored_failure_causes") or [])
     extra = ", %s" % ", ".join(c if c in cols else "NULL" for c in ("failure_type", "failure_cause", "completed"))
     q = ("SELECT goal_id, attempt_id, run_id, attempt_number, is_winning, outcome, started_at_ns, finished_at_ns%s "
-         "FROM goal_attempt WHERE run_id IN (%s) ORDER BY started_at_ns" % (extra + (", verified_correct" if has_vc else ""),
+         "FROM v_goal_attempt WHERE run_id IN (%s) ORDER BY started_at_ns" % (extra + (", verified_correct" if has_vc else ""),
                                                                              ",".join("?" * len(run_ids))))
     goals = {}
     out = []

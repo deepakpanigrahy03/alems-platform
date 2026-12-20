@@ -209,7 +209,7 @@ def _fetch_run(conn, run_id):
         LEFT JOIN experiments e ON e.exp_id=r.exp_id
         LEFT JOIN energy_attribution ea ON ea.run_id=r.run_id
         LEFT JOIN goal_execution ge ON COALESCE(ge.winning_run_id, ge.first_run_id)=r.run_id
-        LEFT JOIN goal_attempt ga ON ga.goal_id=ge.goal_id
+        LEFT JOIN v_goal_attempt ga ON ga.goal_id=ge.goal_id
         WHERE r.run_id=?
         GROUP BY r.run_id
     """, (run_id,)).fetchone()

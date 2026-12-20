@@ -487,10 +487,15 @@ CREATE TABLE IF NOT EXISTS goal_attempt (
     task_dynamic_uj         INTEGER,  -- runs.dynamic_energy_uj
     wall_energy_uj          INTEGER,  -- runs.wall_energy_uj
     wall_dynamic_uj         INTEGER,  -- runs.wall_dynamic_uj
+    -- 46.18 v151: set when the attempt was interrupted and never finished;
+    -- outcome and run_id carry no meaning then. Analysis reads v_goal_attempt.
+    abort_reason TEXT CHECK(abort_reason IS NULL OR abort_reason IN ('heat_stop','sensor_loss','crash','killed')),
     UNIQUE(goal_id, attempt_number),
     FOREIGN KEY (goal_id) REFERENCES goal_execution(goal_id),
     FOREIGN KEY (run_id)  REFERENCES runs(run_id)
 );
+-- 46.18 v152: single exclusion point, goal_attempt without aborted attempts
+CREATE VIEW IF NOT EXISTS v_goal_attempt AS SELECT * FROM goal_attempt WHERE abort_reason IS NULL;
 CREATE INDEX IF NOT EXISTS idx_goal_attempt_goal_id         ON goal_attempt(goal_id);
 CREATE INDEX IF NOT EXISTS idx_goal_attempt_run_id          ON goal_attempt(run_id);
 CREATE INDEX IF NOT EXISTS idx_goal_attempt_outcome         ON goal_attempt(outcome);
@@ -2709,7 +2714,7 @@ WHERE
 CREATE VIEW IF NOT EXISTS v_runs_goal AS
 SELECT r.*, ga.goal_id, ga.attempt_id, ga.attempt_number, ga.outcome, ga.is_winning
 FROM runs r
-LEFT JOIN goal_attempt ga ON ga.run_id = r.run_id;
+LEFT JOIN v_goal_attempt ga ON ga.run_id = r.run_id;
 """
  
 CREATE_V_RUNS_UNFILTERED = """
@@ -3661,13 +3666,13 @@ SELECT
     AVG(he.wasted_energy_uj_real) / 1e6  AS avg_wasted_j,
     ge.workflow_type,
     EXISTS (
-        SELECT 1 FROM goal_attempt ga2
+        SELECT 1 FROM v_goal_attempt ga2
         WHERE ga2.goal_id = he.goal_id
           AND ga2.attempt_number > ga.attempt_number
           AND ga2.outcome = 'success'
     )                           AS corrected_by_retry
 FROM hallucination_events he
-JOIN goal_attempt ga   ON he.attempt_id = ga.attempt_id
+JOIN v_goal_attempt ga   ON he.attempt_id = ga.attempt_id
 JOIN goal_execution ge ON he.goal_id = ge.goal_id
 GROUP BY he.hallucination_type, ge.workflow_type
  
@@ -3683,7 +3688,7 @@ SELECT
     ge.workflow_type,
     0                           AS corrected_by_retry
 FROM tool_failure_events tfe
-JOIN goal_attempt ga   ON tfe.attempt_id = ga.attempt_id
+JOIN v_goal_attempt ga   ON tfe.attempt_id = ga.attempt_id
 JOIN goal_execution ge ON tfe.goal_id = ge.goal_id
 GROUP BY tfe.failure_type, ge.workflow_type;
 """
@@ -3716,7 +3721,7 @@ SELECT
     END                            AS energy_per_quality_point_uj,
     e.experiment_type
 FROM output_quality oq
-JOIN goal_attempt ga   ON oq.attempt_id = ga.attempt_id
+JOIN v_goal_attempt ga   ON oq.attempt_id = ga.attempt_id
 JOIN goal_execution ge ON oq.goal_id = ge.goal_id
 JOIN experiments e     ON ge.exp_id = e.exp_id
 WHERE oq.score_method != 'needs_review'
@@ -4268,8 +4273,8 @@ FROM safety_guard_events e WHERE e.event_type = 'rest_wait';
 CREATE_V_INTER_GOAL_WINDOWS = """
 CREATE VIEW IF NOT EXISTS v_inter_goal_windows AS
 SELECT g.exp_id, g.previous_goal_id, g.goal_id,
-       (SELECT MAX(a.finished_at_ns) FROM goal_attempt a WHERE a.goal_id = g.previous_goal_id) AS gap_start_ns,
-       (SELECT MIN(a.started_at_ns) FROM goal_attempt a WHERE a.goal_id = g.goal_id) AS gap_end_ns,
+       (SELECT MAX(a.finished_at_ns) FROM v_goal_attempt a WHERE a.goal_id = g.previous_goal_id) AS gap_start_ns,
+       (SELECT MIN(a.started_at_ns) FROM v_goal_attempt a WHERE a.goal_id = g.goal_id) AS gap_end_ns,
        g.inter_goal_pause_s, g.pre_goal_idle_temp_c
 FROM goal_execution g WHERE g.previous_goal_id IS NOT NULL;
 """

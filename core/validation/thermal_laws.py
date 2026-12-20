@@ -53,7 +53,7 @@ def runs_of_session(conn, session_id):
 
 def runs_of_goal(conn, goal_id):
     """Run ids of every attempt of the goal, in attempt order."""
-    q = "SELECT run_id FROM goal_attempt WHERE goal_id = ? AND run_id IS NOT NULL ORDER BY attempt_number, attempt_id"
+    q = "SELECT run_id FROM v_goal_attempt WHERE goal_id = ? AND run_id IS NOT NULL ORDER BY attempt_number, attempt_id"
     return [r[0] for r in conn.execute(q, (goal_id,))]
 
 

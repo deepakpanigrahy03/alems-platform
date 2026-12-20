@@ -64,7 +64,7 @@ def select_runs(conn, run=None, goal=None, since=None, last=20):
     if run is not None:
         return [run]
     if goal is not None:
-        sql, args = "SELECT DISTINCT run_id FROM goal_attempt WHERE goal_id = ? AND run_id > 0", (goal,)
+        sql, args = "SELECT DISTINCT run_id FROM v_goal_attempt WHERE goal_id = ? AND run_id > 0", (goal,)
     elif since:
         sql, args = "SELECT run_id FROM runs WHERE datetime(start_time_ns / 1e9, 'unixepoch', 'localtime') >= ?", (since,)
     else:

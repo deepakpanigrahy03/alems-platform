@@ -31,7 +31,7 @@ ENGINE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = ENGINE_ROOT / "config" / "rescore_judge.yaml"
 JSON_RE = re.compile(r"\{.*\}", re.S)
 SQL_GOALS = ("SELECT g.goal_id, g.task_id, g.winning_run_id, g.success_assessed_by, e.model_name, g.workflow_type, "
-             "(SELECT COUNT(DISTINCT a.goal_id) FROM goal_attempt a WHERE a.run_id = g.winning_run_id) shared "
+             "(SELECT COUNT(DISTINCT a.goal_id) FROM v_goal_attempt a WHERE a.run_id = g.winning_run_id) shared "
              "FROM goal_execution g JOIN experiments e ON e.exp_id = g.exp_id ORDER BY g.goal_id")
 SQL_TOOLS = ("SELECT oe.tool_name, oe.tool_success, oe.tool_result_rows FROM orchestration_events oe "
              "WHERE oe.run_id = ? AND oe.event_type = 'tool_call' ORDER BY oe.start_time_ns")

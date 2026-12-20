@@ -21,8 +21,8 @@ VERIFIER_TYPES = ("bfcl_state", "code_exec", "code_or_formula", "fixture_check",
 # 46.18c2d: a linear attempt is one model call without tools, so a tool calling verifier does not apply to it
 NOT_FOR_LINEAR = ("bfcl_state", "fixture_check", "grounded_check")   # 46.18c3: tool tasks too
 SQL_GOAL = ("SELECT e.goal_id, e.task_id, e.winning_run_id, "
-            "COALESCE((SELECT a.attempt_id FROM goal_attempt a WHERE a.goal_id = e.goal_id AND a.is_winning = 1 LIMIT 1), "
-            "(SELECT a.attempt_id FROM goal_attempt a WHERE a.goal_id = e.goal_id ORDER BY a.attempt_number DESC LIMIT 1)) "
+            "COALESCE((SELECT a.attempt_id FROM v_goal_attempt a WHERE a.goal_id = e.goal_id AND a.is_winning = 1 LIMIT 1), "
+            "(SELECT a.attempt_id FROM v_goal_attempt a WHERE a.goal_id = e.goal_id ORDER BY a.attempt_number DESC LIMIT 1)) "
             ", e.workflow_type FROM goal_execution e WHERE e.goal_id = ?")
 
 

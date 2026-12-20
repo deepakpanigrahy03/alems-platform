@@ -17,12 +17,12 @@ Zero code changes.
 Attribution paths (per SPEC Section 3, P5 enforcement):
   tool_failure_events:
     Path A (preferred): orchestration_event_id → orchestration_events.attributed_energy_uj
-    Path B (fallback):  attempt_id → goal_attempt.energy_uj
+    Path B (fallback):  attempt_id → v_goal_attempt.energy_uj
 
   hallucination_events:
     Path A (preferred): wasted_energy_uj_real if non-NULL and > 0
     Path B:             orchestration_event_id → orchestration_events.attributed_energy_uj
-    Path C (fallback):  attempt_id → goal_attempt.energy_uj
+    Path C (fallback):  attempt_id → v_goal_attempt.energy_uj
 
 Fan-out prevention: all joins go through attempt_id (one-to-one with
 tool_failure_events). Joining through run_id or goal_id without attempt_id
@@ -71,7 +71,7 @@ def check_fanout_invariant(conn: sqlite3.Connection) -> bool:
     rows = conn.execute("""
         SELECT tfe.failure_id, COUNT(*) AS join_count
         FROM tool_failure_events tfe
-        JOIN goal_attempt ga ON tfe.attempt_id = ga.attempt_id
+        JOIN v_goal_attempt ga ON tfe.attempt_id = ga.attempt_id
         GROUP BY tfe.failure_id
         HAVING join_count > 1
     """).fetchall()
@@ -137,7 +137,7 @@ def _fetch_tool_failure_rows(
       experiments.group_id
         → experiments.exp_id
         → runs.exp_id
-        → goal_attempt.run_id
+        → v_goal_attempt.run_id
         → tool_failure_events.attempt_id
 
     Returns list of dicts: failure_id, failure_type, energy_uj, attempt_id,
@@ -159,7 +159,7 @@ def _fetch_tool_failure_rows(
                 ELSE 'path_b'
             END AS attribution_path
         FROM tool_failure_events tfe
-        JOIN goal_attempt ga
+        JOIN v_goal_attempt ga
             ON tfe.attempt_id = ga.attempt_id
         JOIN runs r
             ON ga.run_id = r.run_id
@@ -191,7 +191,7 @@ def _fetch_hallucination_rows(
 
     Path A: wasted_energy_uj_real (direct measured waste).
     Path B: orchestration_event_id → attributed_energy_uj.
-    Path C: attempt_id → goal_attempt.energy_uj (full attempt cost).
+    Path C: attempt_id → v_goal_attempt.energy_uj (full attempt cost).
 
     Uses hallucination_type as the failure_type_id for grouping.
     """
@@ -217,7 +217,7 @@ def _fetch_hallucination_rows(
                 ELSE 'path_c'
             END                                     AS attribution_path
         FROM hallucination_events he
-        JOIN goal_attempt ga
+        JOIN v_goal_attempt ga
             ON he.attempt_id = ga.attempt_id
         JOIN runs r
             ON ga.run_id = r.run_id
@@ -246,7 +246,7 @@ def _build_success_index(conn: sqlite3.Connection, goal_ids: list[int]) -> set[t
 
     Recovery success definition (SPEC 4.1):
       EXISTS (
-        SELECT 1 FROM goal_attempt ga2
+        SELECT 1 FROM v_goal_attempt ga2
         WHERE ga2.goal_id = ga.goal_id
           AND ga2.attempt_number = ga.attempt_number + 1
           AND ga2.outcome = 'success'
@@ -258,10 +258,10 @@ def _build_success_index(conn: sqlite3.Connection, goal_ids: list[int]) -> set[t
     placeholders = ",".join("?" * len(goal_ids))
     rows = conn.execute(f"""
         SELECT ga.goal_id, ga.attempt_number
-        FROM goal_attempt ga
+        FROM v_goal_attempt ga
         WHERE ga.goal_id IN ({placeholders})
           AND EXISTS (
-              SELECT 1 FROM goal_attempt ga2
+              SELECT 1 FROM v_goal_attempt ga2
               WHERE ga2.goal_id = ga.goal_id
                 AND ga2.attempt_number = ga.attempt_number + 1
                 AND ga2.outcome = 'success'

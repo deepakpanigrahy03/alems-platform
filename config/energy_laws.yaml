@@ -252,19 +252,19 @@ laws:
     unit: uJ
     sql: |
       SELECT g.attempt_id, g.energy_uj, r.attributed_energy_uj
-      FROM goal_attempt g JOIN sel ON sel.run_id = g.run_id JOIN runs r ON r.run_id = g.run_id
+      FROM v_goal_attempt g JOIN sel ON sel.run_id = g.run_id JOIN runs r ON r.run_id = g.run_id
   - id: G2
     plan: 17
     group: goal
     rule: "attempt GPU = run GPU dynamic"
-    name: Attempt GPU energy is its run's GPU dynamic (schema.py goal_attempt.gpu_energy_uj)
+    name: Attempt GPU energy is its run's GPU dynamic (schema.py v_goal_attempt.gpu_energy_uj)
     scope: attempt
     op: "="
     tolerance: 1
     unit: uJ
     sql: |
       SELECT g.attempt_id, g.gpu_energy_uj, r.gpu_dynamic_energy_uj
-      FROM goal_attempt g JOIN sel ON sel.run_id = g.run_id JOIN runs r ON r.run_id = g.run_id
+      FROM v_goal_attempt g JOIN sel ON sel.run_id = g.run_id JOIN runs r ON r.run_id = g.run_id
   - id: G3
     plan: 18
     group: goal
@@ -276,10 +276,10 @@ laws:
     unit: uJ
     sql: |
       SELECT e.goal_id, e.total_energy_uj,
-             (SELECT SUM(g.energy_uj) FROM (SELECT DISTINCT run_id, energy_uj FROM goal_attempt
+             (SELECT SUM(g.energy_uj) FROM (SELECT DISTINCT run_id, energy_uj FROM v_goal_attempt
                                             WHERE goal_id = e.goal_id AND run_id > 0) g)
       FROM goal_execution e
-      WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+      WHERE e.goal_id IN (SELECT goal_id FROM v_goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
   - id: G4
     plan: 18
     group: goal
@@ -292,9 +292,9 @@ laws:
     sql: |
       SELECT e.goal_id, e.gpu_total_energy_uj,
              (SELECT SUM(r.gpu_total_energy_uj) FROM runs r
-              WHERE r.run_id IN (SELECT DISTINCT run_id FROM goal_attempt WHERE goal_id = e.goal_id AND run_id > 0))
+              WHERE r.run_id IN (SELECT DISTINCT run_id FROM v_goal_attempt WHERE goal_id = e.goal_id AND run_id > 0))
       FROM goal_execution e
-      WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+      WHERE e.goal_id IN (SELECT goal_id FROM v_goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
   - id: G5
     plan: new
     group: goal
@@ -306,7 +306,7 @@ laws:
     unit: uJ
     sql: |
       SELECT g.attempt_id, g.task_energy_uj, r.pkg_energy_uj
-      FROM goal_attempt g JOIN sel ON sel.run_id = g.run_id JOIN runs r ON r.run_id = g.run_id
+      FROM v_goal_attempt g JOIN sel ON sel.run_id = g.run_id JOIN runs r ON r.run_id = g.run_id
   - id: G6
     plan: new
     group: goal
@@ -319,9 +319,9 @@ laws:
     sql: |
       SELECT e.goal_id, e.task_energy_uj,
              (SELECT SUM(r.pkg_energy_uj) FROM runs r
-              WHERE r.run_id IN (SELECT DISTINCT run_id FROM goal_attempt WHERE goal_id = e.goal_id AND run_id > 0))
+              WHERE r.run_id IN (SELECT DISTINCT run_id FROM v_goal_attempt WHERE goal_id = e.goal_id AND run_id > 0))
       FROM goal_execution e
-      WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+      WHERE e.goal_id IN (SELECT goal_id FROM v_goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
   - id: G7
     plan: new
     group: goal
@@ -334,7 +334,7 @@ laws:
     sql: |
       SELECT e.goal_id, e.task_energy_uj, e.task_energy_successful_uj + e.task_energy_overhead_uj
       FROM goal_execution e
-      WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+      WHERE e.goal_id IN (SELECT goal_id FROM v_goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
   - id: G8
     plan: new
     group: goal
@@ -347,7 +347,7 @@ laws:
     sql: |
       SELECT e.goal_id, CASE WHEN e.success_assessed = 1 AND e.winning_run_id IS NULL THEN 1 ELSE 0 END, 0
       FROM goal_execution e
-      WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+      WHERE e.goal_id IN (SELECT goal_id FROM v_goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
   - id: G9
     plan: new
     group: goal
@@ -360,7 +360,7 @@ laws:
     sql: |
       SELECT e.goal_id, CASE WHEN e.success_assessed IS NOT NULL AND (e.success_criterion IS NULL OR e.success_assessed_by IS NULL) THEN 1 ELSE 0 END, 0
       FROM goal_execution e
-      WHERE e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+      WHERE e.goal_id IN (SELECT goal_id FROM v_goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
   - id: G10
     plan: new
     group: goal
@@ -374,7 +374,7 @@ laws:
       SELECT 'selection', COUNT(DISTINCT e.success_criterion), 1
       FROM goal_execution e
       WHERE e.success_assessed IS NOT NULL
-        AND e.goal_id IN (SELECT goal_id FROM goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
+        AND e.goal_id IN (SELECT goal_id FROM v_goal_attempt WHERE run_id IN (SELECT run_id FROM sel))
   - id: C1
     plan: new
     group: completeness
