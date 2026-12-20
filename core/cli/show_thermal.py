@@ -18,17 +18,20 @@ import os
 
 
 def _args(argv):
-    p = argparse.ArgumentParser(prog="alems show thermal")
+    p = argparse.ArgumentParser(
+        prog="alems show thermal",
+        description="Thermal report at one level. --goal N: GOAL LEVEL, that goal only (signature, swings, attempts, its trust laws, one line of session context). --session N: SESSION LEVEL, every goal of the session. --run N: the session level of the session that holds the run.",
+        epilog="examples: alems show thermal --goal 3009 · alems show thermal --session 447 --html · alems show thermal --session 447 --export DIR (goals.csv, temps.csv, windows.csv)")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--board", help="leaderboard folder: one sub folder per machine from --all; writes its index.html")
     g.add_argument("--all", action="store_true", help="every session with runs: one page each plus index.html (needs --out)")
-    g.add_argument("--run", type=int)
-    g.add_argument("--goal", type=int)
-    g.add_argument("--session", type=int, help="thermal session id (te_session)")
+    g.add_argument("--run", type=int, help="session level of the session holding this run")
+    g.add_argument("--goal", type=int, help="GOAL LEVEL: this goal only (goal_execution id)")
+    g.add_argument("--session", type=int, help="SESSION LEVEL: every goal of this thermal session (te_session id)")
     p.add_argument("--store", help="store path (default: the resolved store, as for alems run)")
     p.add_argument("--catalog", help="law catalog (default: config/thermal_laws.yaml)")
     p.add_argument("--view", choices=["goal", "attempt"], default="goal", help="windows that own time (default goal)")
-    p.add_argument("--export", help="write temps.csv and windows.csv for `heatspan report` (parity)")
+    p.add_argument("--export", help="write temps.csv and windows.csv for `heatspan report` (parity), and goals.csv (one row per goal)")
     p.add_argument("--heatguard", help="heatguard output folder (format 1 files)")
     p.add_argument("--html", nargs="?", const="", default=None, help="HTML page (46.19 step 5)")
     p.add_argument("--theme", choices=["dark", "white"], default="dark")
@@ -201,8 +204,116 @@ def _by_goal(acc, info, goal=None):
         name = ta_label(w, attrs.get(w.id, {}))
         t.add_row(name if w.kind == "goal" else "  " + name, out, _n(w.start_c), _n(w.peak_c), _n(w.rise_c),
                   _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated, "%.3f" % w.cycling_allocated,
-                  "%.0f" % w.above_s.get("85", 0.0), "%.0f" % w.above_s.get("92", 0.0), _n(w.coverage, "%.2f"), w.reason)
+                  "%.1f" % w.above_s.get("85", 0.0), "%.1f" % w.above_s.get("92", 0.0), _n(w.coverage, "%.2f"), w.reason)
     Console().print(t)
+
+
+def _kv(title, pairs):
+    """Two column table of (name, value)."""
+    from rich.console import Console
+    from rich.table import Table
+    t = Table(title=title, box=None, header_style="bold", pad_edge=False, show_header=False)
+    t.add_column("name", justify="left")
+    t.add_column("value", justify="right")
+    for k, v in pairs:
+        t.add_row(k, v)
+    Console().print(t)
+
+
+def _swings(info, g, v):
+    """Table of the cycles HeatSpan counts on the goal window alone (weight > 0); their sum must equal TCG alone."""
+    import heatspan
+    from rich.console import Console
+    from rich.table import Table
+    sl = info["trace"].slice_time(g.start, g.end)
+    cyc = [c for c in heatspan.rainflow(sl) if c.weight > 0]
+    t = Table(title="swings counted in TCG (goal alone; HeatSpan rainflow)", box=None, header_style="bold", pad_edge=False)
+    for h in ("from s", "to s", "low C", "high C", "range C", "count", "weight"):
+        t.add_column(h, justify="right")
+    for c in sorted(cyc, key=lambda c: sl.t[c.legs[0].i0]):
+        lo, hi = min(l.lo for l in c.legs), max(l.hi for l in c.legs)
+        t.add_row("%.1f" % (sl.t[c.legs[0].i0] - g.start), "%.1f" % (sl.t[c.legs[-1].i1] - g.start),
+                  "%.1f" % lo, "%.1f" % hi, "%.1f" % c.range_c, "%g" % c.n, "%.3f" % c.weight)
+    Console().print(t)
+    total = sum(c.weight for c in cyc)
+    print("sum of weights %.3f · TCG goal alone %.3f · %s" % (
+        total, v.cycling_isolated, "match" if abs(total - v.cycling_isolated) <= 1e-6 else "MISMATCH"))
+
+
+def _goal_trust(results, runs):
+    """One line per law: its verdicts on the goal's runs only."""
+    print("trust (laws on this goal's runs %s)" % ", ".join(map(str, sorted(runs))))
+    for law, rows, err in results:
+        st = [r[3] for r in rows or [] if r[0] in runs]
+        if err:
+            print("  %-28s error: %s" % (law["id"], err))
+        elif st:
+            print("  %-28s %s" % (law["id"], ", ".join("%s %d" % (s, st.count(s)) for s in sorted(set(map(str, st))))))
+
+
+def _goal_level(a, ta, acc, info, results, sid):
+    """--goal N: the goal level report only, then one line of session context. Returns the exit code."""
+    print()
+    if acc is None:
+        print("heat cost: " + ta.MISSING)
+        return 1
+    gid = "goal:%s" % a.goal
+    wins = {w.id: w for w in info["windows"]}
+    vals = {w.id: w for w in acc.windows}
+    g, v = wins.get(gid), vals.get(gid)
+    if g is None or v is None:
+        print("goal %s has no window in session %s" % (a.goal, sid))
+        return 2
+    at = g.attrs or {}
+    verdict = {True: "correct", False: "wrong", None: "not judged"}[g.success]
+    print("GOAL %s · %s · %s / %s · %s" % (a.goal, at.get("task"), at.get("category"), at.get("goal_type"),
+                                           at.get("difficulty")))
+    print("model %s · engine %s · attempts %s · completed %s · verified %s" % (
+        at.get("model"), at.get("provider"), at.get("attempts"), "yes" if at.get("completed") else "no", verdict))
+    print()
+    pair = (info.get("zv") or {}).get(gid)
+    goals = sorted((w for w in info["windows"] if w.kind == "goal"), key=lambda w: w.start)
+    k = [w.id for w in goals].index(gid)
+    prev = goals[k - 1] if k else None
+    pv = vals.get(prev.id) if prev else None
+    _kv("thermal signature", [
+        ("length s", "%.1f" % (g.end - g.start)), ("start C", _n(v.start_c)), ("peak C", _n(v.peak_c)),
+        ("rise C", _n(v.rise_c)), ("heating rate C/s (largest 5 s rise / 5)", _n(v.heat_rate_c_s, "%.2f")),
+        ("time to peak s", _n(v.time_to_peak_s)), ("time above 85 C s", _n(v.above_s.get("85"))),
+        ("time above 92 C s", _n(v.above_s.get("92"))),
+        ("TEG eq s (baseline %s C)" % _n(info.get("baseline_c")), _n(v.exposure, "%.2f")),
+        ("TCG eq cycles, goal alone", "%.3f" % v.cycling_isolated),
+        ("TCG eq cycles, allocated", "%.3f" % v.cycling_allocated),
+        ("Z (baseline free)", "n/a" if not pair else "%.6f" % pair[0]),
+        ("V valid s", "n/a" if not pair else "%.3f" % pair[1]),
+        ("recovery fall C (60 s after)", _n(v.recovery_fall_c)), ("coverage", _n(v.coverage, "%.2f"))])
+    print()
+    _kv("context", [
+        ("previous goal", prev.id.split(":", 1)[1] if prev else "none (first goal of the session)"),
+        ("previous peak C", _n(pv.peak_c) if pv else "n/a"),
+        ("previous length s", "%.1f" % (prev.end - prev.start) if prev else "n/a"),
+        ("pause before this goal s", "%.1f" % (g.start - prev.end) if prev else "n/a"),
+        ("loaded idle C (shown only)", _n(info.get("loaded_idle_c"))),
+        ("baseline", "%s C, %s" % (_n(info.get("baseline_c")), info.get("baseline_source")))])
+    print()
+    if info.get("trace") is not None:
+        _swings(info, g, v)
+        print()
+    _by_goal(acc, info, a.goal)
+    print()
+    runs = {w.attrs.get("run_id") for w in info["windows"] if w.kind == "attempt" and w.parent == gid and w.attrs}
+    _goal_trust(results, runs - {None})
+    print()
+    peaks = sorted((vals[w.id].peak_c for w in goals if vals.get(w.id) and vals[w.id].peak_c is not None), reverse=True)
+    share = lambda x, tot: "n/a" if x is None or not tot else "%.1f %%" % (100.0 * x / tot)
+    print("in session %s: %s of its TEG, %s of its allocated goal TCG, peak rank %s of %d goals · session TESG %s, TCSG %s" % (
+        sid, share(v.exposure, acc.exposure), share(v.cycling_allocated, acc.cycling_goals_allocated),
+        peaks.index(v.peak_c) + 1 if v.peak_c in peaks else "n/a", len(goals),
+        _n(acc.tesg_session, "%.2f"), _n(acc.tcsg_session, "%.3f")))
+    for n in info["notes"]:
+        print("note: %s" % n)
+    print("session level: alems show thermal --session %s" % sid)
+    return 0
 
 
 _LAST = {}          # what the last handle() computed, for the --all index (no second computation)
@@ -304,6 +415,8 @@ def handle(argv):
           ", ".join("%s %s" % kv for kv in sorted(acc.methods.items()))))
     print("baseline: %s (%s)" % (_n(info["baseline_c"]), info["baseline_source"]))
     print("zones %s" % ",".join(map(str, info["zones"])))
+    if a.goal is not None:
+        return _goal_level(a, ta, acc, info, results, sid)
     hg = heatguard_levels(results, a.heatguard, tl, rw) if a.heatguard else None
     print()
     if info.get("summary"):
@@ -340,6 +453,7 @@ def handle(argv):
           + ("" if a.heatguard else ", heatguard files (no --heatguard given)"))
     if a.export and acc is not None:
         print("export: " + ta.export(info, a.export))
+        print("goals: " + ta.goals_csv(acc, info, a.export, sid))
     if a.html is not None:
         from core.cli.show_thermal_page import write_page
         print("page: %s" % write_page(a, store, catalog, sid, acc, info, ids, results + acc_rows, rw, hg, tl, plat,
