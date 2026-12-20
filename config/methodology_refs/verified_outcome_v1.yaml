@@ -17,4 +17,8 @@ parameters:
   modes: [strict, lenient]
   linear_tool_tasks: not_applicable
 references:
-  - "BFCL v4 multi turn base, upstream checker"
+  - title: "Berkeley Function Calling Leaderboard (BFCL) v4, multi turn base category, upstream checker"
+    authors: "Gorilla project, UC Berkeley"
+    year: 2025
+    ref_type: "manual"
+    relevance: "Ground truth state and response checks reused unchanged by the bfcl_state verifier."
