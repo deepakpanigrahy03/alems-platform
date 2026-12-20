@@ -82,6 +82,8 @@ def public_line(conn, store, catalog, plat):
 
 
 def _n(x, f="%.1f"):
+    if isinstance(x, str):                 # a label such as "unreliable (coverage 6%)"
+        return x
     return "n/a" if x is None else f % x
 
 
@@ -141,6 +143,11 @@ def _cost(acc, info):
         ("TCSG goals isolated / allocated", "%s / %s" % (_n(acc.tcsg_goals_isolated, "%.3f"),
                                                          _n(acc.tcsg_goals_allocated, "%.3f")), ""),
     ]
+    from core.validation.thermal_account import session_unreliable
+    sbad = session_unreliable(acc)
+    if sbad:                                  # no session total as a number when a goal is under the floor
+        keys = ("exposure", "cycling", "counted", "goals isolated", "goals allocated", "TEG", "TCG", "TECG", "TESG", "TCSG")
+        rows = [(r[0], sbad) + tuple(r[2:]) if any(k in r[0] for k in keys) else r for r in rows]
     rows += [("time above %s C" % th, "%.0f s" % s, "") for th, s in sorted(acc.above_s.items())]
     rows += [("  residual cycling, %s" % k, "%.3f" % v, "") for k, v in sorted(acc.residual_by_kind.items())]
     if acc.zone_degraded_s:
@@ -390,11 +397,12 @@ def _goal_level(a, ta, acc, info, results, sid):
     _goal_trust(results, runs - {None})
     print()
     peaks = sorted((vals[w.id].peak_c for w in goals if vals.get(w.id) and vals[w.id].peak_c is not None), reverse=True)
-    share = lambda x, tot: "n/a" if x is None or not tot else "%.1f %%" % (100.0 * x / tot)
+    sb = ta.session_unreliable(acc)
+    share = lambda x, tot: "n/a" if sb or x is None or not tot else "%.1f %%" % (100.0 * x / tot)
     print("in session %s: %s of its TEG, %s of its allocated goal TCG, peak rank %s of %d goals · session TESG %s, TCSG %s" % (
         sid, share(v.exposure, acc.exposure), share(v.cycling_allocated, acc.cycling_goals_allocated),
         peaks.index(v.peak_c) + 1 if v.peak_c in peaks else "n/a", len(goals),
-        _n(acc.tesg_session, "%.2f"), _n(acc.tcsg_session, "%.3f")))
+        sb or _n(acc.tesg_session, "%.2f"), sb or _n(acc.tcsg_session, "%.3f")))
     for n in info["notes"]:
         print("note: %s" % n)
     print("session level: alems show thermal --session %s" % sid)

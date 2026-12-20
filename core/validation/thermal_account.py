@@ -107,6 +107,17 @@ def unreliable(v):
     return "unreliable (coverage %d%%)" % round(100 * v.coverage)
 
 
+def session_unreliable(acc):
+    """"unreliable (coverage N%)" with the lowest goal coverage when any goal of the session is under the floor;
+    then no session total (TEG, TCG, TESG, TCSG) is shown as a number (master, 2026-12-20)."""
+    if acc is None:
+        return None
+    covs = [w.coverage for w in acc.windows if w.kind == "goal" and w.coverage is not None]
+    if not covs or min(covs) >= COVERAGE_FLOOR:
+        return None
+    return "unreliable (coverage %d%%)" % round(100 * min(covs))
+
+
 def run_spans(conn, run_ids, s0):
     """{run: (t0 s, t1 s)} from run_boundary_reads marks t0 and t1, seconds from the session start: the model runs."""
     if not run_ids:

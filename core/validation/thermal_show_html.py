@@ -55,6 +55,8 @@ def _per(total, n):
 
 
 def _n(v, f="%.1f"):
+    if isinstance(v, str):                 # a label such as "unreliable (coverage 6%)"
+        return v
     return "n/a" if v is None else f % v
 
 
@@ -397,7 +399,7 @@ def goal_data(acc, info, goal, results, session):
             trust.append((law["id"], "error" if err else ("fail" if "fail" in st else st[0])))
     pair = (info.get("zv") or {}).get(gid)
     peaks = sorted((vals[w.id].peak_c for w in goals if vals.get(w.id) and vals[w.id].peak_c is not None), reverse=True)
-    from core.validation.thermal_account import goal_runs
+    from core.validation.thermal_account import goal_runs, session_unreliable
     run_s, run_spans = goal_runs(info, gid)
     return {"goal": goal, "session": session, "g": g, "v": v, "attrs": g.attrs or {}, "pair": pair, "prev": prev,
             "pv": pv, "t": tr.t[m].tolist(), "y": tr.y[m].tolist(), "swings": swings, "attempts": attempts,
@@ -407,7 +409,7 @@ def goal_data(acc, info, goal, results, session):
             "share_teg": None if v.exposure is None or not acc.exposure else v.exposure / acc.exposure,
             "share_tcg": None if not acc.cycling_goals_allocated else v.cycling_allocated / acc.cycling_goals_allocated,
             "rank": (peaks.index(v.peak_c) + 1) if v.peak_c in peaks else None, "n_goals": len(goals),
-            "tesg": acc.tesg_session, "tcsg": acc.tcsg_session, "pop": population(acc, info, session), "run_s": run_s, "run_spans": run_spans}
+            "tesg": session_unreliable(acc) or acc.tesg_session, "tcsg": session_unreliable(acc) or acc.tcsg_session, "pop": population(acc, info, session), "run_s": run_s, "run_spans": run_spans}
 
 
 SIGNATURE = (   # (label, getter, format); the 12 entry signature of the leaderboard notes plus Z, V, coverage
@@ -677,6 +679,12 @@ def render(d, theme="dark"):
                    _n(_per(acc.cycling, info.get("n_completed")), "%.2f")), "%d completed goals (EPCG)" % info.get("n_completed", 0)),
               _kpi("per success TESG / TCSG", "%s / %s" % (_n(acc.tesg_session), _n(acc.tcsg_session, "%.2f")),
                    "%d successful goals (EPSG)" % acc.n_success, "" if acc.n_success else "bad")]
+    if acc is not None:
+        from core.validation.thermal_account import session_unreliable
+        sbad = session_unreliable(acc)
+        if sbad:                              # the session totals are replaced by one label
+            k = [_kpi("heat cost of this session", sbad, "a goal is under the 0.9 coverage floor; no session total "
+                      "is shown", "warn")]
     k += [_kpi("hottest peak", _n(max(peaks) if peaks else None) + " C",
                "headroom %s C to stop" % _n(None if not peaks or stop is None else stop - max(peaks)),
                "bad" if peaks and stop is not None and max(peaks) > stop else
@@ -752,7 +760,9 @@ def _index_row(r, tl):
     models = ", ".join(m or "n/a" for m, _, _ in sm.get("models", [])) or "n/a"
     peaks = [l for law, rows, _ in r["results"] if law["id"] == "peak_below_stop" for _, l, _, _, _ in rows or [] if l is not None]
     fails = sum(tl.summary(law, rows)[2] for law, rows, err in r["results"] if rows and not err)
-    g = lambda name, f="%.2f": _n(getattr(acc, name, None), f) if acc is not None else "n/a"
+    from core.validation.thermal_account import session_unreliable
+    sbad = session_unreliable(acc)
+    g = lambda name, f="%.2f": sbad or (_n(getattr(acc, name, None), f) if acc is not None else "n/a")
     return ("<a href='%s'>%s</a>" % (_e(r["page"]), _e(r["session"])), _e(", ".join(labels)), _e(models),
             "%.0f" % (sm.get("recorded_s", 0) / 60), sm.get("goals", 0), sm.get("completed", 0), sm.get("correct", 0),
             sm.get("failed_midway", 0), sm.get("retries", 0), g("exposure", "%.1f"), g("cycling"), g("tesg_session", "%.1f"),
