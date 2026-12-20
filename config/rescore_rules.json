@@ -1114,5 +1114,179 @@
   "calibration_steady_decode": {
     "type": "unknown",
     "why": "calibration_no_answer"
+  },
+  "current_info_retrieval": {
+    "type": "fixture_check",
+    "required": [
+      "api_query"
+    ],
+    "values_from": {
+      "tool": "api_query",
+      "endpoint": "/metrics",
+      "keys": [
+        "run_count",
+        "avg_pkg_energy_uj",
+        "max_pkg_energy_uj"
+      ]
+    },
+    "_why": "46.18c: answer states the snapshot's /metrics values (1 percent or stated rounding); anomaly part not verifiable"
+  },
+  "multi_query_synthesis": {
+    "type": "fixture_check",
+    "required": [
+      "api_query"
+    ],
+    "distinct_endpoints": 2,
+    "_why": "46.18c3: two different api_query endpoints ran; value lists per endpoint follow in c3b"
+  },
+  "file_analysis_pipeline": {
+    "type": "fixture_check",
+    "required": [
+      "file_processor"
+    ],
+    "file_values": {
+      "values": [
+        24,
+        312.4,
+        198.7,
+        3.42,
+        21.6,
+        412,
+        38.5,
+        0.79,
+        7.9
+      ],
+      "min": 5
+    },
+    "_why": "46.18c3: written summary or answer states at least 5 key metrics of frozen experiment_summary.txt"
+  },
+  "debug_with_file_check": {
+    "type": "fixture_check",
+    "required": [
+      "file_processor"
+    ],
+    "code_file": {
+      "name": "fixed_code.py",
+      "suffix": ".py",
+      "functions": {
+        "average": [
+          [
+            [
+              [
+                1,
+                2,
+                3
+              ]
+            ],
+            2
+          ],
+          [
+            [
+              [
+                4
+              ]
+            ],
+            4
+          ],
+          [
+            [
+              [
+                -1,
+                1
+              ]
+            ],
+            0
+          ]
+        ],
+        "max_value": [
+          [
+            [
+              [
+                -5,
+                -2
+              ]
+            ],
+            -2
+          ],
+          [
+            [
+              [
+                3,
+                7,
+                1
+              ]
+            ],
+            7
+          ],
+          [
+            [
+              [
+                -9
+              ]
+            ],
+            -9
+          ]
+        ],
+        "count_words": [
+          [
+            [
+              "a  b c"
+            ],
+            3
+          ],
+          [
+            [
+              "one"
+            ],
+            1
+          ],
+          [
+            [
+              "x y"
+            ],
+            2
+          ]
+        ]
+      }
+    },
+    "_why": "46.18c3: fixed file passes hidden cases for the three bugs of frozen buggy_code.py"
+  },
+  "tool_chain_execution": {
+    "type": "fixture_check",
+    "required": [
+      "database_query",
+      "file_processor"
+    ],
+    "files": [
+      "raw_energy.txt",
+      "energy_summary.txt"
+    ],
+    "derived_file": {
+      "source": "raw_energy.txt",
+      "target": "energy_summary.txt"
+    },
+    "step_count": true,
+    "_why": "46.18c: both files written; summary numbers derive from raw numbers; answer states the stored tool call count"
+  },
+  "energy_trend_analysis": {
+    "type": "grounded_check",
+    "required": [
+      "database_query",
+      "file_processor"
+    ]
+  },
+  "resource_optimization_plan": {
+    "type": "grounded_check",
+    "required": [
+      "database_query",
+      "file_processor"
+    ]
+  },
+  "experiment_planning": {
+    "type": "grounded_check",
+    "required": [
+      "database_query",
+      "file_processor"
+    ]
   }
 }

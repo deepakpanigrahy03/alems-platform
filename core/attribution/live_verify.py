@@ -17,9 +17,9 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 RULES = os.path.join("config", "rescore_rules.json")
-VERIFIER_TYPES = ("bfcl_state", "code_exec", "code_or_formula")
+VERIFIER_TYPES = ("bfcl_state", "code_exec", "code_or_formula", "fixture_check", "grounded_check")
 # 46.18c2d: a linear attempt is one model call without tools, so a tool calling verifier does not apply to it
-NOT_FOR_LINEAR = ("bfcl_state",)
+NOT_FOR_LINEAR = ("bfcl_state", "fixture_check", "grounded_check")   # 46.18c3: tool tasks too
 SQL_GOAL = ("SELECT e.goal_id, e.task_id, e.winning_run_id, "
             "COALESCE((SELECT a.attempt_id FROM goal_attempt a WHERE a.goal_id = e.goal_id AND a.is_winning = 1 LIMIT 1), "
             "(SELECT a.attempt_id FROM goal_attempt a WHERE a.goal_id = e.goal_id ORDER BY a.attempt_number DESC LIMIT 1)) "
@@ -41,7 +41,7 @@ def fill_goal(conn, goal_id: int, rules_path: Optional[str] = None) -> int:
             return 0
         if rule["type"] in NOT_FOR_LINEAR and r[4] == "linear":
             return 0                    # not applicable: all fields stay NULL
-        g = {"goal_id": r[0], "task_id": r[1], "winning_run_id": r[2], "attempt_id": r[3]}
+        g = {"goal_id": r[0], "task_id": r[1], "winning_run_id": r[2], "attempt_id": r[3], "workflow_type": r[4]}
         n = update_outcome(conn, r[3], cr._verify(conn, g, rule))
         conn.commit()
         return n

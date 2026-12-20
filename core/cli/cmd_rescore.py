@@ -67,7 +67,8 @@ def _score_goal(con, g, rules, ax, bench):
     from core.attribution import rescore as rs
     # 46.18b: verifier rule types produce the four outcome fields, kept on the goal for apply
     _rule = rs.rule_for(g["task_id"] or "", rules)
-    if _rule is not None and _rule["type"] in ("bfcl_state", "code_exec", "code_or_formula"):
+    if _rule is not None and _rule["type"] in ("bfcl_state", "code_exec", "code_or_formula",
+                                               "fixture_check", "grounded_check"):  # 46.18c3
         g["_outcome"] = _verify(con, g, _rule)
         g["_rule"] = _rule
         return g["_outcome"]["verified_correct"], g["_outcome"]["how"], None
@@ -163,6 +164,9 @@ if __name__ == "__main__":
 def _verify(con, g, rule):
     """Outcome of one goal's winning (or last) attempt by a 46.18b verifier."""
     from core.attribution import rescore as rs, verifiers as vf
+    if rule["type"] in ("fixture_check", "grounded_check"):   # 46.18c3
+        from core.attribution import fixture_verifiers as _fxv
+        return _fxv.verify(con, g, rule)
     completed = 1 if g.get("winning_run_id") is not None else 0
     if rule["type"] == "bfcl_state":
         r = con.execute("SELECT span_id FROM goal_attempt WHERE attempt_id = ?", (g.get("attempt_id"),)).fetchone()

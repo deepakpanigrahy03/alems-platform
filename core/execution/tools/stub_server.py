@@ -269,8 +269,10 @@ def _check_stub_fixture(base_url):
     if not _fx.benchmark_mode():
         return
     import requests
+    want = _fx.activate()["fixture_version"]   # 46.18c3s: activate first, so this process reports its version
     got = requests.get(base_url + "/health", timeout=2.0).json().get("fixture_version")
-    want = _fx.activate()["fixture_version"]
     if got != want:
+        global _STUB_URL
+        _STUB_URL = None   # 46.18c3s: a refused stub is never reused
         raise _fx.BenchmarkFixtureError("stub at %s serves fixture_version %s, expected %s (stop the other stub)"
                                         % (base_url, got, want))
