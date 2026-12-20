@@ -3529,6 +3529,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Baselines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#known-limits-of-the-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known limits of the reference
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -4164,34 +4181,60 @@ Every page and output names the store by its sandbox folder only, never by a pat
 <h2 id="baselines">Baselines<a class="headerlink" href="#baselines" title="Permanent link">&para;</a></h2>
 <p>TEG uses one baseline per machine and era, from the <code>baselines</code> block of the catalog, never per session.
 The session's loaded idle temperature is shown beside it and never enters the integral.</p>
+<p>Rule (<code>first_E0_pre_window_zone1_median</code>): the machine's first calibration campaign (E0), the <code>pre</code> idle window of each of its sessions (model loaded, settled idle), the package maximum zone, median over sessions.
+The campaign is an explicit list of session ids; its date range and exp_ids are cross checks only.</p>
 <table>
 <thead>
 <tr>
 <th>Machine</th>
 <th>Era</th>
 <th>Baseline C</th>
+<th>Evidence</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>gb10</td>
 <td>cleaned, from 2026-11-30 11:15 UTC</td>
-<td>49.3</td>
+<td>49.30</td>
+<td>E0 sessions 15 and 17 to 25 (exp_ids 637 to 675), n 10, IQR 48.45 to 51.15, 2026-12-02 22:45 to 2026-12-03 10:10 UTC, zone 1; session 16 excluded (aborted, no exp_id)</td>
 </tr>
 <tr>
 <td>gb10</td>
 <td>dusty, before 2026-11-30 11:15 UTC</td>
-<td>none (missing_baseline)</td>
+<td>none</td>
+<td>never pooled with the cleaned era</td>
 </tr>
 <tr>
-<td>other machines</td>
+<td>x86-intel</td>
 <td>all</td>
-<td>none until set</td>
+<td>none</td>
+<td>one calibration session only; candidate sensor for a future E0: coretemp Package id 0</td>
+</tr>
+<tr>
+<td>mac (M4)</td>
+<td>all</td>
+<td>none</td>
+<td>one calibration session only; candidate sensor undecided (hottest PMU tdie or PMU maximum)</td>
+</tr>
+<tr>
+<td>generic (AMD and others)</td>
+<td>all</td>
+<td>none</td>
+<td>no heatguard profile; no AMD store</td>
 </tr>
 </tbody>
 </table>
-<p>With no baseline, exposure is reported as <code>missing_baseline</code>; Z and V are still given, so <span class="arithmatex">\(X(T_b) = Z - a(T_b)\,V\)</span> at any stated baseline.
-Method details: <a href="../../research/thermal-accounting/">Thermal Accounting</a>.</p>
+<p>On GB10 zone 1 is the hottest zone in every E0 pre window (gap 0.00 C), so the baseline sensor and the exposure integrand sensor agree.</p>
+<p>With no baseline, exposure is reported as <code>missing_baseline</code>; Z and V are still given, so <span class="arithmatex">\(X(T_b) = Z - a(T_b)\,V\)</span> at any stated baseline.</p>
+<h3 id="known-limits-of-the-reference">Known limits of the reference<a class="headerlink" href="#known-limits-of-the-reference" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Room drift.</strong> The 61 later GB10 calibration sessions (Dec 12 to 17) rest at 41.8 to 57.5 C, following the room; a running or store wide value would track the weather, so the reference is one fixed campaign.</li>
+<li><strong>Idle windows that are not idle.</strong> Early windows taken just after a load or with carried heat read 55.8 to 76.2 C.</li>
+<li><strong>Double windows.</strong> Many sessions hold a 162 s and a 732 s window; a store wide median weights them twice. The rule uses one pre window per session.</li>
+<li><strong>Store wide median.</strong> Over all 364 cleaned era windows the median is 50.8 C and over all calibration sessions 51.8 C; neither is the reference.</li>
+</ul>
+<p>Method details: <a href="../../research/thermal-accounting/">Thermal Accounting</a>.</p>
 
 
 

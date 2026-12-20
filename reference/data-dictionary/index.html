@@ -5578,7 +5578,7 @@
 
 
 <h1 id="data-dictionary">Data Dictionary<a class="headerlink" href="#data-dictionary" title="Permanent link">&para;</a></h1>
-<p>Auto-generated from the live database schema on 2026-12-19. Run <code>bash scripts/build-docs.sh</code> to regenerate after any schema migration.</p>
+<p>Auto-generated from the live database schema on 2026-12-20. Run <code>bash scripts/build-docs.sh</code> to regenerate after any schema migration.</p>
 <p><strong>147 tables · 44 views · 2093 columns</strong></p>
 <p>Column provenance is sourced from <code>core/utils/provenance.py</code> (<code>COLUMN_PROVENANCE</code>) and <code>measurement_method_registry</code>. Columns without a provenance entry are marked as unregistered.</p>
 <hr />
@@ -5604,7 +5604,7 @@
 </tr>
 <tr>
 <td><a href="#attribution_residual"><code>attribution_residual</code></a></td>
-<td>550</td>
+<td>660</td>
 <td></td>
 </tr>
 <tr>
@@ -5639,22 +5639,22 @@
 </tr>
 <tr>
 <td><a href="#cooling_samples"><code>cooling_samples</code></a></td>
-<td>59,866</td>
+<td>60,438</td>
 <td>Cooling device state and target temperature at 1Hz</td>
 </tr>
 <tr>
 <td><a href="#cpu_idle_states"><code>cpu_idle_states</code></a></td>
-<td>8,876</td>
+<td>8,964</td>
 <td>CPU C-state residency data per platform</td>
 </tr>
 <tr>
 <td><a href="#cpu_samples"><code>cpu_samples</code></a></td>
-<td>704</td>
+<td>726</td>
 <td>CPU frequency, IPC, cache counters at 10Hz</td>
 </tr>
 <tr>
 <td><a href="#device_telemetry"><code>device_telemetry</code></a></td>
-<td>100,907</td>
+<td>104,203</td>
 <td>Generic device telemetry samples for non-standard hardware</td>
 </tr>
 <tr>
@@ -5674,7 +5674,7 @@
 </tr>
 <tr>
 <td><a href="#energy_attribution"><code>energy_attribution</code></a></td>
-<td>2,278</td>
+<td>2,300</td>
 <td>Phase-attributed energy values per run (planning, tool, synthesis)</td>
 </tr>
 <tr>
@@ -5689,7 +5689,7 @@
 </tr>
 <tr>
 <td><a href="#energy_sample_domains"><code>energy_sample_domains</code></a></td>
-<td>4,853,912</td>
+<td>4,882,292</td>
 <td>Domain assignments for energy samples (pkg, core, uncore, dram, gpu)</td>
 </tr>
 <tr>
@@ -5699,7 +5699,7 @@
 </tr>
 <tr>
 <td><a href="#energy_samples_v2"><code>energy_samples_v2</code></a></td>
-<td>510,444</td>
+<td>513,282</td>
 <td>Energy samples schema v2 with domain registry integration</td>
 </tr>
 <tr>
@@ -5709,32 +5709,32 @@
 </tr>
 <tr>
 <td><a href="#energy_validation_cpu_mem_traffic_runs"><code>energy_validation_cpu_mem_traffic_runs</code></a></td>
-<td>47</td>
+<td>69</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#energy_validation_cpu_mem_traffic_samples"><code>energy_validation_cpu_mem_traffic_samples</code></a></td>
-<td>24,957</td>
+<td>27,747</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#energy_validation_dcgm_coverage"><code>energy_validation_dcgm_coverage</code></a></td>
-<td>58</td>
+<td>80</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#energy_validation_engine_provenance"><code>energy_validation_engine_provenance</code></a></td>
-<td>25</td>
+<td>35</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#energy_validation_gpu_mem_traffic_runs"><code>energy_validation_gpu_mem_traffic_runs</code></a></td>
-<td>58</td>
+<td>80</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#energy_validation_gpu_mem_traffic_samples"><code>energy_validation_gpu_mem_traffic_samples</code></a></td>
-<td>289,201</td>
+<td>317,371</td>
 <td></td>
 </tr>
 <tr>
@@ -5749,7 +5749,7 @@
 </tr>
 <tr>
 <td><a href="#energy_validation_link_traffic_runs"><code>energy_validation_link_traffic_runs</code></a></td>
-<td>47</td>
+<td>69</td>
 <td></td>
 </tr>
 <tr>
@@ -5794,17 +5794,17 @@
 </tr>
 <tr>
 <td><a href="#energy_validation_server_age"><code>energy_validation_server_age</code></a></td>
-<td>58</td>
+<td>80</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#engine_phase_spans"><code>engine_phase_spans</code></a></td>
-<td>240</td>
+<td>300</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#environment_config"><code>environment_config</code></a></td>
-<td>135</td>
+<td>137</td>
 <td>Software environment fingerprint — git commit, package versions</td>
 </tr>
 <tr>
@@ -5819,7 +5819,7 @@
 </tr>
 <tr>
 <td><a href="#experiments"><code>experiments</code></a></td>
-<td>585</td>
+<td>596</td>
 <td>One experiment per research question — parent of runs</td>
 </tr>
 <tr>
@@ -5849,17 +5849,17 @@
 </tr>
 <tr>
 <td><a href="#goal_attempt"><code>goal_attempt</code></a></td>
-<td>2,889</td>
+<td>2,911</td>
 <td>Individual goal attempt records within goal execution sessions</td>
 </tr>
 <tr>
 <td><a href="#goal_execution"><code>goal_execution</code></a></td>
-<td>2,284</td>
+<td>2,306</td>
 <td>Goal execution session records — multi-step agentic task tracking</td>
 </tr>
 <tr>
 <td><a href="#goal_output"><code>goal_output</code></a></td>
-<td>301</td>
+<td>323</td>
 <td></td>
 </tr>
 <tr>
@@ -5869,12 +5869,12 @@
 </tr>
 <tr>
 <td><a href="#gpu_process_samples"><code>gpu_process_samples</code></a></td>
-<td>25,921</td>
+<td>28,475</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#gpu_samples"><code>gpu_samples</code></a></td>
-<td>146,199</td>
+<td>149,495</td>
 <td>DCGM GPU utilization and memory (NVIDIA Grace only)</td>
 </tr>
 <tr>
@@ -5899,17 +5899,17 @@
 </tr>
 <tr>
 <td><a href="#interrupt_samples"><code>interrupt_samples</code></a></td>
-<td>498,178</td>
+<td>500,985</td>
 <td>Context switches and interrupt ticks at 10Hz</td>
 </tr>
 <tr>
 <td><a href="#io_samples"><code>io_samples</code></a></td>
-<td>495,864</td>
+<td>498,649</td>
 <td>Disk read/write byte deltas at 10Hz</td>
 </tr>
 <tr>
 <td><a href="#llm_interactions"><code>llm_interactions</code></a></td>
-<td>5,717</td>
+<td>5,763</td>
 <td>One row per LLM API call within a run</td>
 </tr>
 <tr>
@@ -5924,7 +5924,7 @@
 </tr>
 <tr>
 <td><a href="#measurement_methodology"><code>measurement_methodology</code></a></td>
-<td>163,833</td>
+<td>165,417</td>
 <td>Per-run methodology audit trail — links runs to method_registry entries</td>
 </tr>
 <tr>
@@ -5954,27 +5954,27 @@
 </tr>
 <tr>
 <td><a href="#network_energy_attribution"><code>network_energy_attribution</code></a></td>
-<td>2,214</td>
+<td>2,236</td>
 <td>Network wait energy attribution per run and phase</td>
 </tr>
 <tr>
 <td><a href="#nic_samples"><code>nic_samples</code></a></td>
-<td>1,377,545</td>
+<td>1,405,345</td>
 <td>Network interface byte and packet counters at 10Hz</td>
 </tr>
 <tr>
 <td><a href="#normalization_factors"><code>normalization_factors</code></a></td>
-<td>2,288</td>
+<td>2,310</td>
 <td>Grid intensity and environmental conversion factors per country</td>
 </tr>
 <tr>
 <td><a href="#orchestration_events"><code>orchestration_events</code></a></td>
-<td>4,519</td>
+<td>4,573</td>
 <td>Timeline of agentic orchestration phase transitions</td>
 </tr>
 <tr>
 <td><a href="#orchestration_tax_summary"><code>orchestration_tax_summary</code></a></td>
-<td>359</td>
+<td>370</td>
 <td>Pre-computed orchestration tax summary per experiment</td>
 </tr>
 <tr>
@@ -6034,7 +6034,7 @@
 </tr>
 <tr>
 <td><a href="#power_rail_samples"><code>power_rail_samples</code></a></td>
-<td>1,389,300</td>
+<td>1,418,330</td>
 <td>SPBM per-rail power readings (NVIDIA Grace only)</td>
 </tr>
 <tr>
@@ -6069,12 +6069,12 @@
 </tr>
 <tr>
 <td><a href="#run_boundary_reads"><code>run_boundary_reads</code></a></td>
-<td>928</td>
+<td>1,280</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#run_energy_parts"><code>run_energy_parts</code></a></td>
-<td>696</td>
+<td>960</td>
 <td></td>
 </tr>
 <tr>
@@ -6089,37 +6089,37 @@
 </tr>
 <tr>
 <td><a href="#run_power_limits"><code>run_power_limits</code></a></td>
-<td>2,752</td>
+<td>2,840</td>
 <td>Power limit state snapshots captured during runs</td>
 </tr>
 <tr>
 <td><a href="#run_quality"><code>run_quality</code></a></td>
-<td>2,288</td>
+<td>2,310</td>
 <td>Composite run quality scores across multiple quality dimensions</td>
 </tr>
 <tr>
 <td><a href="#runs"><code>runs</code></a></td>
-<td>2,288</td>
+<td>2,310</td>
 <td>One row per linear or agentic workflow execution (153 columns)</td>
 </tr>
 <tr>
 <td><a href="#safety_guard_episodes"><code>safety_guard_episodes</code></a></td>
-<td>21</td>
+<td>33</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#safety_guard_events"><code>safety_guard_events</code></a></td>
-<td>266</td>
+<td>345</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#safety_guard_samples"><code>safety_guard_samples</code></a></td>
-<td>9,009</td>
+<td>10,748</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#sampler_stats"><code>sampler_stats</code></a></td>
-<td>118</td>
+<td>162</td>
 <td></td>
 </tr>
 <tr>
@@ -6139,22 +6139,22 @@
 </tr>
 <tr>
 <td><a href="#serving_runtime_snapshots"><code>serving_runtime_snapshots</code></a></td>
-<td>12,507</td>
+<td>13,747</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#span_annotations"><code>span_annotations</code></a></td>
-<td>141</td>
+<td>143</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#span_attributes"><code>span_attributes</code></a></td>
-<td>4,495</td>
+<td>5,166</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#span_events"><code>span_events</code></a></td>
-<td>128</td>
+<td>182</td>
 <td></td>
 </tr>
 <tr>
@@ -6164,12 +6164,12 @@
 </tr>
 <tr>
 <td><a href="#span_placements"><code>span_placements</code></a></td>
-<td>1,095</td>
+<td>1,229</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#spans"><code>spans</code></a></td>
-<td>1,425</td>
+<td>1,650</td>
 <td></td>
 </tr>
 <tr>
@@ -6179,7 +6179,7 @@
 </tr>
 <tr>
 <td><a href="#stage_event"><code>stage_event</code></a></td>
-<td>888</td>
+<td>1,064</td>
 <td></td>
 </tr>
 <tr>
@@ -6204,7 +6204,7 @@
 </tr>
 <tr>
 <td><a href="#task_categories"><code>task_categories</code></a></td>
-<td>126</td>
+<td>128</td>
 <td>Task definitions loaded from config/tasks.yaml</td>
 </tr>
 <tr>
@@ -6219,7 +6219,7 @@
 </tr>
 <tr>
 <td><a href="#te_ambient_samples"><code>te_ambient_samples</code></a></td>
-<td>6,257</td>
+<td>7,888</td>
 <td></td>
 </tr>
 <tr>
@@ -6229,12 +6229,12 @@
 </tr>
 <tr>
 <td><a href="#te_clock_anchor"><code>te_clock_anchor</code></a></td>
-<td>427</td>
+<td>577</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#te_cooling_samples"><code>te_cooling_samples</code></a></td>
-<td>165,201</td>
+<td>207,607</td>
 <td></td>
 </tr>
 <tr>
@@ -6244,17 +6244,17 @@
 </tr>
 <tr>
 <td><a href="#te_gpu_temp_samples"><code>te_gpu_temp_samples</code></a></td>
-<td>62,340</td>
+<td>78,592</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#te_idle_window"><code>te_idle_window</code></a></td>
-<td>200</td>
+<td>450</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#te_power_rail_samples"><code>te_power_rail_samples</code></a></td>
-<td>622,230</td>
+<td>784,960</td>
 <td></td>
 </tr>
 <tr>
@@ -6269,17 +6269,17 @@
 </tr>
 <tr>
 <td><a href="#te_sensor_samples"><code>te_sensor_samples</code></a></td>
-<td>994,360</td>
+<td>1,254,352</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#te_session"><code>te_session</code></a></td>
-<td>8</td>
+<td>18</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#te_session_check"><code>te_session_check</code></a></td>
-<td>208</td>
+<td>468</td>
 <td></td>
 </tr>
 <tr>
@@ -6289,22 +6289,22 @@
 </tr>
 <tr>
 <td><a href="#te_signal_samples"><code>te_signal_samples</code></a></td>
-<td>1,662,758</td>
+<td>2,082,983</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#te_thermal_samples"><code>te_thermal_samples</code></a></td>
-<td>870,786</td>
+<td>1,098,335</td>
 <td></td>
 </tr>
 <tr>
 <td><a href="#thermal_samples"><code>thermal_samples</code></a></td>
-<td>111,902</td>
+<td>118,466</td>
 <td>Temperature, fan RPM, voltage at 1Hz</td>
 </tr>
 <tr>
 <td><a href="#thermal_samples_v2"><code>thermal_samples_v2</code></a></td>
-<td>529,715</td>
+<td>575,663</td>
 <td>Thermal samples schema v2 with zone registry integration</td>
 </tr>
 <tr>
@@ -6607,7 +6607,7 @@
 </tbody>
 </table>
 <h3 id="attribution_residual"><code>attribution_residual</code><a class="headerlink" href="#attribution_residual" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 550</p>
+<p><strong>Rows:</strong> 660</p>
 <table>
 <thead>
 <tr>
@@ -7279,7 +7279,7 @@
 </tbody>
 </table>
 <h3 id="cooling_samples"><code>cooling_samples</code><a class="headerlink" href="#cooling_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 59,866 — Cooling device state and target temperature at 1Hz</p>
+<p><strong>Rows:</strong> 60,438 — Cooling device state and target temperature at 1Hz</p>
 <table>
 <thead>
 <tr>
@@ -7350,7 +7350,7 @@
 </tbody>
 </table>
 <h3 id="cpu_idle_states"><code>cpu_idle_states</code><a class="headerlink" href="#cpu_idle_states" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 8,876 — CPU C-state residency data per platform</p>
+<p><strong>Rows:</strong> 8,964 — CPU C-state residency data per platform</p>
 <table>
 <thead>
 <tr>
@@ -7421,7 +7421,7 @@
 </tbody>
 </table>
 <h3 id="cpu_samples"><code>cpu_samples</code><a class="headerlink" href="#cpu_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 704 — CPU frequency, IPC, cache counters at 10Hz</p>
+<p><strong>Rows:</strong> 726 — CPU frequency, IPC, cache counters at 10Hz</p>
 <table>
 <thead>
 <tr>
@@ -7639,7 +7639,7 @@
 </tbody>
 </table>
 <h3 id="device_telemetry"><code>device_telemetry</code><a class="headerlink" href="#device_telemetry" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 100,907 — Generic device telemetry samples for non-standard hardware</p>
+<p><strong>Rows:</strong> 104,203 — Generic device telemetry samples for non-standard hardware</p>
 <table>
 <thead>
 <tr>
@@ -7979,7 +7979,7 @@
 </tbody>
 </table>
 <h3 id="energy_attribution"><code>energy_attribution</code><a class="headerlink" href="#energy_attribution" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 2,278 — Phase-attributed energy values per run (planning, tool, synthesis)</p>
+<p><strong>Rows:</strong> 2,300 — Phase-attributed energy values per run (planning, tool, synthesis)</p>
 <table>
 <thead>
 <tr>
@@ -8500,7 +8500,7 @@
 </tbody>
 </table>
 <h3 id="energy_sample_domains"><code>energy_sample_domains</code><a class="headerlink" href="#energy_sample_domains" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 4,853,912 — Domain assignments for energy samples (pkg, core, uncore, dram, gpu)</p>
+<p><strong>Rows:</strong> 4,882,292 — Domain assignments for energy samples (pkg, core, uncore, dram, gpu)</p>
 <table>
 <thead>
 <tr>
@@ -8726,7 +8726,7 @@
 </tbody>
 </table>
 <h3 id="energy_samples_v2"><code>energy_samples_v2</code><a class="headerlink" href="#energy_samples_v2" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 510,444 — Energy samples schema v2 with domain registry integration</p>
+<p><strong>Rows:</strong> 513,282 — Energy samples schema v2 with domain registry integration</p>
 <table>
 <thead>
 <tr>
@@ -8854,7 +8854,7 @@
 </tbody>
 </table>
 <h3 id="energy_validation_cpu_mem_traffic_runs"><code>energy_validation_cpu_mem_traffic_runs</code><a class="headerlink" href="#energy_validation_cpu_mem_traffic_runs" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 47</p>
+<p><strong>Rows:</strong> 69</p>
 <table>
 <thead>
 <tr>
@@ -8953,7 +8953,7 @@
 </tbody>
 </table>
 <h3 id="energy_validation_cpu_mem_traffic_samples"><code>energy_validation_cpu_mem_traffic_samples</code><a class="headerlink" href="#energy_validation_cpu_mem_traffic_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 24,957</p>
+<p><strong>Rows:</strong> 27,747</p>
 <table>
 <thead>
 <tr>
@@ -9045,7 +9045,7 @@
 </tbody>
 </table>
 <h3 id="energy_validation_dcgm_coverage"><code>energy_validation_dcgm_coverage</code><a class="headerlink" href="#energy_validation_dcgm_coverage" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 58</p>
+<p><strong>Rows:</strong> 80</p>
 <table>
 <thead>
 <tr>
@@ -9179,7 +9179,7 @@
 </tbody>
 </table>
 <h3 id="energy_validation_engine_provenance"><code>energy_validation_engine_provenance</code><a class="headerlink" href="#energy_validation_engine_provenance" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 25</p>
+<p><strong>Rows:</strong> 35</p>
 <table>
 <thead>
 <tr>
@@ -9341,7 +9341,7 @@
 </tbody>
 </table>
 <h3 id="energy_validation_gpu_mem_traffic_runs"><code>energy_validation_gpu_mem_traffic_runs</code><a class="headerlink" href="#energy_validation_gpu_mem_traffic_runs" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 58</p>
+<p><strong>Rows:</strong> 80</p>
 <table>
 <thead>
 <tr>
@@ -9454,7 +9454,7 @@
 </tbody>
 </table>
 <h3 id="energy_validation_gpu_mem_traffic_samples"><code>energy_validation_gpu_mem_traffic_samples</code><a class="headerlink" href="#energy_validation_gpu_mem_traffic_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 289,201</p>
+<p><strong>Rows:</strong> 317,371</p>
 <table>
 <thead>
 <tr>
@@ -9905,7 +9905,7 @@
 </tbody>
 </table>
 <h3 id="energy_validation_link_traffic_runs"><code>energy_validation_link_traffic_runs</code><a class="headerlink" href="#energy_validation_link_traffic_runs" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 47</p>
+<p><strong>Rows:</strong> 69</p>
 <table>
 <thead>
 <tr>
@@ -10726,7 +10726,7 @@
 </tbody>
 </table>
 <h3 id="energy_validation_server_age"><code>energy_validation_server_age</code><a class="headerlink" href="#energy_validation_server_age" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 58</p>
+<p><strong>Rows:</strong> 80</p>
 <table>
 <thead>
 <tr>
@@ -10839,7 +10839,7 @@
 </tbody>
 </table>
 <h3 id="engine_phase_spans"><code>engine_phase_spans</code><a class="headerlink" href="#engine_phase_spans" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 240</p>
+<p><strong>Rows:</strong> 300</p>
 <table>
 <thead>
 <tr>
@@ -10931,7 +10931,7 @@
 </tbody>
 </table>
 <h3 id="environment_config"><code>environment_config</code><a class="headerlink" href="#environment_config" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 135 — Software environment fingerprint — git commit, package versions</p>
+<p><strong>Rows:</strong> 137 — Software environment fingerprint — git commit, package versions</p>
 <table>
 <thead>
 <tr>
@@ -11242,7 +11242,7 @@
 </tbody>
 </table>
 <h3 id="experiments"><code>experiments</code><a class="headerlink" href="#experiments" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 585 — One experiment per research question — parent of runs</p>
+<p><strong>Rows:</strong> 596 — One experiment per research question — parent of runs</p>
 <table>
 <thead>
 <tr>
@@ -12025,7 +12025,7 @@
 </tbody>
 </table>
 <h3 id="goal_attempt"><code>goal_attempt</code><a class="headerlink" href="#goal_attempt" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 2,889 — Individual goal attempt records within goal execution sessions</p>
+<p><strong>Rows:</strong> 2,911 — Individual goal attempt records within goal execution sessions</p>
 <table>
 <thead>
 <tr>
@@ -12285,7 +12285,7 @@
 </tbody>
 </table>
 <h3 id="goal_execution"><code>goal_execution</code><a class="headerlink" href="#goal_execution" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 2,284 — Goal execution session records — multi-step agentic task tracking</p>
+<p><strong>Rows:</strong> 2,306 — Goal execution session records — multi-step agentic task tracking</p>
 <table>
 <thead>
 <tr>
@@ -12566,7 +12566,7 @@
 </tbody>
 </table>
 <h3 id="goal_output"><code>goal_output</code><a class="headerlink" href="#goal_output" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 301</p>
+<p><strong>Rows:</strong> 323</p>
 <table>
 <thead>
 <tr>
@@ -12750,7 +12750,7 @@
 </tbody>
 </table>
 <h3 id="gpu_process_samples"><code>gpu_process_samples</code><a class="headerlink" href="#gpu_process_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 25,921</p>
+<p><strong>Rows:</strong> 28,475</p>
 <table>
 <thead>
 <tr>
@@ -12828,7 +12828,7 @@
 </tbody>
 </table>
 <h3 id="gpu_samples"><code>gpu_samples</code><a class="headerlink" href="#gpu_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 146,199 — DCGM GPU utilization and memory (NVIDIA Grace only)</p>
+<p><strong>Rows:</strong> 149,495 — DCGM GPU utilization and memory (NVIDIA Grace only)</p>
 <table>
 <thead>
 <tr>
@@ -13561,7 +13561,7 @@
 </tbody>
 </table>
 <h3 id="interrupt_samples"><code>interrupt_samples</code><a class="headerlink" href="#interrupt_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 498,178 — Context switches and interrupt ticks at 10Hz</p>
+<p><strong>Rows:</strong> 500,985 — Context switches and interrupt ticks at 10Hz</p>
 <table>
 <thead>
 <tr>
@@ -13765,7 +13765,7 @@
 </tbody>
 </table>
 <h3 id="io_samples"><code>io_samples</code><a class="headerlink" href="#io_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 495,864 — Disk read/write byte deltas at 10Hz</p>
+<p><strong>Rows:</strong> 498,649 — Disk read/write byte deltas at 10Hz</p>
 <table>
 <thead>
 <tr>
@@ -13864,7 +13864,7 @@
 </tbody>
 </table>
 <h3 id="llm_interactions"><code>llm_interactions</code><a class="headerlink" href="#llm_interactions" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 5,717 — One row per LLM API call within a run</p>
+<p><strong>Rows:</strong> 5,763 — One row per LLM API call within a run</p>
 <table>
 <thead>
 <tr>
@@ -14560,7 +14560,7 @@
 </tbody>
 </table>
 <h3 id="measurement_methodology"><code>measurement_methodology</code><a class="headerlink" href="#measurement_methodology" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 163,833 — Per-run methodology audit trail — links runs to method_registry entries</p>
+<p><strong>Rows:</strong> 165,417 — Per-run methodology audit trail — links runs to method_registry entries</p>
 <table>
 <thead>
 <tr>
@@ -15217,7 +15217,7 @@
 </tbody>
 </table>
 <h3 id="network_energy_attribution"><code>network_energy_attribution</code><a class="headerlink" href="#network_energy_attribution" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 2,214 — Network wait energy attribution per run and phase</p>
+<p><strong>Rows:</strong> 2,236 — Network wait energy attribution per run and phase</p>
 <table>
 <thead>
 <tr>
@@ -15323,7 +15323,7 @@
 </tbody>
 </table>
 <h3 id="nic_samples"><code>nic_samples</code><a class="headerlink" href="#nic_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 1,377,545 — Network interface byte and packet counters at 10Hz</p>
+<p><strong>Rows:</strong> 1,405,345 — Network interface byte and packet counters at 10Hz</p>
 <table>
 <thead>
 <tr>
@@ -15408,7 +15408,7 @@
 </tbody>
 </table>
 <h3 id="normalization_factors"><code>normalization_factors</code><a class="headerlink" href="#normalization_factors" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 2,288 — Grid intensity and environmental conversion factors per country</p>
+<p><strong>Rows:</strong> 2,310 — Grid intensity and environmental conversion factors per country</p>
 <table>
 <thead>
 <tr>
@@ -15612,7 +15612,7 @@
 </tbody>
 </table>
 <h3 id="orchestration_events"><code>orchestration_events</code><a class="headerlink" href="#orchestration_events" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 4,519 — Timeline of agentic orchestration phase transitions</p>
+<p><strong>Rows:</strong> 4,573 — Timeline of agentic orchestration phase transitions</p>
 <table>
 <thead>
 <tr>
@@ -15907,7 +15907,7 @@
 </tbody>
 </table>
 <h3 id="orchestration_tax_summary"><code>orchestration_tax_summary</code><a class="headerlink" href="#orchestration_tax_summary" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 359 — Pre-computed orchestration tax summary per experiment</p>
+<p><strong>Rows:</strong> 370 — Pre-computed orchestration tax summary per experiment</p>
 <table>
 <thead>
 <tr>
@@ -16934,7 +16934,7 @@
 </tbody>
 </table>
 <h3 id="power_rail_samples"><code>power_rail_samples</code><a class="headerlink" href="#power_rail_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 1,389,300 — SPBM per-rail power readings (NVIDIA Grace only)</p>
+<p><strong>Rows:</strong> 1,418,330 — SPBM per-rail power readings (NVIDIA Grace only)</p>
 <table>
 <thead>
 <tr>
@@ -17620,7 +17620,7 @@
 </tbody>
 </table>
 <h3 id="run_boundary_reads"><code>run_boundary_reads</code><a class="headerlink" href="#run_boundary_reads" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 928</p>
+<p><strong>Rows:</strong> 1,280</p>
 <table>
 <thead>
 <tr>
@@ -17698,7 +17698,7 @@
 </tbody>
 </table>
 <h3 id="run_energy_parts"><code>run_energy_parts</code><a class="headerlink" href="#run_energy_parts" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 696</p>
+<p><strong>Rows:</strong> 960</p>
 <table>
 <thead>
 <tr>
@@ -18093,7 +18093,7 @@
 </tbody>
 </table>
 <h3 id="run_power_limits"><code>run_power_limits</code><a class="headerlink" href="#run_power_limits" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 2,752 — Power limit state snapshots captured during runs</p>
+<p><strong>Rows:</strong> 2,840 — Power limit state snapshots captured during runs</p>
 <table>
 <thead>
 <tr>
@@ -18129,7 +18129,7 @@
 </tbody>
 </table>
 <h3 id="run_quality"><code>run_quality</code><a class="headerlink" href="#run_quality" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 2,288 — Composite run quality scores across multiple quality dimensions</p>
+<p><strong>Rows:</strong> 2,310 — Composite run quality scores across multiple quality dimensions</p>
 <table>
 <thead>
 <tr>
@@ -18200,7 +18200,7 @@
 </tbody>
 </table>
 <h3 id="runs"><code>runs</code><a class="headerlink" href="#runs" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 2,288 — One row per linear or agentic workflow execution (153 columns)</p>
+<p><strong>Rows:</strong> 2,310 — One row per linear or agentic workflow execution (153 columns)</p>
 <table>
 <thead>
 <tr>
@@ -19405,7 +19405,7 @@
 </tbody>
 </table>
 <h3 id="safety_guard_episodes"><code>safety_guard_episodes</code><a class="headerlink" href="#safety_guard_episodes" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 21</p>
+<p><strong>Rows:</strong> 33</p>
 <table>
 <thead>
 <tr>
@@ -19532,7 +19532,7 @@
 </tbody>
 </table>
 <h3 id="safety_guard_events"><code>safety_guard_events</code><a class="headerlink" href="#safety_guard_events" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 266</p>
+<p><strong>Rows:</strong> 345</p>
 <table>
 <thead>
 <tr>
@@ -19687,7 +19687,7 @@
 </tbody>
 </table>
 <h3 id="safety_guard_samples"><code>safety_guard_samples</code><a class="headerlink" href="#safety_guard_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 9,009</p>
+<p><strong>Rows:</strong> 10,748</p>
 <table>
 <thead>
 <tr>
@@ -19807,7 +19807,7 @@
 </tbody>
 </table>
 <h3 id="sampler_stats"><code>sampler_stats</code><a class="headerlink" href="#sampler_stats" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 118</p>
+<p><strong>Rows:</strong> 162</p>
 <table>
 <thead>
 <tr>
@@ -20091,7 +20091,7 @@
 </tbody>
 </table>
 <h3 id="serving_runtime_snapshots"><code>serving_runtime_snapshots</code><a class="headerlink" href="#serving_runtime_snapshots" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 12,507</p>
+<p><strong>Rows:</strong> 13,747</p>
 <table>
 <thead>
 <tr>
@@ -20309,7 +20309,7 @@
 </tbody>
 </table>
 <h3 id="span_annotations"><code>span_annotations</code><a class="headerlink" href="#span_annotations" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 141</p>
+<p><strong>Rows:</strong> 143</p>
 <table>
 <thead>
 <tr>
@@ -20380,7 +20380,7 @@
 </tbody>
 </table>
 <h3 id="span_attributes"><code>span_attributes</code><a class="headerlink" href="#span_attributes" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 4,495</p>
+<p><strong>Rows:</strong> 5,166</p>
 <table>
 <thead>
 <tr>
@@ -20430,7 +20430,7 @@
 </tbody>
 </table>
 <h3 id="span_events"><code>span_events</code><a class="headerlink" href="#span_events" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 128</p>
+<p><strong>Rows:</strong> 182</p>
 <table>
 <thead>
 <tr>
@@ -20523,7 +20523,7 @@
 </tbody>
 </table>
 <h3 id="span_placements"><code>span_placements</code><a class="headerlink" href="#span_placements" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 1,095</p>
+<p><strong>Rows:</strong> 1,229</p>
 <table>
 <thead>
 <tr>
@@ -20587,7 +20587,7 @@
 </tbody>
 </table>
 <h3 id="spans"><code>spans</code><a class="headerlink" href="#spans" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 1,425</p>
+<p><strong>Rows:</strong> 1,650</p>
 <table>
 <thead>
 <tr>
@@ -20771,7 +20771,7 @@
 </tbody>
 </table>
 <h3 id="stage_event"><code>stage_event</code><a class="headerlink" href="#stage_event" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 888</p>
+<p><strong>Rows:</strong> 1,064</p>
 <table>
 <thead>
 <tr>
@@ -21217,7 +21217,7 @@
 </tbody>
 </table>
 <h3 id="task_categories"><code>task_categories</code><a class="headerlink" href="#task_categories" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 126 — Task definitions loaded from config/tasks.yaml</p>
+<p><strong>Rows:</strong> 128 — Task definitions loaded from config/tasks.yaml</p>
 <table>
 <thead>
 <tr>
@@ -21374,7 +21374,7 @@
 </tbody>
 </table>
 <h3 id="te_ambient_samples"><code>te_ambient_samples</code><a class="headerlink" href="#te_ambient_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 6,257</p>
+<p><strong>Rows:</strong> 7,888</p>
 <table>
 <thead>
 <tr>
@@ -21565,7 +21565,7 @@
 </tbody>
 </table>
 <h3 id="te_clock_anchor"><code>te_clock_anchor</code><a class="headerlink" href="#te_clock_anchor" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 427</p>
+<p><strong>Rows:</strong> 577</p>
 <table>
 <thead>
 <tr>
@@ -21643,7 +21643,7 @@
 </tbody>
 </table>
 <h3 id="te_cooling_samples"><code>te_cooling_samples</code><a class="headerlink" href="#te_cooling_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 165,201</p>
+<p><strong>Rows:</strong> 207,607</p>
 <table>
 <thead>
 <tr>
@@ -21771,7 +21771,7 @@
 </tbody>
 </table>
 <h3 id="te_gpu_temp_samples"><code>te_gpu_temp_samples</code><a class="headerlink" href="#te_gpu_temp_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 62,340</p>
+<p><strong>Rows:</strong> 78,592</p>
 <table>
 <thead>
 <tr>
@@ -21842,7 +21842,7 @@
 </tbody>
 </table>
 <h3 id="te_idle_window"><code>te_idle_window</code><a class="headerlink" href="#te_idle_window" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 200</p>
+<p><strong>Rows:</strong> 450</p>
 <table>
 <thead>
 <tr>
@@ -21941,7 +21941,7 @@
 </tbody>
 </table>
 <h3 id="te_power_rail_samples"><code>te_power_rail_samples</code><a class="headerlink" href="#te_power_rail_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 622,230</p>
+<p><strong>Rows:</strong> 784,960</p>
 <table>
 <thead>
 <tr>
@@ -22224,7 +22224,7 @@
 </tbody>
 </table>
 <h3 id="te_sensor_samples"><code>te_sensor_samples</code><a class="headerlink" href="#te_sensor_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 994,360</p>
+<p><strong>Rows:</strong> 1,254,352</p>
 <table>
 <thead>
 <tr>
@@ -22288,7 +22288,7 @@
 </tbody>
 </table>
 <h3 id="te_session"><code>te_session</code><a class="headerlink" href="#te_session" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 8</p>
+<p><strong>Rows:</strong> 18</p>
 <table>
 <thead>
 <tr>
@@ -22534,7 +22534,7 @@
 </tbody>
 </table>
 <h3 id="te_session_check"><code>te_session_check</code><a class="headerlink" href="#te_session_check" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 208</p>
+<p><strong>Rows:</strong> 468</p>
 <table>
 <thead>
 <tr>
@@ -22648,7 +22648,7 @@
 </tbody>
 </table>
 <h3 id="te_signal_samples"><code>te_signal_samples</code><a class="headerlink" href="#te_signal_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 1,662,758</p>
+<p><strong>Rows:</strong> 2,082,983</p>
 <table>
 <thead>
 <tr>
@@ -22726,7 +22726,7 @@
 </tbody>
 </table>
 <h3 id="te_thermal_samples"><code>te_thermal_samples</code><a class="headerlink" href="#te_thermal_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 870,786</p>
+<p><strong>Rows:</strong> 1,098,335</p>
 <table>
 <thead>
 <tr>
@@ -22790,7 +22790,7 @@
 </tbody>
 </table>
 <h3 id="thermal_samples"><code>thermal_samples</code><a class="headerlink" href="#thermal_samples" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 111,902 — Temperature, fan RPM, voltage at 1Hz</p>
+<p><strong>Rows:</strong> 118,466 — Temperature, fan RPM, voltage at 1Hz</p>
 <table>
 <thead>
 <tr>
@@ -22952,7 +22952,7 @@
 </tbody>
 </table>
 <h3 id="thermal_samples_v2"><code>thermal_samples_v2</code><a class="headerlink" href="#thermal_samples_v2" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 529,715 — Thermal samples schema v2 with zone registry integration</p>
+<p><strong>Rows:</strong> 575,663 — Thermal samples schema v2 with zone registry integration</p>
 <table>
 <thead>
 <tr>
@@ -23377,7 +23377,7 @@
 </tbody>
 </table>
 <hr />
-<p><em>Generated 2026-12-19 21:26 from schema version recorded in <code>migration_history</code>.</em></p>
+<p><em>Generated 2026-12-20 04:57 from schema version recorded in <code>migration_history</code>.</em></p>
 
 
 

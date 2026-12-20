@@ -4013,10 +4013,10 @@ The same inputs can be exported and replayed with <code>heatspan report</code>, 
 <h2 id="thermal-account-heatspan-v1">Overview<a class="headerlink" href="#thermal-account-heatspan-v1" title="Permanent link">&para;</a></h2>
 <p>Two quantities describe the heat a goal puts on the chip.</p>
 <ul>
-<li><strong>Exposure (TEG, equivalent seconds):</strong> time weighted by an Arrhenius factor, so a second at a high temperature counts more than a second near the baseline.
-  <span class="arithmatex">\(X(T_b) = \int \big(a(T(t)) - a(T_b)\big)\,dt\)</span> with <span class="arithmatex">\(a(T) = \exp\!\big(\tfrac{E_a}{k_B}(\tfrac{1}{T_0} - \tfrac{1}{T + 273.15})\big)\)</span>, <span class="arithmatex">\(E_a = 0.7\)</span> eV, <span class="arithmatex">\(T_0 = 323.15\)</span> K.</li>
-<li><strong>Cycling (TCG, equivalent 10 C cycles):</strong> ASTM E1049 rainflow counting on the trace interpolated to a 1 s grid; each cycle weighs <span class="arithmatex">\(n\,(R/10)^2\)</span>, ranges under 5 C are ignored.</li>
+<li><strong>Exposure (TEG, equivalent seconds):</strong> time weighted by the Arrhenius factor <span class="arithmatex">\(a(T)\)</span>, so a second at a high temperature counts more than a second near the baseline.</li>
+<li><strong>Cycling (TCG, equivalent 10 C cycles):</strong> rainflow counted swings, each weighed by its range.</li>
 </ul>
+<p>A-LEMS states these definitions only; the maths (the baseline rule, Z and V with <span class="arithmatex">\(X(T_b) = Z - a(T_b)\,V\)</span>, the conservation of cycling across goals, reset and omitted, and the three views) is HeatSpan's, in its <code>docs/SCIENCE.md</code> for the version and parameter hash recorded with every result.</p>
 <p>Per successful goal values (TESG, TCSG) divide session totals by verified successes, so failed work is included in the numerator.
 A goal is <em>completed</em> when the model returned an answer and <em>verified</em> when that answer was judged correct; the two are kept apart everywhere, and only verified successes divide.
 Goals that failed for infrastructure reasons (api_error, infra_failure, verifier_failure) are unscored.</p>
@@ -4126,8 +4126,10 @@ On GB10 both recorders are read: the session recorder and the run recorder, whic
 </tr>
 </tbody>
 </table>
-<p>Baseline: <code>baselines</code> block of <code>config/thermal_laws.yaml</code>, one value per machine and era, never per session.
-GB10 from 2026-11-30 11:15 UTC (after the cooler cleaning) uses 49.3 C; earlier GB10 sessions and machines without a value report exposure as <code>missing_baseline</code>.</p>
+<p>Baseline: <code>baselines</code> block of <code>config/thermal_laws.yaml</code>, one value per machine and era, never per session, by rule <code>first_E0_pre_window_zone1_median</code> (the first calibration campaign's pre idle windows, package maximum zone, median over its listed sessions).
+GB10 cleaned era: 49.30 C from E0 sessions 15 and 17 to 25; other machines report exposure as <code>missing_baseline</code> until they have an E0 campaign. Table and evidence: <a href="../../reference/thermal-laws/">Thermal Laws</a>.</p>
+<p>Goal windows hold harness waits: the guard's 30 s <code>rest_wait</code> between goals (or the scheduled pause that replaces it) is recorded inside the goal and attempt spans.
+The spans are not changed; the goal export and page report the model run seconds (from run_boundary_reads t0 to t1) and the harness wait seconds (goal minus runs) separately.</p>
 <p>Outputs (files, not tables): <code>goals.csv</code> with one row per goal, <code>temps.csv</code> and <code>windows.csv</code> in HeatSpan's input form.
 Every goal row carries two baseline free numbers, Z (integral of <span class="arithmatex">\(a(T)\)</span> over valid samples) and V (valid seconds), so exposure at any baseline is <span class="arithmatex">\(X(T_b) = Z - a(T_b)\,V\)</span>.</p>
 <h2 id="thermal-account-heatspan-v1-provenance">Method Provenance<a class="headerlink" href="#thermal-account-heatspan-v1-provenance" title="Permanent link">&para;</a></h2>
@@ -4211,6 +4213,8 @@ Every goal row carries two baseline free numbers, Z (integral of <span class="ar
 </ol>
 <h2 id="thermal-account-heatspan-v1-limitations">Known Limitations<a class="headerlink" href="#thermal-account-heatspan-v1-limitations" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Fixed reference</strong>: the baseline is one E0 campaign, not a running value, because later idle windows drift with the room (41.8 to 57.5 C on GB10).
+  Workaround: Z and V give exposure at any other stated baseline.</li>
 <li><strong>Dusty era GB10 sessions</strong>: no baseline is defined before the cooler cleaning, so exposure is <code>missing_baseline</code>.
   Workaround: Z and V are still reported, so exposure can be computed at any stated baseline.</li>
 <li><strong>Machines without a baseline (x86, M4, AMD)</strong>: exposure is <code>missing_baseline</code> until a value is set by the same rule as GB10.
