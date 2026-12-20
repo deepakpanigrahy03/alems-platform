@@ -302,13 +302,33 @@
     ]
   },
   "tg_deep_chain_4": {
-    "type": "tools_ok",
-    "required": [
+    "type": "fixture_check",
+    "order": [
       "database_query",
       "calculator",
       "file_processor",
       "api_query"
-    ]
+    ],
+    "files": [
+      "deep_analysis.txt"
+    ],
+    "canonical": [
+      {
+        "source": "db:stored",
+        "kind": "rows",
+        "min": 1,
+        "in": "file:deep_analysis.txt"
+      },
+      {
+        "source": "calc:stored",
+        "in": "file:deep_analysis.txt"
+      },
+      {
+        "source": "db:stored",
+        "kind": "mean"
+      }
+    ],
+    "_why": "46.18b s3: ops in order; deep_analysis.txt has step 1 rows and the calculated value; answer states an average of the rerun query result"
   },
   "tg_code_execute": {
     "type": "tools_ok",
@@ -317,10 +337,18 @@
     ]
   },
   "tg_search_synthesize": {
-    "type": "tools_ok",
+    "type": "fixture_check",
     "required": [
       "web_search"
-    ]
+    ],
+    "canonical": [
+      {
+        "source": "stub:/search",
+        "kind": "terms",
+        "min": 2
+      }
+    ],
+    "_why": "46.18b s3: answer contains two key terms of the recomputed /search response"
   },
   "tg_multi_search": {
     "type": "tools_ok",
@@ -1120,16 +1148,17 @@
     "required": [
       "api_query"
     ],
-    "values_from": {
-      "tool": "api_query",
-      "endpoint": "/metrics",
-      "keys": [
-        "run_count",
-        "avg_pkg_energy_uj",
-        "max_pkg_energy_uj"
-      ]
-    },
-    "_why": "46.18c: answer states the snapshot's /metrics values (1 percent or stated rounding); anomaly part not verifiable"
+    "canonical": [
+      {
+        "source": "stub:/metrics",
+        "keys": [
+          "run_count",
+          "avg_pkg_energy_uj",
+          "max_pkg_energy_uj"
+        ]
+      }
+    ],
+    "_why": "46.18c/46.18b s3: answer states the three /metrics values recomputed on the snapshot; anomaly part not verifiable"
   },
   "multi_query_synthesis": {
     "type": "fixture_check",
@@ -1137,28 +1166,38 @@
       "api_query"
     ],
     "distinct_endpoints": 2,
-    "_why": "46.18c3: two different api_query endpoints ran; value lists per endpoint follow in c3b"
+    "canonical": [
+      {
+        "source": "stub:each_called"
+      }
+    ],
+    "_why": "46.18b s3: two different endpoints; answer has a key value of each endpoint's recomputed response"
   },
   "file_analysis_pipeline": {
     "type": "fixture_check",
     "required": [
       "file_processor"
     ],
+    "files": [
+      "processed_summary.txt"
+    ],
     "file_values": {
+      "file": "processed_summary.txt",
       "values": [
-        24,
         312.4,
         198.7,
         3.42,
-        21.6,
+        21.6
+      ],
+      "absent": [
+        24,
         412,
         38.5,
         0.79,
         7.9
-      ],
-      "min": 5
+      ]
     },
-    "_why": "46.18c3: written summary or answer states at least 5 key metrics of frozen experiment_summary.txt"
+    "_why": "46.18b s3: processed_summary.txt holds the energy metrics of frozen experiment_summary.txt and none of the non energy ones"
   },
   "debug_with_file_check": {
     "type": "fixture_check",
@@ -1288,5 +1327,120 @@
       "database_query",
       "file_processor"
     ]
+  },
+  "multi_source_research": {
+    "type": "fixture_check",
+    "required": [
+      "database_query",
+      "api_query",
+      "file_processor"
+    ],
+    "files": [
+      "findings.txt"
+    ],
+    "canonical": [
+      {
+        "source": "db:stored"
+      },
+      {
+        "source": "stub:/metrics",
+        "min": 1
+      }
+    ],
+    "_why": "46.18b s3: findings.txt written; answer has a value of the database result and of /metrics, both recomputed"
+  },
+  "orchestration_overhead_measure": {
+    "type": "fixture_check",
+    "required": [
+      "database_query",
+      "file_processor",
+      "api_query"
+    ],
+    "files": [
+      "overhead_analysis.txt"
+    ],
+    "canonical": [
+      {
+        "source": "db:stored",
+        "kind": "rows",
+        "min": 10,
+        "in": "file:overhead_analysis.txt"
+      },
+      {
+        "source": "stub:/metrics",
+        "min": 1
+      }
+    ],
+    "_why": "46.18b s3: overhead_analysis.txt holds the (up to) 10 rows of the rerun query; answer cites /metrics"
+  },
+  "db_query_analysis": {
+    "type": "fixture_check",
+    "required": [
+      "database_query"
+    ],
+    "min_calls": {
+      "database_query": 2
+    },
+    "canonical": [
+      {
+        "source": "db:sql",
+        "sets": [
+          {
+            "name": "runs_pkg_avg_by_workflow",
+            "sql": "SELECT workflow_type, AVG(pkg_energy_uj) FROM runs WHERE pkg_energy_uj > 0 AND workflow_type IN ('linear','agentic') GROUP BY workflow_type"
+          },
+          {
+            "name": "runs_total_avg_by_workflow",
+            "sql": "SELECT workflow_type, AVG(total_energy_uj) FROM runs WHERE total_energy_uj > 0 AND workflow_type IN ('linear','agentic') GROUP BY workflow_type"
+          },
+          {
+            "name": "goals_total_avg_by_workflow",
+            "sql": "SELECT workflow_type, AVG(total_energy_uj) FROM goal_execution WHERE total_energy_uj > 0 AND workflow_type IN ('linear','agentic') GROUP BY workflow_type"
+          }
+        ]
+      },
+      {
+        "source": "db:sql",
+        "kind": "terms",
+        "sets": [
+          {
+            "name": "goal_task_avg_top3",
+            "top": 3,
+            "sql": "SELECT task_id, AVG(total_energy_uj) a FROM goal_execution WHERE task_id IS NOT NULL AND total_energy_uj > 0 GROUP BY task_id ORDER BY a DESC"
+          },
+          {
+            "name": "run_task_avg_top3",
+            "top": 3,
+            "sql": "SELECT e.task_name, AVG(r.pkg_energy_uj) a FROM runs r JOIN experiments e ON e.exp_id = r.exp_id WHERE e.task_name IS NOT NULL AND r.pkg_energy_uj > 0 GROUP BY e.task_name ORDER BY a DESC"
+          }
+        ]
+      }
+    ],
+    "_why": "46.18c: two queries; answer states linear and agentic average energy and the top 3 tasks by energy under one stated definition (canonical sets, not the model's SQL); sum per task dropped (it ranks by how often a task ran)"
+  },
+  "comparative_performance": {
+    "type": "fixture_check",
+    "required": [
+      "database_query"
+    ],
+    "canonical": [
+      {
+        "source": "db:sql",
+        "kind": "terms",
+        "sets": [
+          {
+            "name": "run_provider_reasoning_min",
+            "top": 1,
+            "sql": "SELECT e.provider, AVG(r.pkg_energy_uj) a FROM runs r JOIN experiments e ON e.exp_id = r.exp_id JOIN task_categories t ON t.task_id = e.task_name WHERE t.category LIKE '%reason%' AND r.pkg_energy_uj > 0 GROUP BY e.provider ORDER BY a ASC"
+          },
+          {
+            "name": "goal_provider_reasoning_min",
+            "top": 1,
+            "sql": "SELECT e.provider, AVG(g.total_energy_uj) a FROM goal_execution g JOIN experiments e ON e.exp_id = g.exp_id JOIN task_categories t ON t.task_id = g.task_id WHERE t.category LIKE '%reason%' AND g.total_energy_uj > 0 GROUP BY e.provider ORDER BY a ASC"
+          }
+        ]
+      }
+    ],
+    "_why": "46.18c: answer names the provider with the lowest mean energy on reasoning tasks (canonical sets)"
   }
 }

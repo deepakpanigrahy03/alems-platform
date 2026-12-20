@@ -18,6 +18,19 @@ fixture_check rule keys (all optional, all must hold):
   code_file       {"suffix", "functions": {name: cases}}: written python file passes code_exec cases
   derived_file    {"source", "target"}: numbers in target ground in numbers of source
   step_count      true: the answer states the number of tool calls the run made
+  order           tools that must have run successfully in this order (other calls may sit between)
+  min_calls       {tool: n}: at least n successful calls of that tool
+  canonical       list of value checks recomputed on the frozen inputs (46.18b section 3: expected values are
+                  computed by running the stored tool arguments against the snapshot, stub functions and
+                  fixture files, never read from the run's tool replies). Each item:
+                    source  stub:/metrics | stub:/energy_summary | stub:each_called | stub:/search |
+                            db:stored (the run's own queries rerun on the snapshot) | db:sql (fixed SQL sets) |
+                            calc:stored (the run's calculator expressions re-evaluated)
+                    in      answer | file:<name> | answer_or_files (default answer)
+                    min     how many recomputed values must appear (default 1); for db:sql each set is
+                            one alternative definition and the answer must state all values of one set
+                    kind    numbers (default) | terms (strings) | rows (at least min result rows have a
+                            value present) | mean (a column mean of the db:stored result)
 grounded_check rule keys: required, plus a non empty written file; every cited number (ignoring integers
 10 or less and years) in the written files and the answer matches a stored tool value, or a sum, mean,
 difference or ratio of two stored values, within 1 percent. Evidence marks grounding, not quality.
@@ -222,9 +235,12 @@ def verify(con, g: Dict[str, Any], rule: Dict[str, Any], fixtures_path: Optional
             checks["values_from_%d" % i] = _check_values_from(calls, spec, answer)
     if rule.get("file_values"):
         fv = rule["file_values"]
-        text = "\n".join(files.values()) + "\n" + (answer or "")
-        found = [v for v in fv["values"] if any(matches(x, v) for x in numbers(text))]
-        checks["file_values"] = (len(found) >= fv.get("min", len(fv["values"])), {"found": found})
+        text = files.get(fv["file"], "") if fv.get("file") else "\n".join(files.values()) + "\n" + (answer or "")
+        nums = numbers(text)
+        found = [v for v in fv["values"] if any(matches(x, v) for x in nums)]
+        present = [v for v in fv.get("absent", []) if any(matches(x, v) for x in nums)]
+        checks["file_values"] = (bool(text.strip()) and len(found) >= fv.get("min", len(fv["values"])) and not present,
+                                 {"file": fv.get("file"), "found": found, "must_be_absent_but_present": present})
     if rule.get("files"):
         absent = [n for n in rule["files"] if not files.get(n, "").strip()]
         checks["files"] = (not absent, {"absent": absent})
@@ -238,8 +254,180 @@ def verify(con, g: Dict[str, Any], rule: Dict[str, Any], fixtures_path: Optional
     if rule.get("step_count"):
         n = len(calls)
         checks["step_count"] = (re.search(r"(?<!\d)%d(?!\d)" % n, answer or "") is not None, {"tool_calls": n})
+    if rule.get("order"):
+        seq = [c["tool"] for c in calls if c["ok"]]
+        it = iter(seq)
+        checks["order"] = (all(t in it for t in rule["order"]), {"ran": seq})
+    for tool, n in (rule.get("min_calls") or {}).items():
+        k = sum(1 for c in calls if c["ok"] and c["tool"] == tool)
+        checks["min_calls_" + tool] = (k >= n, {"calls": k})
+    for i, spec in enumerate(rule.get("canonical") or []):
+        checks["canonical_%d_%s" % (i, spec["source"])] = canonical_check(spec, calls, files, answer, fixtures_path)
     if any(v[0] is None for v in checks.values()):
         return outcome(completed, None, vfail=1, how="fixture_check_verifier", checks={k: v[1] for k, v in checks.items()}, **ev)
     ok = all(v[0] for v in checks.values())
     return outcome(completed, int(ok), how="fixture_check",
                    checks={k: dict(v[1], passed=bool(v[0])) for k, v in checks.items()}, **ev)
+
+
+# ---------------------------------------------------------------------------
+# 46.18c3b: canonical values recomputed on the frozen inputs
+# ---------------------------------------------------------------------------
+
+def snapshot_path(path: Optional[str] = None) -> Optional[str]:
+    """Snapshot path of config/benchmark_fixtures.yaml."""
+    import yaml
+    p = path or FIXTURES
+    if not os.path.exists(p):
+        return None
+    return ((yaml.safe_load(open(p)) or {}).get("snapshot") or {}).get("path")
+
+
+def _snap(fixtures_path):
+    import sqlite3
+    sp = snapshot_path(fixtures_path)
+    if not sp or not os.path.exists(os.path.expanduser(sp)):
+        raise RuntimeError("snapshot missing")
+    return sqlite3.connect("file:%s?mode=ro" % os.path.expanduser(sp), uri=True), os.path.expanduser(sp)
+
+
+def _stub(endpoint, query, snap_file):
+    """Stub response recomputed by the stub's own functions on the snapshot."""
+    from core.execution.tools import stub_server as st
+    old = os.environ.get("ALEMS_STUB_SNAPSHOT")
+    os.environ["ALEMS_STUB_SNAPSHOT"] = snap_file
+    try:
+        if endpoint.startswith("/metrics"):
+            return st._get_metrics()
+        if endpoint.startswith("/energy_summary"):
+            return st._get_energy_summary()
+        if endpoint.startswith("/search"):
+            return st._query_experiments(query or "")
+        raise RuntimeError("unknown endpoint %s" % endpoint)
+    finally:
+        if old is None:
+            os.environ.pop("ALEMS_STUB_SNAPSHOT", None)
+        else:
+            os.environ["ALEMS_STUB_SNAPSHOT"] = old
+
+
+def _rows(con, sql):
+    cur = con.execute("SELECT * FROM (%s) LIMIT 100" % sql.strip().rstrip(";"))
+    return [list(r) for r in cur.fetchall()]
+
+
+def _terms(obj) -> List[str]:
+    """String values of a JSON response, longer than 3 characters, without numbers only strings."""
+    out = []
+    def walk(o):
+        if isinstance(o, dict):
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+        elif isinstance(o, str) and len(o) > 3 and not NUM_RE.fullmatch(o.strip()):
+            out.append(o)
+    walk(obj)
+    return out
+
+
+_SAFE = re.compile(r"^[\d\s.+\-*/()eE,%]+$")
+
+
+def _calc(expr):
+    if not isinstance(expr, str) or not _SAFE.match(expr):
+        return None
+    try:
+        return float(eval(expr.replace(",", "").replace("%", "/100"), {"__builtins__": {}}, {}))
+    except Exception:
+        return None
+
+
+def _target(spec, files, answer):
+    where = spec.get("in", "answer")
+    if where == "answer":
+        return answer or ""
+    if where.startswith("file:"):
+        return files.get(where[5:], "")
+    return "\n".join(files.values()) + "\n" + (answer or "")
+
+
+def _present_num(v, nums):
+    try:
+        return any(matches(x, float(v)) for x in nums)
+    except (TypeError, ValueError):
+        return False
+
+
+def canonical_check(spec, calls, files, answer, fixtures_path=None) -> Tuple[Optional[bool], Dict[str, Any]]:
+    """(passed, evidence) of one canonical value check; passed None when the verifier cannot decide."""
+    src, kind, need = spec["source"], spec.get("kind", "numbers"), spec.get("min", 1)
+    text = _target(spec, files, answer)
+    nums = numbers(text)
+    try:
+        con, snap_file = _snap(fixtures_path)
+    except Exception as exc:
+        return None, {"error": str(exc)}
+    try:
+        if src.startswith("stub:"):
+            ep = src[5:]
+            if ep == "each_called":
+                eps = sorted({str(_arg(c["args"], "endpoint")) for c in calls if c["tool"] == "api_query" and c["ok"]})
+                per = {}
+                for e in eps:
+                    vals = [x for x in numbers(_stub(e, None, snap_file)) if cited(x)]
+                    per[e] = [v for v in vals if _present_num(v, nums)][:5]
+                return all(per.values()) and len(per) > 0, {"per_endpoint_found": per}
+            if ep == "/search":
+                q = [_arg(c["args"], "query") for c in calls if c["tool"] == "web_search" and c["ok"]]
+                resp = _stub("/search", q[-1] if q else "", snap_file)
+                if isinstance(resp, list) and all(isinstance(x, dict) and x.get("title") == "No results" for x in resp):
+                    resp = []          # the stub's placeholder carries no terms to cite
+                low = text.lower()
+                found = sorted({t for t in _terms(resp) if t.lower() in low})
+                return len(found) >= need, {"query": q[-1] if q else None, "terms_found": found[:10]}
+            resp = _stub(ep, None, snap_file)
+            keys = spec.get("keys")
+            vals = {k: resp.get(k) for k in keys} if keys and isinstance(resp, dict) else \
+                {str(i): v for i, v in enumerate(x for x in numbers(resp) if cited(x))}
+            found = [k for k, v in vals.items() if v is not None and _present_num(v, nums)]
+            return len(found) >= (len(keys) if keys and "min" not in spec else need), {"expected": vals, "found": found}
+        if src == "db:stored":
+            qs = [_arg(c["args"], "query") for c in calls if c["tool"] == "database_query" and c["ok"]]
+            rows = [r for q in qs if q for r in _rows(con, q)]
+            if kind == "rows":
+                hit = [r for r in rows if any(_present_num(v, nums) for v in r if isinstance(v, (int, float)) and cited(v))]
+                return len(hit) >= min(need, len(rows)) and len(rows) > 0, {"rows": len(rows), "rows_present": len(hit)}
+            if kind == "mean":
+                cols = list(zip(*rows)) if rows else []
+                means = [sum(c) / len(c) for c in cols if c and all(isinstance(v, (int, float)) for v in c)]
+                found = [m for m in means if _present_num(m, nums)]
+                return bool(found), {"column_means": means[:10], "found": found}
+            vals = [v for r in rows for v in r if isinstance(v, (int, float)) and cited(v)]
+            found = sorted({v for v in vals if _present_num(v, nums)})
+            return len(found) >= need, {"queries": len(qs), "found": found[:10]}
+        if src == "db:sql":
+            tried = []
+            for alt in spec["sets"]:
+                rows = _rows(con, alt["sql"])
+                if kind == "terms":
+                    want = [str(r[0]) for r in rows[:alt.get("top", len(rows))]]
+                    ok = all(w.lower() in text.lower() for w in want) and bool(want)
+                else:
+                    want = [r[alt.get("col", 1)] for r in rows[:alt.get("top", len(rows))]]
+                    ok = all(_present_num(w, nums) for w in want) and bool(want)
+                tried.append({"name": alt["name"], "expected": want[:5], "passed": ok})
+                if ok:
+                    return True, {"matched": alt["name"], "tried": tried}
+            return False, {"tried": tried}
+        if src == "calc:stored":
+            vals = [_calc(_arg(c["args"], "expression")) for c in calls if c["tool"] == "calculator" and c["ok"]]
+            vals = [v for v in vals if v is not None]
+            found = [v for v in vals if _present_num(v, nums)]
+            return bool(found) if vals else False, {"computed": vals[:5], "found": found}
+        return None, {"error": "unknown source %s" % src}
+    except Exception as exc:
+        return None, {"error": "%s: %s" % (type(exc).__name__, exc)}
+    finally:
+        con.close()
