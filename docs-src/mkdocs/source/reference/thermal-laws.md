@@ -4,7 +4,7 @@ Catalog `config/thermal_laws.yaml` (thermal_laws_v1.6), evaluated by `alems vali
 Trust laws (groups H, T, E) say whether a run's temperature record and its thermal conditions can be trusted; each is one read only SQL returning left and right values, and a NULL on either side means not checked, never a failure.
 Accounting laws (A1 to A9) come from HeatSpan with every account and say whether the heat cost adds up.
 Ids are permanent plain English names; `spec_id` keeps the short id.
-Levels (stop and start temperature, clock floor) come from the run's heatguard platform profile, or from heatguard files when given.
+Levels (stop and start temperature, clock floor) come from the run's platform profile, or from the external thermal watchdog's files when given.
 
 ## Commands
 
@@ -74,7 +74,7 @@ The campaign is an explicit list of session ids; its date range and exp_ids are 
 | gb10 | dusty, before 2026-11-30 11:15 UTC | none | never pooled with the cleaned era |
 | x86-intel | all | none | one calibration session only; candidate sensor for a future E0: coretemp Package id 0 |
 | mac (M4) | all | none | one calibration session only; candidate sensor undecided (hottest PMU tdie or PMU maximum) |
-| generic (AMD and others) | all | none | no heatguard profile; no AMD store |
+| generic (AMD and others) | all | none | no platform profile; no AMD store |
 
 On GB10 zone 1 is the hottest zone in every E0 pre window (gap 0.00 C), so the baseline sensor and the exposure integrand sensor agree.
 

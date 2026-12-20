@@ -175,14 +175,14 @@ measures it instead of using a fixed number, so sessions of one engine start
 from the same thermal state.
 
 1. Settle for `settle_s` (default 300 s) with the server loaded and no requests.
-2. Read the hottest sensor through heatguard (`api.hottest_now()`) every
+2. Read the hottest sensor through the external thermal watchdog every
    `interval_s` (default 5 s) for `measure_s` (default 600 s). Readings older
    than 5 s are treated as missing.
 3. Loaded idle = median of the fresh readings; the spread (max − min) and the
    number of readings are recorded. Calibration fails, and the campaign is paused
    for review, when more readings are missing than present.
 4. Gate = min(loaded idle + `margin_c`, `start_cap_c`), where `start_cap_c` is
-   heatguard's loosest allowed start for the platform. A manual gate is also
+   the platform profile's start cap. A manual gate is also
    capped by `start_cap_c`.
 
 The calibration result (`gate_calibrated`) and the decided gate (`gate_decided`,

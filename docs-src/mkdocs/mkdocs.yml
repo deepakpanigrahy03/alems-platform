@@ -6,6 +6,9 @@ repo_url: https://github.com/deepakpanigrahy03/alems-platform
 site_url: https://deepakpanigrahy03.github.io/alems-platform/
 
 docs_dir: source
+# private only pages: built for nobody, never published (patent rule: no external watchdog details in public)
+exclude_docs: |
+  developer/campaign-runner.md
 site_dir: ../../docs/generated/mkdocs
 
 theme:
@@ -70,7 +73,6 @@ nav:
     - Serving Engine Adapters: developer/serving-engine-adapters.md
     - Sequencer and Step Kinds: developer/sequencer-and-step-kinds.md
     - Campaign Supervisor: developer/campaign-supervisor.md
-    - Campaign Runner: developer/campaign-runner.md
     - NVTX Span Markers: developer/nvtx-span-markers.md
     - Kernel Traffic Pass (Nsight Compute): developer/kernel-traffic-pass.md
     - Quality Scoring System: developer/quality-scoring-system.md
