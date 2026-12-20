@@ -72,7 +72,7 @@ The campaign is an explicit list of session ids; its date range and exp_ids are 
 |---|---|---|---|
 | gb10 | cleaned, from 2026-11-30 11:15 UTC | 49.30 | E0 sessions 15 and 17 to 25 (exp_ids 637 to 675), n 10, IQR 48.45 to 51.15, 2026-12-02 22:45 to 2026-12-03 10:10 UTC, zone 1; session 16 excluded (aborted, no exp_id) |
 | gb10 | dusty, before 2026-11-30 11:15 UTC | none | never pooled with the cleaned era |
-| x86 | all | none | one calibration session only; candidate sensor for a future E0: coretemp Package id 0 |
+| x86-intel | all | none | one calibration session only; candidate sensor for a future E0: coretemp Package id 0 |
 | mac (M4) | all | none | one calibration session only; candidate sensor undecided (hottest PMU tdie or PMU maximum) |
 | generic (AMD and others) | all | none | no heatguard profile; no AMD store |
 

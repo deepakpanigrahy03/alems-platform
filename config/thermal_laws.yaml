@@ -62,7 +62,7 @@ baselines:
     era_to_utc: "2026-11-30T11:15:00Z"
     value_c: null
     source: "before the cooler cleaning; never pooled with the cleaned era"
-  - machine: x86
+  - machine: x86-intel
     era: all
     value_c: null
     candidate_sensor: "coretemp Package id 0"

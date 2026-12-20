@@ -379,7 +379,7 @@ def account(conn, session_id, run_ids, view="goal"):
     session = (0.0, (s1 - s0) / 1e9)
     acc = heatspan.account(trace, ws, session=session, view=VIEWS[view])
     pairs = zv(trace, ws, session, VIEWS[view], base if base is not None else BASELINE_FREE_T1_C)
-    notes.insert(1, "baseline: %s C, %s" % ("none" if base is None else base, base_source))
+    notes.insert(1, "baseline: %s, %s" % ("none" if base is None else "%s C" % base, base_source))
     notes.insert(2, "loaded idle: %s C (%s); shown only, never in the exposure integral" % (idle, idle_source))
     if pairs.get("session") and idle is not None:
         x = exposure_at(pairs["session"], idle, trace.params)
