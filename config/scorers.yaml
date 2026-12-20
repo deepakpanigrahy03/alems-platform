@@ -3,3 +3,11 @@
 semantic:
   model: all-MiniLM-L6-v2
   device: cpu
+
+# 46.20: model judges during a run. offline (default): the scorer types listed below get no score at run
+# time (score_method judge_offline) and are judged later with core/attribution/rescore_judge.py, with the
+# judge chosen in config/rescore_judge.yaml. online: the old behaviour (judge called inside the goal).
+# Deterministic scorers and verified outcomes always run. Add semantic to keep embeddings out of runs too.
+judge:
+  mode: offline
+  offline_scorer_types: [llm_judge]

@@ -49,6 +49,53 @@ logger = logging.getLogger(__name__)
 
 _adapter = TaskExpectationAdapter()
 
+
+# 46.20: judge mode. Model judges never run during a measured run unless config/scorers.yaml says
+# judge.mode: online. Offline: the listed scorer types get no score here (score_method judge_offline,
+# pass_fail NULL) and are judged later by core/attribution/rescore_judge.py with the judge the user chooses.
+_JUDGE_DEFAULT = ("offline", ("llm_judge",))
+
+
+def _judge_mode():
+    """(mode, scorer types skipped in offline mode) from config/scorers.yaml; offline and llm_judge by default."""
+    try:
+        from pathlib import Path
+        import yaml
+        path = Path(__file__).resolve().parents[2] / "config" / "scorers.yaml"
+        with open(path, encoding="utf-8") as fh:
+            cfg = (yaml.safe_load(fh) or {}).get("judge") or {}
+        mode = str(cfg.get("mode", _JUDGE_DEFAULT[0])).strip().lower()
+        if mode not in ("offline", "online"):
+            logger.warning("judgment_engine: judge.mode %r unknown; using offline", mode)
+            mode = "offline"
+        skip = tuple(cfg.get("offline_scorer_types") or _JUDGE_DEFAULT[1])
+        return mode, skip
+    except Exception as exc:
+        logger.warning("judgment_engine: judge settings unreadable (%s); using offline", exc)
+        return _JUDGE_DEFAULT
+
+
+def _offline_computation(task_category, task_id_value, expectation, model_output, energy_uj, mode, skip):
+    """No score now: the model judge runs offline (rescore_judge.py). Same shape as a normal result."""
+    stype = getattr(expectation, "scorer_type", None) or "unknown"
+    payload = json.dumps({"task_category": task_category, "judge_method": stype,
+                          "judge_mode": mode, "offline_scorer_types": list(skip)}, sort_keys=True)
+    return JudgmentComputation(
+        result=JudgmentResult(normalized_score=None, pass_fail=None,
+                              score_method="judge_offline", n_judges_used=0),
+        task_id=task_id_value,
+        task_category=task_category,
+        metric_type="scalar",
+        judge_method=stype,
+        raw_score=None,
+        per_judge=[],
+        energy_uj_at_judgment=energy_uj,
+        scorer_version=f"{stype}:judge_offline",
+        scorer_config_hash=hashlib.sha256(payload.encode()).hexdigest()[:16],
+        expected_output=None,
+        actual_output=model_output,
+    )
+
 ACCEPTANCE_THRESHOLD = 0.7
 MEDIAN_TIGHT_BAND = 0.20
 MEDIAN_LOOSE_BAND = 0.40
@@ -89,6 +136,11 @@ def judge(
         missing task_quality_config row is not automatically "nothing
         to score" the way it was in the old dead code path.
     """
+    _mode, _skip = _judge_mode()
+    if _mode == "offline" and getattr(expectation, "scorer_type", None) in _skip:
+        logger.debug("judgment_engine.judge: %s skipped (judge_offline)", expectation.scorer_type)
+        return _offline_computation(task_category, task_id_value, expectation, model_output,
+                                    energy_uj, _mode, _skip)
     n_judges, threshold, judge_model_set = _load_judge_config(conn, task_category)
 
     raw_scores: List[Tuple[float, float, str]] = []
