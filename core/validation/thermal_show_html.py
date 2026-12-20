@@ -243,6 +243,8 @@ def zones(d):
             v = y[m & (zcol == z)]
             if len(v):
                 grid[i, j] = v.max()
+    if np.all(np.isnan(grid)):           # goals without any zone sample (recorder paused): nothing to colour
+        return "<p>no zone data inside the goal windows</p>"
     lo, hi = np.nanmin(grid), np.nanmax(grid)
     x0 = 70 if all(str(z).isdigit() for z in zs) else 160          # sensor ids need a wider label column
     cw, ch, y0 = min(70, (W - x0 - 20) / len(windows)), 22, 18
@@ -464,3 +466,37 @@ def render_index(rows, tl, theme="dark", header=""):
                 _e(header), len(rows), _table(head, [_index_row(r, tl) for r in rows])))
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Thermal sessions</title><style>%s%s%s</style></head>"
             "<body>%s</body></html>" % (theme_css, CSS, EXTRA_CSS, body))
+
+
+def board_totals(rows, tl, header):
+    """board.json of one machine's --all run: its totals, for the leaderboard index over machines."""
+    sms = [(r["info"] or {}).get("summary") or {} for r in rows]
+    peaks = [l for r in rows for law, rws, _ in r["results"] if law["id"] == "peak_below_stop"
+             for _, l, _, _, _ in rws or [] if l is not None]
+    labels = sorted({p["label"] for r in rows for p in (r.get("plat") or {}).values()})
+    add = lambda k: sum(sm.get(k, 0) or 0 for sm in sms)
+    return {"header": header, "machines": labels, "sessions": len(rows), "goals": add("goals"),
+            "completed": add("completed"), "correct": add("correct"), "failed_midway": add("failed_midway"),
+            "retries": add("retries"), "peak_c": max(peaks) if peaks else None,
+            "law_rows_failing": sum(tl.summary(law, rws)[2] for r in rows for law, rws, err in r["results"] if rws and not err)}
+
+
+def render_board(entries, theme="dark"):
+    """Leaderboard index over machines: entries are (folder, board.json dict), each linking to its own index."""
+    try:
+        from core.validation.energy_show_html import CSS, THEMES
+        theme_css = THEMES.get(theme, THEMES["dark"])
+    except Exception:            # the index still renders without the energy module
+        CSS, theme_css = "body{font:13px system-ui;padding:24px}", ""
+    head = ("machine", "store", "sessions", "goals", "completed", "correct", "failed midway", "retries",
+            "hottest peak C", "law rows failing")
+    rows = [("<a href='%s/index.html'>%s</a>" % (_e(f), _e(", ".join(b.get("machines") or [f]))), _e(b.get("header", "")),
+             b.get("sessions", 0), b.get("goals", 0), b.get("completed", 0), b.get("correct", 0), b.get("failed_midway", 0),
+             b.get("retries", 0), _n(b.get("peak_c")),
+             "<span style='color:%s'>%d</span>" % (BAD if b.get("law_rows_failing") else OK, b.get("law_rows_failing", 0)))
+            for f, b in entries]
+    body = ("<h1>Thermal leaderboard</h1><p style='opacity:.7;font-size:12px'>%d machines · one row per machine; open a "
+            "machine for its sessions, and a session for its laws and charts</p><div class='th-box'>%s</div>" % (
+                len(rows), _table(head, rows)))
+    return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Thermal leaderboard</title><style>%s%s%s</style>"
+            "</head><body>%s</body></html>" % (theme_css, CSS, EXTRA_CSS, body))

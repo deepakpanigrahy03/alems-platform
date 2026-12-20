@@ -19,6 +19,7 @@ import argparse
 def _args(argv):
     p = argparse.ArgumentParser(prog="alems show thermal")
     g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--board", help="leaderboard folder: one sub folder per machine from --all; writes its index.html")
     g.add_argument("--all", action="store_true", help="every session with runs: one page each plus index.html (needs --out)")
     g.add_argument("--run", type=int)
     g.add_argument("--goal", type=int)
@@ -232,7 +233,29 @@ def _board(a):
     header = public_line(conn, store, tl.load_catalog(a.catalog), plat_all) if a.public else store
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as fh:
         fh.write(page.render_index(rows, tl, a.theme, header))
+    import json
+    with open(os.path.join(a.out, "board.json"), "w", encoding="utf-8") as fh:   # totals for --board
+        json.dump(page.board_totals(rows, tl, header), fh, indent=1)
     print("index: %s (%d sessions)" % (os.path.join(a.out, "index.html"), len(rows)))
+    return 0
+
+
+def _leaderboard(a):
+    """--board DIR: index.html over the machine folders in DIR (each made by --all, with its board.json)."""
+    import glob
+    import json
+    import os
+    from core.validation import thermal_show_html as page
+    entries = []
+    for path in sorted(glob.glob(os.path.join(a.board, "*", "board.json"))):
+        with open(path) as fh:
+            entries.append((os.path.basename(os.path.dirname(path)), json.load(fh)))
+    if not entries:
+        print("no machine folders with board.json in %s (run --all --out <folder> on each machine)" % a.board)
+        return 2
+    with open(os.path.join(a.board, "index.html"), "w", encoding="utf-8") as fh:
+        fh.write(page.render_board(entries, a.theme))
+    print("leaderboard: %s (%d machines)" % (os.path.join(a.board, "index.html"), len(entries)))
     return 0
 
 
@@ -245,6 +268,8 @@ def handle(argv):
     a = _args(argv)
     if a.all:
         return _board(a)
+    if a.board:
+        return _leaderboard(a)
     store = cv._store(a.store)
     conn = tl.open_ro(store)
     sid = _session(ta, conn, a)
