@@ -52,6 +52,8 @@ def parse_arguments():
     parser.add_argument("--tasks", type=str, default="gsm8k_basic,factual_qa")
     parser.add_argument("--list-tasks", action="store_true")
     parser.add_argument("--no-warmup", action="store_true")
+    parser.add_argument("--model", type=str, default=None,   # 46.18m
+        help="model id listed under the provider in models.yaml (default: the provider's first model)")
     parser.add_argument("--provider", type=str, default="llama_cpp",
         help="Provider from models.yaml e.g. groq, llama_cpp, ollama_remote")
     parser.add_argument("--country", type=str, default="US")
@@ -148,6 +150,9 @@ def run_provider_task(
         logger.error("no models found for provider %s; skipping", provider)
         return []
     model_id = getattr(runner.args, 'model', None) or models_for_provider[0]["model_id"]
+    if model_id not in [m["model_id"] for m in models_for_provider]:   # 46.18m: no silent fallback
+        raise SystemExit("model %s is not listed under provider %s (listed: %s)"
+                         % (model_id, provider, [m["model_id"] for m in models_for_provider]))
     linear_config  = runner.config.get_model_config_v2(provider, model_id)
     agentic_config = runner.config.get_model_config_v2(provider, model_id)
 
