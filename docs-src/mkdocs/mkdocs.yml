@@ -91,6 +91,8 @@ nav:
     - Experiment Recording: research/experiment-recording.md
     - Safety Guard: research/safety-guard.md
     - Session Plans: research/session-plans.md
+    - Thermal Accounting: research/thermal-accounting.md
+    - Thermal Subsystem: research/thermal-subsystem.md
     - Plugin Conformance: research/plugin-conformance.md
     - System Measurement: research/system-measurement.md
     - Derived Metrics: research/derived-metrics.md
@@ -127,6 +129,7 @@ nav:
     - Task Registry: reference/task-registry.md
     - CLI Reference: reference/cli-reference.md
     - Energy Laws: reference/energy-laws.md
+    - Thermal Laws: reference/thermal-laws.md
     - DB Path Resolution: reference/db-path-resolution.md
     - Provider Debugging: reference/provider-debugging.md
     - Data Dictionary: reference/data-dictionary.md

@@ -217,6 +217,10 @@ methods:
     doc: "engine-phase-timing.md"
     method_anchor: "engine-phase-timing-v1"
     section: "Engine Phase Timing"
+  thermal_account_heatspan_v1:
+    doc: "thermal-accounting.md"
+    method_anchor: "thermal-account-heatspan-v1"
+    section: "Thermal Accounting"
   llm_engine_timings_v1:
     doc: "gpu-energy.md"
     method_anchor: "llm-engine-timings-v1"

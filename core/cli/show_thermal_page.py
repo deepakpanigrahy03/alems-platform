@@ -44,7 +44,7 @@ def write_page(a, store, catalog, sid, acc, info, ids, results, rw, hg, tl, plat
     from core.validation import thermal_platforms as tp
     runs = _runs(ids, results, rw, hg, plat)
     stops = [r["stop"] for r in runs if r["stop"] is not None]
-    d = {"session": sid, "store": store, "catalog": catalog.get("version"), "acc": acc, "info": info, "tl": tl,
+    d = {"session": sid, "store": os.path.basename(os.path.dirname(os.path.abspath(str(store)))) or "store", "catalog": catalog.get("version"), "acc": acc, "info": info, "tl": tl,
          "results": results, "runs": runs, "marks": marks,
          "levels": {"stop_c": min(stops) if stops else None, "start_c": _first(plat, "start_cap_c")},
          "header": public, "platforms": sorted({"%s: %s, matched by %s" % (p["label"], p["source"], p["how"])

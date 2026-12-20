@@ -428,6 +428,20 @@ def _load_measured_methods() -> List[Dict]:
             "parameters":    {"same_host_uncertainty_ns": 1000000, "clock_tolerance_ns": 5000000},
         },
         {
+            "id":            "thermal_account_heatspan_v1",
+            "name":          "Thermal Accounting",
+            "provenance":    "CALCULATED",
+            "layer":         "application",
+            "confidence":    0.85,
+            "description":   (
+                "Thermal exposure (TEG) and cycling (TCG) per goal and per successful goal, computed by the HeatSpan "
+                "library from the hottest zone trace (session and run recorders) and the goal windows; baseline per "
+                "machine and era from config/thermal_laws.yaml; baseline free Z and V per goal."
+            ),
+            "formula_latex": r"X(T_b) = \int (a(T) - a(T_b))\,dt = Z - a(T_b)V,\; C = \sum n (R/10)^2",
+            "parameters":    {"ea_ev": 0.7, "t0_k": 323.15, "range_floor_c": 5.0, "ref_range_c": 10.0},
+        },
+        {
             "id":            "llm_engine_timings_v1",
             "name":          "LLM Engine Timings",
             "provenance":    "MEASURED",

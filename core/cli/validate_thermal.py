@@ -8,6 +8,7 @@ laws A1 to A9 per thermal session (core/validation/thermal_account.py), read onl
 heatguard levels (format 1 files); runs without them keep the profile fallback. Exit code 1 when any row fails,
 2 when nothing is selected. Spec: SPEC 46.19 v2 and the HeatSpan delta.
 """
+import os
 import argparse
 
 
@@ -89,7 +90,8 @@ def handle(argv):
         return 2
     catalog = tl.load_catalog(a.catalog)
     exclusions = tl.load_exclusions(store)
-    print("%s · %s · %d runs (%d to %d)" % (store, catalog.get("version"), len(ids), min(ids), max(ids)))
+    print("%s · %s · %d runs (%d to %d)" % (os.path.basename(os.path.dirname(os.path.abspath(str(store)))) or "store",
+                                            catalog.get("version"), len(ids), min(ids), max(ids)))
     results = tl.evaluate_all(conn, catalog, ids, only=a.law, exclusions=exclusions)
     rw = run_windows(tl, conn, catalog, ids)
     plat = platforms(conn, ids, results, tl)

@@ -14,25 +14,30 @@ Every heat cost number is HeatSpan's (heatspan.account); A-LEMS computes none. -
 files for a parity check with `heatspan report`. HTML comes in 46.19 step 5.
 """
 import argparse
+import os
 
 
 def _args(argv):
-    p = argparse.ArgumentParser(prog="alems show thermal")
+    p = argparse.ArgumentParser(
+        prog="alems show thermal",
+        description="Thermal report at one level. --goal N: GOAL LEVEL, that goal only (signature, swings, attempts, its trust laws, one line of session context). --session N: SESSION LEVEL, every goal of the session. --run N: the session level of the session that holds the run. --compare A B: two goals side by side.",
+        epilog="examples: alems show thermal --goal 3009 · alems show thermal --session 447 --html · alems show thermal --session 447 --export DIR (goals.csv, temps.csv, windows.csv)")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--board", help="leaderboard folder: one sub folder per machine from --all; writes its index.html")
     g.add_argument("--all", action="store_true", help="every session with runs: one page each plus index.html (needs --out)")
-    g.add_argument("--run", type=int)
-    g.add_argument("--goal", type=int)
-    g.add_argument("--session", type=int, help="thermal session id (te_session)")
+    g.add_argument("--run", type=int, help="session level of the session holding this run")
+    g.add_argument("--goal", type=int, help="GOAL LEVEL: this goal only (goal_execution id)")
+    g.add_argument("--session", type=int, help="SESSION LEVEL: every goal of this thermal session (te_session id)")
+    g.add_argument("--compare", type=int, nargs=2, metavar=("A", "B"), help="GOAL LEVEL: two goals side by side")
     p.add_argument("--store", help="store path (default: the resolved store, as for alems run)")
     p.add_argument("--catalog", help="law catalog (default: config/thermal_laws.yaml)")
     p.add_argument("--view", choices=["goal", "attempt"], default="goal", help="windows that own time (default goal)")
-    p.add_argument("--export", help="write temps.csv and windows.csv for `heatspan report` (parity)")
+    p.add_argument("--export", help="write temps.csv and windows.csv for `heatspan report` (parity), and goals.csv (one row per goal)")
     p.add_argument("--heatguard", help="heatguard output folder (format 1 files)")
     p.add_argument("--html", nargs="?", const="", default=None, help="HTML page (46.19 step 5)")
     p.add_argument("--theme", choices=["dark", "white"], default="dark")
     p.add_argument("--out", help="folder for --all (pages and index.html)")
-    p.add_argument("--public", action="store_true", help="first line without local paths (store name, schema, machine)")
+    p.add_argument("--public", action="store_true", help="kept for old commands; the store name without paths is now always used")
     return p.parse_args(argv)
 
 
@@ -62,10 +67,15 @@ def schema_of(conn):
     return best
 
 
+def store_label(store):
+    """Store shown in every output: its sandbox folder name only, never a path, host or user."""
+    return os.path.basename(os.path.dirname(os.path.abspath(str(store)))) or "store"
+
+
 def public_line(conn, store, catalog, plat):
     """First line for published reports: store name, schema, machine; no local paths, users or hosts."""
     import os
-    name = os.path.basename(os.path.dirname(os.path.abspath(str(store)))) or "store"
+    name = store_label(store)
     sv = schema_of(conn)
     machines = sorted({p["label"] for p in plat.values()}) or ["machine n/a"]
     return "store %s%s · machine %s · %s" % (name, " · schema %s" % sv if sv else "", ", ".join(machines), catalog.get("version"))
@@ -195,8 +205,186 @@ def _by_goal(acc, info, goal=None):
         name = ta_label(w, attrs.get(w.id, {}))
         t.add_row(name if w.kind == "goal" else "  " + name, out, _n(w.start_c), _n(w.peak_c), _n(w.rise_c),
                   _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated, "%.3f" % w.cycling_allocated,
-                  "%.0f" % w.above_s.get("85", 0.0), "%.0f" % w.above_s.get("92", 0.0), _n(w.coverage, "%.2f"), w.reason)
+                  "%.1f" % w.above_s.get("85", 0.0), "%.1f" % w.above_s.get("92", 0.0), _n(w.coverage, "%.2f"), w.reason)
     Console().print(t)
+
+
+def _load(conn, store, ta, tl, sid, view, catalog_path):
+    """(run ids, catalog, trust results, HeatSpan Account, info) of one session."""
+    ids = tl.runs_of_session(conn, sid)
+    catalog = tl.load_catalog(catalog_path)
+    results = tl.evaluate_all(conn, catalog, ids, exclusions=tl.load_exclusions(store)) if ids else []
+    acc, info = ta.account(conn, sid, ids, view)
+    return ids, catalog, results, acc, info
+
+
+def _goal_page(a, store, acc, info, results, sid, header):
+    """Write the goal level HTML page; returns its path."""
+    from core.validation import thermal_show_html as page
+    d = page.goal_data(acc, info, a.goal, results, sid)
+    out = a.html or os.path.join(os.path.dirname(str(store)), "artifacts", "thermal_goal_%s.html" % a.goal)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as fh:
+        fh.write(page.render_goal(d, header, a.theme))
+    return out
+
+
+def _compare(a, store, conn, ta, tl):
+    """--compare A B: two goals side by side (goal level), console and with --html a page. Returns the exit code."""
+    import contextlib
+    import io
+    from rich.console import Console
+    from rich.table import Table
+    from core.cli.validate_thermal import platforms
+    from core.validation import thermal_show_html as page
+    ds, plat_all, catalog = [], {}, None
+    for goal in a.compare:
+        sid = ta.session_of_goal(conn, goal)
+        if sid is None:
+            print("goal %s: no thermal session holds it" % goal)
+            return 2
+        ids, catalog, results, acc, info = _load(conn, store, ta, tl, sid, a.view, a.catalog)
+        with contextlib.redirect_stdout(io.StringIO()):
+            plat_all.update(platforms(conn, ids, results, tl) if ids else {})
+        d = page.goal_data(acc, info, goal, results, sid)
+        if d is None:
+            print("goal %s has no window in session %s" % (goal, sid))
+            return 2
+        ds.append(d)
+    header = public_line(conn, store, catalog, plat_all)
+    print(header)
+    print()
+    for d, name in zip(ds, "AB"):
+        at = d["attrs"]
+        print("%s goal %s · session %s · %s · %s · %s · completed %s · verified %s" % (
+            name, d["goal"], d["session"], at.get("task"), at.get("model") or "model n/a", at.get("provider") or "engine n/a",
+            "yes" if at.get("completed") else "no", {True: "correct", False: "wrong", None: "not judged"}[d["g"].success]))
+    print()
+    t = Table(title="goal A against goal B (B / A is a plain ratio; one pair illustrates, it never ranks)", box=None,
+              header_style="bold", pad_edge=False)
+    for h in ("measure", "A %s" % ds[0]["goal"], "B %s" % ds[1]["goal"], "B / A"):
+        t.add_column(h, justify="left" if h == "measure" else "right")
+    for row in page.compare_rows(ds[0], ds[1]):
+        t.add_row(*row)
+    Console().print(t)
+    for d, name in zip(ds, "AB"):
+        print("%s baseline: %s C, %s" % (name, _n(d["baseline_c"]), d["baseline_source"]))
+    if a.html is not None:
+        out = a.html or os.path.join(os.path.dirname(str(store)), "artifacts",
+                                     "thermal_compare_%s_%s.html" % tuple(a.compare))
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(page.render_compare(ds[0], ds[1], header, a.theme))
+        print("page: %s" % out)
+    return 0
+
+
+def _kv(title, pairs):
+    """Two column table of (name, value)."""
+    from rich.console import Console
+    from rich.table import Table
+    t = Table(title=title, box=None, header_style="bold", pad_edge=False, show_header=False)
+    t.add_column("name", justify="left")
+    t.add_column("value", justify="right")
+    for k, v in pairs:
+        t.add_row(k, v)
+    Console().print(t)
+
+
+def _swings(info, g, v):
+    """Table of the cycles HeatSpan counts on the goal window alone (weight > 0); their sum must equal TCG alone."""
+    import heatspan
+    from rich.console import Console
+    from rich.table import Table
+    sl = info["trace"].slice_time(g.start, g.end)
+    cyc = [c for c in heatspan.rainflow(sl) if c.weight > 0]
+    t = Table(title="swings counted in TCG (goal alone; HeatSpan rainflow)", box=None, header_style="bold", pad_edge=False)
+    for h in ("from s", "to s", "low C", "high C", "range C", "count", "weight"):
+        t.add_column(h, justify="right")
+    for c in sorted(cyc, key=lambda c: sl.t[c.legs[0].i0]):
+        lo, hi = min(l.lo for l in c.legs), max(l.hi for l in c.legs)
+        t.add_row("%.1f" % (sl.t[c.legs[0].i0] - g.start), "%.1f" % (sl.t[c.legs[-1].i1] - g.start),
+                  "%.1f" % lo, "%.1f" % hi, "%.1f" % c.range_c, "%g" % c.n, "%.3f" % c.weight)
+    Console().print(t)
+    total = sum(c.weight for c in cyc)
+    print("sum of weights %.3f · TCG goal alone %.3f · %s" % (
+        total, v.cycling_isolated, "match" if abs(total - v.cycling_isolated) <= 1e-6 else "MISMATCH"))
+
+
+def _goal_trust(results, runs):
+    """One line per law: its verdicts on the goal's runs only."""
+    print("trust (laws on this goal's runs %s)" % ", ".join(map(str, sorted(runs))))
+    for law, rows, err in results:
+        st = [r[3] for r in rows or [] if r[0] in runs]
+        if err:
+            print("  %-28s error: %s" % (law["id"], err))
+        elif st:
+            print("  %-28s %s" % (law["id"], ", ".join("%s %d" % (s, st.count(s)) for s in sorted(set(map(str, st))))))
+
+
+def _goal_level(a, ta, acc, info, results, sid):
+    """--goal N: the goal level report only, then one line of session context. Returns the exit code."""
+    print()
+    if acc is None:
+        print("heat cost: " + ta.MISSING)
+        return 1
+    gid = "goal:%s" % a.goal
+    wins = {w.id: w for w in info["windows"]}
+    vals = {w.id: w for w in acc.windows}
+    g, v = wins.get(gid), vals.get(gid)
+    if g is None or v is None:
+        print("goal %s has no window in session %s" % (a.goal, sid))
+        return 2
+    at = g.attrs or {}
+    verdict = {True: "correct", False: "wrong", None: "not judged"}[g.success]
+    print("GOAL %s · %s · %s / %s · %s" % (a.goal, at.get("task"), at.get("category"), at.get("goal_type"),
+                                           at.get("difficulty")))
+    print("model %s · engine %s · attempts %s · completed %s · verified %s" % (
+        at.get("model"), at.get("provider"), at.get("attempts"), "yes" if at.get("completed") else "no", verdict))
+    print()
+    pair = (info.get("zv") or {}).get(gid)
+    goals = sorted((w for w in info["windows"] if w.kind == "goal"), key=lambda w: w.start)
+    k = [w.id for w in goals].index(gid)
+    prev = goals[k - 1] if k else None
+    pv = vals.get(prev.id) if prev else None
+    _kv("thermal signature", [
+        ("length s", "%.1f" % (g.end - g.start)), ("start C", _n(v.start_c)), ("peak C", _n(v.peak_c)),
+        ("rise C", _n(v.rise_c)), ("heating rate C/s (largest 5 s rise / 5)", _n(v.heat_rate_c_s, "%.2f")),
+        ("time to peak s", _n(v.time_to_peak_s)), ("time above 85 C s", _n(v.above_s.get("85"))),
+        ("time above 92 C s", _n(v.above_s.get("92"))),
+        ("TEG eq s (baseline %s C)" % _n(info.get("baseline_c")), _n(v.exposure, "%.2f")),
+        ("TCG eq cycles, goal alone", "%.3f" % v.cycling_isolated),
+        ("TCG eq cycles, allocated", "%.3f" % v.cycling_allocated),
+        ("Z (baseline free)", "n/a" if not pair else "%.6f" % pair[0]),
+        ("V valid s", "n/a" if not pair else "%.3f" % pair[1]),
+        ("recovery fall C (60 s after)", _n(v.recovery_fall_c)), ("coverage", _n(v.coverage, "%.2f"))])
+    print()
+    _kv("context", [
+        ("previous goal", prev.id.split(":", 1)[1] if prev else "none (first goal of the session)"),
+        ("previous peak C", _n(pv.peak_c) if pv else "n/a"),
+        ("previous length s", "%.1f" % (prev.end - prev.start) if prev else "n/a"),
+        ("pause before this goal s", "%.1f" % (g.start - prev.end) if prev else "n/a"),
+        ("loaded idle C (shown only)", _n(info.get("loaded_idle_c"))),
+        ("baseline", "%s C, %s" % (_n(info.get("baseline_c")), info.get("baseline_source")))])
+    print()
+    if info.get("trace") is not None:
+        _swings(info, g, v)
+        print()
+    _by_goal(acc, info, a.goal)
+    print()
+    runs = {w.attrs.get("run_id") for w in info["windows"] if w.kind == "attempt" and w.parent == gid and w.attrs}
+    _goal_trust(results, runs - {None})
+    print()
+    peaks = sorted((vals[w.id].peak_c for w in goals if vals.get(w.id) and vals[w.id].peak_c is not None), reverse=True)
+    share = lambda x, tot: "n/a" if x is None or not tot else "%.1f %%" % (100.0 * x / tot)
+    print("in session %s: %s of its TEG, %s of its allocated goal TCG, peak rank %s of %d goals · session TESG %s, TCSG %s" % (
+        sid, share(v.exposure, acc.exposure), share(v.cycling_allocated, acc.cycling_goals_allocated),
+        peaks.index(v.peak_c) + 1 if v.peak_c in peaks else "n/a", len(goals),
+        _n(acc.tesg_session, "%.2f"), _n(acc.tcsg_session, "%.3f")))
+    for n in info["notes"]:
+        print("note: %s" % n)
+    print("session level: alems show thermal --session %s" % sid)
+    return 0
 
 
 _LAST = {}          # what the last handle() computed, for the --all index (no second computation)
@@ -230,7 +418,7 @@ def _board(a):
         rows.append(dict(_LAST, page=name))
         print("session %s: %s" % (sid, name))
     plat_all = {i: p for r in rows for i, p in enumerate((r.get("plat") or {}).values())}   # every machine seen
-    header = public_line(conn, store, tl.load_catalog(a.catalog), plat_all) if a.public else store
+    header = public_line(conn, store, tl.load_catalog(a.catalog), plat_all)
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as fh:
         fh.write(page.render_index(rows, tl, a.theme, header))
     import json
@@ -272,6 +460,8 @@ def handle(argv):
         return _leaderboard(a)
     store = cv._store(a.store)
     conn = tl.open_ro(store)
+    if a.compare:
+        return _compare(a, store, conn, ta, tl)
     sid = _session(ta, conn, a)
     if sid is None:
         print("no thermal session holds this selection")
@@ -290,7 +480,7 @@ def handle(argv):
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):            # platform lines print after the store line
         plat = platforms(conn, ids, results, tl) if ids else {}
-    first = public_line(conn, store, catalog, plat) if a.public else "store %s · catalog %s" % (store, catalog.get("version"))
+    first = public_line(conn, store, catalog, plat)
     print("%s · session %s · runs %s" % (first, sid, "%d to %d (%d)" % (min(ids), max(ids), len(ids)) if ids else "none"))
     print(buf.getvalue(), end="")
     if acc is not None:
@@ -298,6 +488,11 @@ def handle(argv):
           ", ".join("%s %s" % kv for kv in sorted(acc.methods.items()))))
     print("baseline: %s (%s)" % (_n(info["baseline_c"]), info["baseline_source"]))
     print("zones %s" % ",".join(map(str, info["zones"])))
+    if a.goal is not None:
+        rc = _goal_level(a, ta, acc, info, results, sid)
+        if a.html is not None and acc is not None and rc == 0:
+            print("page: %s" % _goal_page(a, store, acc, info, results, sid, public_line(conn, store, catalog, plat)))
+        return rc
     hg = heatguard_levels(results, a.heatguard, tl, rw) if a.heatguard else None
     print()
     if info.get("summary"):
@@ -334,8 +529,9 @@ def handle(argv):
           + ("" if a.heatguard else ", heatguard files (no --heatguard given)"))
     if a.export and acc is not None:
         print("export: " + ta.export(info, a.export))
+        print("goals: " + ta.goals_csv(acc, info, a.export, sid))
     if a.html is not None:
         from core.cli.show_thermal_page import write_page
         print("page: %s" % write_page(a, store, catalog, sid, acc, info, ids, results + acc_rows, rw, hg, tl, plat,
-                                      public_line(conn, store, catalog, plat) if a.public else None))
+                                      public_line(conn, store, catalog, plat)))
     return 0

@@ -52,6 +52,18 @@ catalog:
     status: current
     last_validated: "2026-10-03"
     nav_entry: "Energy Laws: reference/energy-laws.md"
+  - topic: "Thermal laws, alems validate thermal, alems show thermal, goal level, session level, compare, baselines"
+    file: reference/thermal-laws.md
+    audience: researcher
+    status: current
+    last_validated: "2026-12-19"
+    nav_entry: "Thermal Laws: reference/thermal-laws.md"
+  - topic: "Thermal accounting, TEG, TCG, TESG, TCSG, HeatSpan, exposure, rainflow cycling, Z and V, goals.csv"
+    file: research/thermal-accounting.md
+    audience: researcher
+    status: current
+    last_validated: "2026-12-19"
+    nav_entry: "Thermal Accounting: research/thermal-accounting.md"
 
   - topic: "Invariant catalog, alems validate invariants, INV ids, exit codes"
     file: research/invariants.md

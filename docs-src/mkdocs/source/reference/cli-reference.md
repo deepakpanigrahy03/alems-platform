@@ -189,3 +189,13 @@ See [Energy Laws](energy-laws.md).
 alems validate energy [--run N | --goal N | --since T | --last N] [--detail] [--law ID] [--store PATH]
 alems show energy [--goal N | --run N] [--html [PATH]] [--theme dark|white] [--store PATH]
 ```
+
+## alems validate thermal and alems show thermal
+
+```
+alems validate thermal [--run N | --goal N | --session N | --since T | --last N] [--detail] [--no-accounting]
+alems show thermal --goal N | --compare A B | --session N | --run N [--html [PATH]] [--export DIR] [--theme dark|white]
+```
+
+`--goal N` is the goal level (that goal only); `--compare A B` puts two goals side by side; `--session N` is the session level (every goal).
+Laws, levels and baselines: [Thermal Laws](thermal-laws.md).

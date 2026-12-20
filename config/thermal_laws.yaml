@@ -9,7 +9,7 @@
 # Ids are plain English names (spec_id keeps the spec's short id). Ids are permanent, never renumbered or reused; a retired law keeps its id with retired: true.
 # Time base: te_* timestamp_ns and run_boundary_reads mark_wall_ns are both wall clock ns (checked by the 46.19
 # installer dry run against the store).
-version: thermal_laws_v1.5
+version: thermal_laws_v1.6
 
 levels:
   stop_c:
@@ -36,6 +36,22 @@ levels:
   start_span_ns:
     value: 1000000000
     source: "the start temperature is the hottest reading in the last 1 s of recording before t0"
+
+# TEG baseline (HeatSpan baseline_c): one value per machine and era, never per session (master reply to ASK 46.19,
+# 2026-12-19). machine = heatguard profile name of the session's runs; era bounds in UTC. value_c null means
+# exposure is reported missing_baseline (cycling and the other measures are unaffected). Eras are never pooled.
+baselines:
+  - machine: gb10
+    era: cleaned
+    era_from_utc: "2026-11-30T11:15:00Z"
+    value_c: 49.3
+    source: "Paper 3 values.tex REFERENCE profile"
+  - machine: gb10
+    era: dusty
+    era_to_utc: "2026-11-30T11:15:00Z"
+    value_c: null
+    source: "before the cooler cleaning; never pooled with the cleaned era"
+  # x86 and M4: values come from the analysis window by the same rule; until then missing_baseline.
 
 prefix: |
   rs AS MATERIALIZED (
