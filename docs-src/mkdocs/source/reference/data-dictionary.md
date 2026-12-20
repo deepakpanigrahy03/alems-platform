@@ -1,6 +1,6 @@
 # Data Dictionary
 
-Auto-generated from the live database schema on 2026-12-19. Run `bash scripts/build-docs.sh` to regenerate after any schema migration.
+Auto-generated from the live database schema on 2026-12-20. Run `bash scripts/build-docs.sh` to regenerate after any schema migration.
 
 **147 tables · 43 views · 2094 columns**
 
@@ -3342,4 +3342,4 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ---
 
-_Generated 2026-12-19 21:19 from schema version recorded in `migration_history`._
+_Generated 2026-12-20 05:45 from schema version recorded in `migration_history`._

@@ -16,3 +16,28 @@ def test_board_has_no_private_strings():
         html = render_board([("gn100", {"header": "store gb10-papers-1130c · schema 148", "machines": ["GB10"]})])
         low = html.lower()
         assert not [b for b in BANNED if b in low]
+
+def _excluded_docs(text):
+        """Pages listed under exclude_docs in mkdocs.yml (private only, never published)."""
+        out, inside = set(), False
+        for line in text.splitlines():
+                if line.startswith("exclude_docs:"):
+                        inside = True
+                        continue
+                if inside and line.startswith("  ") and line.strip() and not line.strip().startswith("#"):
+                        out.add(line.strip())
+                elif inside and line.strip() and not line.startswith(" "):
+                        break
+        return out
+
+
+def test_no_private_name_on_public_pages():
+        """No published doc source page names the external thermal watchdog (patent rule)."""
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parents[1] / "docs-src" / "mkdocs"
+        private = _excluded_docs((root / "mkdocs.yml").read_text())
+        src = root / "source"
+        hits = [str(p.relative_to(src)) for p in src.rglob("*.md")
+                if str(p.relative_to(src)) not in private and "/compliance/" not in "/" + str(p.relative_to(src))
+                and "heatguard" in p.read_text(errors="ignore").lower()]
+        assert not hits, hits

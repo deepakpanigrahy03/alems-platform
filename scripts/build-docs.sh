@@ -93,6 +93,13 @@ echo "Step 4: Building MkDocs site..."
 cd "$MKDOCS_DIR"
 
 WARNING_COUNT=$(mkdocs build 2>&1 | tee /dev/stderr | grep -c "WARNING" || true)
+# private names must never reach the public site (patent rule)
+PRIVATE_HITS=$(grep -rli "heatguard" "$(git rev-parse --show-toplevel)/docs/generated/mkdocs" 2>/dev/null || true)
+if [ -n "$PRIVATE_HITS" ]; then
+    echo "ERROR: private name found on public pages:"
+    echo "$PRIVATE_HITS"
+    exit 1
+fi
 
 if [ "$WARNING_COUNT" -gt 0 ]; then
     echo ""
