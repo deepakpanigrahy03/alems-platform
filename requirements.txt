@@ -36,6 +36,10 @@ anthropic>=0.25.0
 
 # Thermal circuit breaker for campaigns (spec 46.12); levels per platform come from heatguard
 heatguard==1.0.0
+# platform profiles (JSON data only): every machine can read every machine's store with its own levels
+heatguard-gb10==1.0.0
+heatguard-x86==1.0.0
+heatguard-mac==1.0.0
 
 # Thermal accounting for validate and show thermal (spec 46.19 v2): exposure, cycling, per success values
 heatspan @ git+https://github.com/hotgoals-bench/heatspan.git@v1.2.0

@@ -347,8 +347,10 @@ def _goal_level(a, ta, acc, info, results, sid):
     k = [w.id for w in goals].index(gid)
     prev = goals[k - 1] if k else None
     pv = vals.get(prev.id) if prev else None
+    run_s, _ = ta.goal_runs(info, gid)
     _kv("thermal signature", [
-        ("length s", "%.1f" % (g.end - g.start)), ("start C", _n(v.start_c)), ("peak C", _n(v.peak_c)),
+        ("length s", "%.1f" % (g.end - g.start)), ("model run s", _n(run_s)),
+        ("harness wait s (guard rest or pause)", _n(None if run_s is None else g.end - g.start - run_s)), ("start C", _n(v.start_c)), ("peak C", _n(v.peak_c)),
         ("rise C", _n(v.rise_c)), ("heating rate C/s (largest 5 s rise / 5)", _n(v.heat_rate_c_s, "%.2f")),
         ("time to peak s", _n(v.time_to_peak_s)), ("time above 85 C s", _n(v.above_s.get("85"))),
         ("time above 92 C s", _n(v.above_s.get("92"))),

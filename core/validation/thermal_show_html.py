@@ -387,6 +387,8 @@ def goal_data(acc, info, goal, results, session):
             trust.append((law["id"], "error" if err else ("fail" if "fail" in st else st[0])))
     pair = (info.get("zv") or {}).get(gid)
     peaks = sorted((vals[w.id].peak_c for w in goals if vals.get(w.id) and vals[w.id].peak_c is not None), reverse=True)
+    from core.validation.thermal_account import goal_runs
+    run_s, run_spans = goal_runs(info, gid)
     return {"goal": goal, "session": session, "g": g, "v": v, "attrs": g.attrs or {}, "pair": pair, "prev": prev,
             "pv": pv, "t": tr.t[m].tolist(), "y": tr.y[m].tolist(), "swings": swings, "attempts": attempts,
             "avals": [vals.get(w.id) for w in attempts], "trust": trust, "runs": sorted(runs),
@@ -395,11 +397,13 @@ def goal_data(acc, info, goal, results, session):
             "share_teg": None if v.exposure is None or not acc.exposure else v.exposure / acc.exposure,
             "share_tcg": None if not acc.cycling_goals_allocated else v.cycling_allocated / acc.cycling_goals_allocated,
             "rank": (peaks.index(v.peak_c) + 1) if v.peak_c in peaks else None, "n_goals": len(goals),
-            "tesg": acc.tesg_session, "tcsg": acc.tcsg_session, "pop": population(acc, info, session)}
+            "tesg": acc.tesg_session, "tcsg": acc.tcsg_session, "pop": population(acc, info, session), "run_s": run_s, "run_spans": run_spans}
 
 
 SIGNATURE = (   # (label, getter, format); the 12 entry signature of the leaderboard notes plus Z, V, coverage
     ("length s", lambda d: d["g"].end - d["g"].start, "%.1f"),
+    ("model run s", lambda d: d.get("run_s"), "%.1f"),
+    ("harness wait s", lambda d: None if d.get("run_s") is None else d["g"].end - d["g"].start - d["run_s"], "%.1f"),
     ("start C", lambda d: d["v"].start_c, "%.1f"),
     ("peak C", lambda d: d["v"].peak_c, "%.1f"),
     ("rise C", lambda d: d["v"].rise_c, "%.1f"),
@@ -506,6 +510,9 @@ def goal_trace(ds, h=300):
         if len(ds) == 1:
             s.append("<rect x='%.1f' y='%d' width='%.1f' height='%d' fill='%s' opacity='.08'/>" % (
                 sx(0), y0, sx(d["g"].end - g0) - sx(0), h, c))
+            for r0, r1 in d.get("run_spans", []):
+                s.append("<rect x='%.1f' y='%d' width='%.1f' height='7' fill='%s' opacity='.85'><title>model run %.1f s</title></rect>" % (
+                    sx(r0 - g0), y0 + h - 7, max(1.0, sx(r1 - g0) - sx(r0 - g0)), c, r1 - r0))
             for a in d["attempts"][1:]:
                 s.append("<line x1='%.1f' x2='%.1f' y1='%d' y2='%d' stroke='%s' stroke-dasharray='3 3' opacity='.6'/>" % (
                     sx(a.start - g0), sx(a.start - g0), y0, y0 + h, AMBER))
@@ -554,7 +561,7 @@ def render_goal(d, header, theme="dark"):
          _kpi("in its session", "rank %s of %d" % (_n(d["rank"], "%d"), d["n_goals"]),
               "%s of TEG" % ("n/a" if d["share_teg"] is None else "%.1f %%" % (100 * d["share_teg"])))]
     b.append("<div class='th-grid'>%s</div>" % "".join(k))
-    b.append(_box("Temperature of the goal", "30 s before to 60 s after (dashed after the goal); shaded: the goal; dashed amber: later "
+    b.append(_box("Temperature of the goal", "30 s before to 60 s after (dashed after the goal); shaded: the goal; bottom bar: model runs, the rest of the goal is harness wait; dashed amber: later "
                   "attempts; thick red: swings of 10 C or more that HeatSpan counts in TCG.", goal_trace([d])))
     b.append(_radar_box([d], d["pop"]))
     b.append(_box("Thermal signature", "HeatSpan WindowValues; Z and V give TEG at any baseline: Z minus AF(Tb) times V.",
