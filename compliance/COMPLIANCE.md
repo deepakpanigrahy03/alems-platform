@@ -972,3 +972,40 @@ local OTLP receiver. ALEMS_TRACE=0 only for overhead comparison runs. See compli
 ### Rule SEF-2: Engine Timing Is NULL With a Reason, Never Guessed
 Engines without per request timing store NULL plus engine_timing_null_reason. Histograms are aggregate
 only. Historical runs are never reconstructed.
+## 23. Verified Outcomes and Benchmark Compliance (VBC)
+
+These rules keep correctness and energy per correct answer comparable across runs, models and time.
+Method document: research/verified-outcomes.md.
+
+### Rule VBC-1: Expected Values Are Recomputed, Never Copied
+A verifier computes expected values from the frozen inputs: the run's stored queries rerun on the snapshot, the stub's own functions on the snapshot, calculator expressions re-evaluated, the frozen fixture files.
+WRONG: reading the expected value from the run's own tool reply.
+RIGHT: rerunning the stored tool arguments against the frozen inputs.
+
+### Rule VBC-2: One Fixture Version per Comparison
+Benchmark mode (ALEMS_BENCHMARK=1) refuses to start when any frozen input differs from config/benchmark_fixtures.yaml.
+Any change to the snapshot, a fixture file or the stub contract needs a new freeze (scripts/benchmark/freeze_fixtures.py), which changes fixture_version.
+Runs on different fixture versions are never pooled. A reply served from the snapshot says source snapshot with the snapshot hash; it never claims a live source.
+
+### Rule VBC-3: A Changed Task Is a New Task Version
+Changing a task's prompt, definition or accepted answers creates a new task id with task_version, supersedes and version_reason in config/tasks.yaml; the old id stays unchanged.
+Versions are never pooled. A strict rule (one stated definition) and a lenient rule (several accepted definitions, only for rescoring runs made before the strict version) are reported separately; the mode is in the verdict evidence.
+
+### Rule VBC-4: Outcome Field Rules
+completed = 0 implies verified_correct = 0. verified_correct is NULL only when infra_failure or verifier_failure is 1.
+A setup failure (engine, network, harness, missing verifier input) is never counted as a wrong answer.
+A linear attempt of a tool or BFCL task is not applicable: all outcome fields NULL, and such runs are not scheduled.
+
+### Rule VBC-5: No Model Judge in Benchmark Scoring
+Benchmark verdicts come from deterministic verifiers only. grounded_check reports grounding (cited numbers come from the data), not quality, and is never pooled with correctness.
+
+### Rule VBC-6: Plugins on Every Entry Path
+Every entry path registers plugin frameworks before a goal runs and writes the plugin's pending annotations (for example raf.scorer_output) onto the attempt span (see EPS).
+Plugin tool events carry tool_name, tool_args_json, tool_result_json and fixture_version like builtin tool calls.
+Plugins import only the SDK and the standard library.
+
+### Rule VBC-7: Model Tool Behaviour Is Recorded, Not Repaired
+Wrong argument names, empty arguments or prose tool calls are model results. They are tagged by cause (v_tool_failure_cause) and kept; arguments are never aliased or rewritten to make a call succeed.
+
+### Rule VBC-8: Tracing State Is Explicit
+Campaign runs serve with tracing on (ALEMS_TRACE=1). A call without engine timing records why: tracing_off when the engine was served without trace export, no_trace_span when tracing was on and the span is missing (a defect). The two never share a reason.
