@@ -335,6 +335,16 @@ def _state(w, attrs):
     return {True: "correct", False: "wrong"}.get(w.success, "no verdict" if w.kind == "goal" else "failed midway")
 
 
+def _cells(w):
+    """The seven thermal cells of a session table row; one unreliable label and blanks under the coverage floor."""
+    from core.validation.thermal_account import unreliable
+    bad = unreliable(w)
+    if bad:
+        return (_e(bad), "", "", "", "", "", "")
+    return (_n(w.start_c), _n(w.peak_c), _n(w.rise_c), _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated,
+            "%.3f" % w.cycling_allocated, "%.1f" % w.above_s.get("85", 0))
+
+
 def _shell(title, body, theme="dark"):
     """Full HTML document in the session page's theme and CSS."""
     try:
@@ -443,7 +453,7 @@ def population(acc, info, session):
     """{(session, goal window id): spoke values} for every goal of the session: the radar's reference set."""
     vals = {w.id: w for w in acc.windows}
     return {(session, w.id): _spoke_values(vals[w.id], w, info["trace"])
-            for w in info["windows"] if w.kind == "goal" and w.id in vals}
+            for w in info["windows"] if w.kind == "goal" and w.id in vals and (vals[w.id].coverage or 0) >= 0.9}
 
 
 def percentile(x, xs):
@@ -550,6 +560,11 @@ def render_goal(d, header, theme="dark"):
     """One goal's page: signature tiles, trace with counted swings, context, swings, attempts, trust, session line."""
     v, g = d["v"], d["g"]
     title = "Thermal view of goal %s" % d["goal"]
+    from core.validation.thermal_account import unreliable, COVERAGE_FLOOR
+    if unreliable(v):
+        return _shell(title, "<h1>%s</h1><p style='opacity:.7;font-size:12px'>%s</p>%s%s" % (
+            _e(title), _e(header), _goal_head(d), _box("Thermal values", "", "<p><b>%s</b>: below the %.0f %% coverage "
+            "floor, so no thermal value of this goal is shown as a number.</p>" % (_e(unreliable(v)), 100 * COVERAGE_FLOOR))), theme)
     b = ["<h1>%s</h1>" % _e(title), "<p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s</p>" % _e(header),
          _goal_head(d)]
     k = [_kpi("peak C", _n(v.peak_c), "start %s, rise %s" % (_n(v.start_c), _n(v.rise_c)),
@@ -601,10 +616,15 @@ def render_goal(d, header, theme="dark"):
 def compare_rows(a, b):
     """(label, value A, value B, B / A) for the signature."""
     out = []
+    from core.validation.thermal_account import unreliable
+    ua, ub = unreliable(a["v"]), unreliable(b["v"])
     for label, f, fmt in SIGNATURE:
         x, y = f(a), f(b)
-        r = "n/a" if x in (None, 0) or y is None else "%.2f" % (y / x)
-        out.append((label, _n(x, fmt), _n(y, fmt), r))
+        keep = label in ("length s", "model run s", "harness wait s", "attempts", "coverage")
+        sa = _n(x, fmt) if keep or not ua else ua
+        sb = _n(y, fmt) if keep or not ub else ub
+        r = "n/a" if (ua or ub) and not keep or x in (None, 0) or y is None else "%.2f" % (y / x)
+        out.append((label, sa, sb, r))
     return out
 
 
@@ -710,8 +730,7 @@ def render(d, theme="dark"):
         b.append(box("By goal and attempt", "", _table(
             ("window", "outcome", "start C", "peak C", "rise C", "TEG eq s", "TCG alone", "TCG allocated", "s >85 C", "coverage", "note"),
             [(_e(window_label(w, wattrs.get(w.id, {}))) if w.kind == "goal" else "&nbsp;&nbsp;" + _e(window_label(w, wattrs.get(w.id, {}))),
-              _state(w, wattrs.get(w.id, {})), _n(w.start_c), _n(w.peak_c), _n(w.rise_c),
-              _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated, "%.3f" % w.cycling_allocated, "%.1f" % w.above_s.get("85", 0),
+              _state(w, wattrs.get(w.id, {})), *_cells(w),
               _n(w.coverage, "%.2f"), _e(w.reason)) for w in acc.windows if w.kind in ("goal", "attempt")])))
     else:
         b.append(box("Heat cost", "", "<p>%s</p>" % _e(info.get("baseline_source", ""))))

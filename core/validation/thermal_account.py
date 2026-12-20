@@ -95,6 +95,18 @@ def samples(conn, session_id, run_ids=()):
     return rows, "die sensors (te_sensor_samples, %d probes from the sensor catalog)" % len(ids)
 
 
+COVERAGE_FLOOR = 0.9      # HeatSpan law A7: below it a window's thermal values are unreliable
+THERMAL_KEYS = ("start_c", "peak_c", "rise_c", "heat_rate_c_s", "time_to_peak_s", "above_85_s", "above_92_s", "teg",
+                "teg_pos", "tcg_isolated", "tcg_allocated", "z", "v_s", "recovery_fall_c", "prev_peak_c")
+
+
+def unreliable(v):
+    """"unreliable (coverage N%)" when a window's coverage is under the floor, else None (never shown as a number)."""
+    if v is None or v.coverage is None or v.coverage >= COVERAGE_FLOOR:
+        return None
+    return "unreliable (coverage %d%%)" % round(100 * v.coverage)
+
+
 def run_spans(conn, run_ids, s0):
     """{run: (t0 s, t1 s)} from run_boundary_reads marks t0 and t1, seconds from the session start: the model runs."""
     if not run_ids:
@@ -464,6 +476,11 @@ def goal_rows(acc, info, session_id):
             "baseline_c": info.get("baseline_c"), "baseline_source": info.get("baseline_source"),
             "loaded_idle_c": info.get("loaded_idle_c"), "heatspan": acc.version, "params_hash": acc.params_hash,
             "yaml_hash": yaml_hash})
+        bad = unreliable(v)
+        if bad:
+                for k in THERMAL_KEYS:
+                        if k != "prev_peak_c":
+                                out[-1][k] = bad
         prev = g
     return out
 
