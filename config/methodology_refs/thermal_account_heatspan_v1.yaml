@@ -1,0 +1,29 @@
+method_id: thermal_account_heatspan_v1
+formula: "X(Tb) = integral of a(T) - a(Tb) over valid samples = Z - a(Tb) V; a(T) = exp(Ea/kB (1/T0 - 1/(T + 273.15))), Ea 0.7 eV, T0 323.15 K; cycling = sum n (R/10)^2 over rainflow cycles with R >= 5 C"
+parameters:
+  ea_ev: 0.7
+  t0_k: 323.15
+  grid_s: 1.0
+  gap_split_s: 2.0
+  range_floor_c: 5.0
+  ref_range_c: 10.0
+  exponent: 2.0
+  min_coverage: 0.9
+  baseline: "per machine and era, config/thermal_laws.yaml baselines"
+confidence: 0.85
+references:
+  - title: "Standard Practices for Cycle Counting in Fatigue Analysis, ASTM E1049-85 (2017)"
+    authors: "ASTM International"
+    year: 2017
+    ref_type: "standard"
+    relevance: "Rainflow counting used for thermal cycling (TCG)."
+  - title: "JEDEC JEP122H, Failure Mechanisms and Models for Semiconductor Devices"
+    authors: "JEDEC"
+    year: 2016
+    ref_type: "standard"
+    relevance: "Arrhenius temperature acceleration used for thermal exposure (TEG)."
+  - title: "HeatSpan 1.2.0, thermal accounting for windows of work"
+    authors: "HeatSpan project"
+    year: 2026
+    ref_type: "manual"
+    relevance: "Library that computes every exposure and cycling value A-LEMS reports; methods and parameter hash recorded per result."
