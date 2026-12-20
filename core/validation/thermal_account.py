@@ -70,15 +70,22 @@ def die_sensors(conn):
         return []
 
 
-def samples(conn, session_id):
+def samples(conn, session_id, run_ids=()):
     """([(timestamp_ns, temp_celsius, zone or sensor id, valid)], source) of the session.
+
+    Zones come from both recorders: the session recorder (te_thermal_samples) and the run recorder
+    (thermal_samples_v2) of the session's runs, which covers the model run where older session recorders paused.
 
     Thermal zones (te_thermal_samples) where the platform has them; otherwise the die probes in te_sensor_samples
     (platforms without thermal zones, such as macOS, whose recorder writes IOKit die sensors there)."""
     rows = conn.execute("SELECT timestamp_ns, temp_celsius, zone_id, coalesce(quality_flag, 'VALID') = 'VALID' "
                         "FROM te_thermal_samples WHERE session_id = ? ORDER BY timestamp_ns", (session_id,)).fetchall()
     if rows:
-        return rows, "thermal zones (te_thermal_samples)"
+        v2 = _run_zones(conn, run_ids)
+        if not v2:
+                return rows, "thermal zones (te_thermal_samples)"
+        merged = sorted(rows + v2, key=lambda r: r[0])      # HeatSpan keeps the hottest fresh reading per cell
+        return merged, "thermal zones (te %d + run recorder v2 %d)" % (len(rows), len(v2))
     ids = die_sensors(conn)
     if not ids:
         return [], "no thermal zones and no die sensors in the sensor catalog"
@@ -86,6 +93,18 @@ def samples(conn, session_id):
                         "FROM te_sensor_samples WHERE session_id = ? AND catalog_id IN (%s) ORDER BY timestamp_ns"
                         % ",".join("?" * len(ids)), (session_id,) + tuple(ids)).fetchall()
     return rows, "die sensors (te_sensor_samples, %d probes from the sensor catalog)" % len(ids)
+
+
+def _run_zones(conn, run_ids):
+    """Zone samples of the run recorder for these runs; [] when the table or the runs are absent."""
+    if not run_ids or not _has_table(conn, "thermal_samples_v2"):
+        return []
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(thermal_samples_v2)")}
+    if not {"run_id", "timestamp_ns", "temp_celsius", "zone_id"} <= cols:
+        return []                     # older layout: the run recorder is skipped, te alone is used
+    ids = tuple(int(r) for r in run_ids)
+    return conn.execute("SELECT timestamp_ns, temp_celsius, zone_id, coalesce(quality_flag, 'VALID') = 'VALID' "
+                        "FROM thermal_samples_v2 WHERE run_id IN (%s)" % ",".join("?" * len(ids)), ids).fetchall()
 
 
 def _success(rows, has_vc):
@@ -241,7 +260,7 @@ def account(conn, session_id, run_ids, view="goal"):
     s0, s1, w0, w1 = _session(conn, session_id)
     base, source = baseline_c(conn, session_id)
     params = replace(heatspan.DEFAULT, baseline_c=base)
-    rows, source = samples(conn, session_id)
+    rows, source = samples(conn, session_id, run_ids)
     t = [(r[0] - s0) / 1e9 for r in rows]
     zones = sorted({r[2] for r in rows})
     trace = heatspan.from_zones(t, [r[1] for r in rows], [r[2] for r in rows], params,
