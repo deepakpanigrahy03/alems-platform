@@ -14,6 +14,7 @@ Every heat cost number is HeatSpan's (heatspan.account); A-LEMS computes none. -
 files for a parity check with `heatspan report`. HTML comes in 46.19 step 5.
 """
 import argparse
+import os
 
 
 def _args(argv):
@@ -32,7 +33,7 @@ def _args(argv):
     p.add_argument("--html", nargs="?", const="", default=None, help="HTML page (46.19 step 5)")
     p.add_argument("--theme", choices=["dark", "white"], default="dark")
     p.add_argument("--out", help="folder for --all (pages and index.html)")
-    p.add_argument("--public", action="store_true", help="first line without local paths (store name, schema, machine)")
+    p.add_argument("--public", action="store_true", help="kept for old commands; the store name without paths is now always used")
     return p.parse_args(argv)
 
 
@@ -62,10 +63,15 @@ def schema_of(conn):
     return best
 
 
+def store_label(store):
+    """Store shown in every output: its sandbox folder name only, never a path, host or user."""
+    return os.path.basename(os.path.dirname(os.path.abspath(str(store)))) or "store"
+
+
 def public_line(conn, store, catalog, plat):
     """First line for published reports: store name, schema, machine; no local paths, users or hosts."""
     import os
-    name = os.path.basename(os.path.dirname(os.path.abspath(str(store)))) or "store"
+    name = store_label(store)
     sv = schema_of(conn)
     machines = sorted({p["label"] for p in plat.values()}) or ["machine n/a"]
     return "store %s%s · machine %s · %s" % (name, " · schema %s" % sv if sv else "", ", ".join(machines), catalog.get("version"))
@@ -230,7 +236,7 @@ def _board(a):
         rows.append(dict(_LAST, page=name))
         print("session %s: %s" % (sid, name))
     plat_all = {i: p for r in rows for i, p in enumerate((r.get("plat") or {}).values())}   # every machine seen
-    header = public_line(conn, store, tl.load_catalog(a.catalog), plat_all) if a.public else store
+    header = public_line(conn, store, tl.load_catalog(a.catalog), plat_all)
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as fh:
         fh.write(page.render_index(rows, tl, a.theme, header))
     import json
@@ -290,7 +296,7 @@ def handle(argv):
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):            # platform lines print after the store line
         plat = platforms(conn, ids, results, tl) if ids else {}
-    first = public_line(conn, store, catalog, plat) if a.public else "store %s · catalog %s" % (store, catalog.get("version"))
+    first = public_line(conn, store, catalog, plat)
     print("%s · session %s · runs %s" % (first, sid, "%d to %d (%d)" % (min(ids), max(ids), len(ids)) if ids else "none"))
     print(buf.getvalue(), end="")
     if acc is not None:
@@ -337,5 +343,5 @@ def handle(argv):
     if a.html is not None:
         from core.cli.show_thermal_page import write_page
         print("page: %s" % write_page(a, store, catalog, sid, acc, info, ids, results + acc_rows, rw, hg, tl, plat,
-                                      public_line(conn, store, catalog, plat) if a.public else None))
+                                      public_line(conn, store, catalog, plat)))
     return 0
