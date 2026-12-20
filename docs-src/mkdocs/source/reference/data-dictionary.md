@@ -1,8 +1,8 @@
 # Data Dictionary
 
-Auto-generated from the live database schema on 2026-11-24. Run `bash scripts/build-docs.sh` to regenerate after any schema migration.
+Auto-generated from the live database schema on 2026-12-19. Run `bash scripts/build-docs.sh` to regenerate after any schema migration.
 
-**122 tables · 37 views · 1684 columns**
+**147 tables · 43 views · 2094 columns**
 
 Column provenance is sourced from `core/utils/provenance.py` (`COLUMN_PROVENANCE`) and `measurement_method_registry`. Columns without a provenance entry are marked as unregistered.
 
@@ -14,68 +14,81 @@ Column provenance is sourced from `core/utils/provenance.py` (`COLUMN_PROVENANCE
 |---|---|---|
 | [`analysis_domain_config`](#analysis_domain_config) | 10 | Analysis domain definitions for ETL and reporting |
 | [`analysis_view_config`](#analysis_view_config) | 8 | View configuration for the clean/measured view system |
-| [`attribution_residual`](#attribution_residual) | 0 |  |
+| [`attribution_residual`](#attribution_residual) | 843 |  |
 | [`audit_log`](#audit_log) | 0 | Run-level audit events — tracks metric updates and data quality changes |
 | [`cache_state_snapshots`](#cache_state_snapshots) | 0 |  |
+| [`campaign_events`](#campaign_events) | 0 |  |
+| [`campaign_runs`](#campaign_runs) | 0 |  |
 | [`component_registry`](#component_registry) | 0 | Registered system components with schema and data shape definitions |
-| [`cooling_devices`](#cooling_devices) | 0 | Cooling device inventory per platform (fans, liquid coolers) |
-| [`cooling_samples`](#cooling_samples) | 0 | Cooling device state and target temperature at 1Hz |
-| [`cpu_idle_states`](#cpu_idle_states) | 0 | CPU C-state residency data per platform |
-| [`cpu_samples`](#cpu_samples) | 0 | CPU frequency, IPC, cache counters at 10Hz |
-| [`device_telemetry`](#device_telemetry) | 0 | Generic device telemetry samples for non-standard hardware |
+| [`cooling_devices`](#cooling_devices) | 27 | Cooling device inventory per platform (fans, liquid coolers) |
+| [`cooling_samples`](#cooling_samples) | 4,644 | Cooling device state and target temperature at 1Hz |
+| [`cpu_idle_states`](#cpu_idle_states) | 688 | CPU C-state residency data per platform |
+| [`cpu_samples`](#cpu_samples) | 172 | CPU frequency, IPC, cache counters at 10Hz |
+| [`device_telemetry`](#device_telemetry) | 47,597 | Generic device telemetry samples for non-standard hardware |
 | [`ear_decision_log`](#ear_decision_log) | 0 |  |
 | [`ear_policy`](#ear_policy) | 4 |  |
 | [`ear_policy_rules`](#ear_policy_rules) | 56 |  |
-| [`energy_attribution`](#energy_attribution) | 0 | Phase-attributed energy values per run (planning, tool, synthesis) |
+| [`energy_attribution`](#energy_attribution) | 171 | Phase-attributed energy values per run (planning, tool, synthesis) |
 | [`energy_derived_metrics`](#energy_derived_metrics) | 0 | Computed energy metrics derived from raw samples via ETL |
 | [`energy_domains`](#energy_domains) | 29 | Energy domain taxonomy (pkg, core, uncore, dram, gpu) |
-| [`energy_sample_domains`](#energy_sample_domains) | 0 | Domain assignments for energy samples (pkg, core, uncore, dram, gpu) |
+| [`energy_sample_domains`](#energy_sample_domains) | 440,970 | Domain assignments for energy samples (pkg, core, uncore, dram, gpu) |
 | [`energy_samples`](#energy_samples) | 0 | Raw RAPL/SPBM/IOKit counter reads at 100Hz |
-| [`energy_samples_v2`](#energy_samples_v2) | 0 | Energy samples schema v2 with domain registry integration |
+| [`energy_samples_v2`](#energy_samples_v2) | 44,097 | Energy samples schema v2 with domain registry integration |
 | [`energy_sources`](#energy_sources) | 9 | Energy source registry (rapl, spbm, iokit, dcgm, arm_pmu) |
-| [`energy_validation_dcgm_coverage`](#energy_validation_dcgm_coverage) | 0 |  |
-| [`energy_validation_engine_provenance`](#energy_validation_engine_provenance) | 0 |  |
-| [`energy_validation_gpu_mem_traffic_runs`](#energy_validation_gpu_mem_traffic_runs) | 0 |  |
-| [`energy_validation_gpu_mem_traffic_samples`](#energy_validation_gpu_mem_traffic_samples) | 0 |  |
-| [`energy_validation_seq_attempt_runs`](#energy_validation_seq_attempt_runs) | 0 |  |
-| [`energy_validation_seq_attempts`](#energy_validation_seq_attempts) | 0 |  |
+| [`energy_validation_cpu_mem_traffic_runs`](#energy_validation_cpu_mem_traffic_runs) | 0 |  |
+| [`energy_validation_cpu_mem_traffic_samples`](#energy_validation_cpu_mem_traffic_samples) | 0 |  |
+| [`energy_validation_dcgm_coverage`](#energy_validation_dcgm_coverage) | 172 |  |
+| [`energy_validation_engine_provenance`](#energy_validation_engine_provenance) | 62 |  |
+| [`energy_validation_gpu_mem_traffic_runs`](#energy_validation_gpu_mem_traffic_runs) | 172 |  |
+| [`energy_validation_gpu_mem_traffic_samples`](#energy_validation_gpu_mem_traffic_samples) | 317,750 |  |
+| [`energy_validation_kernel_traffic_kernels`](#energy_validation_kernel_traffic_kernels) | 3 |  |
+| [`energy_validation_kernel_traffic_passes`](#energy_validation_kernel_traffic_passes) | 5 |  |
+| [`energy_validation_link_traffic_runs`](#energy_validation_link_traffic_runs) | 0 |  |
+| [`energy_validation_link_traffic_samples`](#energy_validation_link_traffic_samples) | 0 |  |
+| [`energy_validation_nvtx_agreement`](#energy_validation_nvtx_agreement) | 2 |  |
+| [`energy_validation_seq_attempt_runs`](#energy_validation_seq_attempt_runs) | 137 |  |
+| [`energy_validation_seq_attempts`](#energy_validation_seq_attempts) | 77 |  |
 | [`energy_validation_seq_bracket_eligibility`](#energy_validation_seq_bracket_eligibility) | 0 |  |
-| [`energy_validation_seq_sessions`](#energy_validation_seq_sessions) | 0 |  |
-| [`energy_validation_seq_step_results`](#energy_validation_seq_step_results) | 0 |  |
-| [`energy_validation_seq_steps`](#energy_validation_seq_steps) | 0 |  |
-| [`energy_validation_server_age`](#energy_validation_server_age) | 0 |  |
-| [`environment_config`](#environment_config) | 1 | Software environment fingerprint — git commit, package versions |
-| [`etl_queue`](#etl_queue) | 0 | Pending and completed ETL job tracking |
+| [`energy_validation_seq_sessions`](#energy_validation_seq_sessions) | 8 |  |
+| [`energy_validation_seq_step_results`](#energy_validation_seq_step_results) | 197 |  |
+| [`energy_validation_seq_steps`](#energy_validation_seq_steps) | 171 |  |
+| [`energy_validation_server_age`](#energy_validation_server_age) | 172 |  |
+| [`engine_phase_spans`](#engine_phase_spans) | 0 |  |
+| [`environment_config`](#environment_config) | 9 | Software environment fingerprint — git commit, package versions |
+| [`etl_queue`](#etl_queue) | 30 | Pending and completed ETL job tracking |
 | [`eval_criteria`](#eval_criteria) | 10 | Evaluation criteria definitions for task quality assessment |
-| [`experiments`](#experiments) | 0 | One experiment per research question — parent of runs |
+| [`experiments`](#experiments) | 124 | One experiment per research question — parent of runs |
 | [`extension_registry`](#extension_registry) | 11 |  |
 | [`failure_cost_profile`](#failure_cost_profile) | 0 |  |
 | [`failure_injection_log`](#failure_injection_log) | 0 |  |
 | [`failure_taxonomy`](#failure_taxonomy) | 19 |  |
-| [`goal_attempt`](#goal_attempt) | 0 | Individual goal attempt records within goal execution sessions |
-| [`goal_execution`](#goal_execution) | 0 | Goal execution session records — multi-step agentic task tracking |
+| [`firmware_config`](#firmware_config) | 1 |  |
+| [`goal_attempt`](#goal_attempt) | 129 | Individual goal attempt records within goal execution sessions |
+| [`goal_execution`](#goal_execution) | 120 | Goal execution session records — multi-step agentic task tracking |
 | [`goal_output`](#goal_output) | 0 |  |
 | [`gpu_config`](#gpu_config) | 1 | GPU configuration snapshot captured at experiment time |
-| [`gpu_samples`](#gpu_samples) | 0 | DCGM GPU utilization and memory (NVIDIA Grace only) |
+| [`gpu_process_samples`](#gpu_process_samples) | 0 |  |
+| [`gpu_samples`](#gpu_samples) | 47,597 | DCGM GPU utilization and memory (NVIDIA Grace only) |
 | [`hallucination_events`](#hallucination_events) | 0 | Detected hallucination events with classification and energy cost |
 | [`hardware_config`](#hardware_config) | 1 | hw_config.json snapshot captured at experiment time |
-| [`idle_baseline_domains`](#idle_baseline_domains) | 0 | Per-domain idle baseline power values (pkg, core, uncore, dram, gpu) |
-| [`idle_baselines`](#idle_baselines) | 0 | Idle energy baseline measurements per platform |
-| [`interrupt_samples`](#interrupt_samples) | 0 | Context switches and interrupt ticks at 10Hz |
-| [`io_samples`](#io_samples) | 0 | Disk read/write byte deltas at 10Hz |
-| [`llm_interactions`](#llm_interactions) | 0 | One row per LLM API call within a run |
-| [`machine_setup_history`](#machine_setup_history) | 1 | Machine provisioning and configuration change history |
-| [`measurement_method_registry`](#measurement_method_registry) | 102 | Master registry of all measurement methods with formula and provenance |
-| [`measurement_methodology`](#measurement_methodology) | 0 | Per-run methodology audit trail — links runs to method_registry entries |
-| [`method_references`](#method_references) | 128 | Literature citations per measurement method |
+| [`idle_baseline_domains`](#idle_baseline_domains) | 11 | Per-domain idle baseline power values (pkg, core, uncore, dram, gpu) |
+| [`idle_baselines`](#idle_baselines) | 1 | Idle energy baseline measurements per platform |
+| [`interrupt_samples`](#interrupt_samples) | 43,902 | Context switches and interrupt ticks at 10Hz |
+| [`io_samples`](#io_samples) | 43,725 | Disk read/write byte deltas at 10Hz |
+| [`llm_interactions`](#llm_interactions) | 231 | One row per LLM API call within a run |
+| [`machine_setup_history`](#machine_setup_history) | 2 | Machine provisioning and configuration change history |
+| [`measurement_method_registry`](#measurement_method_registry) | 107 | Master registry of all measurement methods with formula and provenance |
+| [`measurement_methodology`](#measurement_methodology) | 12,465 | Per-run methodology audit trail — links runs to method_registry entries |
+| [`method_references`](#method_references) | 140 | Literature citations per measurement method |
 | [`metric_analysis_domains`](#metric_analysis_domains) | 132 | Analysis domain assignments for metrics in the view system |
 | [`metric_display_registry`](#metric_display_registry) | 230 | Display configuration for all metrics in GUI and reports |
-| [`migration_history`](#migration_history) | 82 | Applied migration versions with checksums |
-| [`network_energy_attribution`](#network_energy_attribution) | 0 | Network wait energy attribution per run and phase |
-| [`nic_samples`](#nic_samples) | 0 | Network interface byte and packet counters at 10Hz |
-| [`normalization_factors`](#normalization_factors) | 0 | Grid intensity and environmental conversion factors per country |
-| [`orchestration_events`](#orchestration_events) | 0 | Timeline of agentic orchestration phase transitions |
-| [`orchestration_tax_summary`](#orchestration_tax_summary) | 0 | Pre-computed orchestration tax summary per experiment |
+| [`migration_history`](#migration_history) | 116 | Applied migration versions with checksums |
+| [`model_aliases`](#model_aliases) | 10 |  |
+| [`network_energy_attribution`](#network_energy_attribution) | 172 | Network wait energy attribution per run and phase |
+| [`nic_samples`](#nic_samples) | 428,731 | Network interface byte and packet counters at 10Hz |
+| [`normalization_factors`](#normalization_factors) | 172 | Grid intensity and environmental conversion factors per country |
+| [`orchestration_events`](#orchestration_events) | 456 | Timeline of agentic orchestration phase transitions |
+| [`orchestration_tax_summary`](#orchestration_tax_summary) | 4 | Pre-computed orchestration tax summary per experiment |
 | [`outlier_detection_config`](#outlier_detection_config) | 11 | Outlier detection thresholds and domain rules |
 | [`output_quality`](#output_quality) | 0 | LLM output quality scores per run |
 | [`output_quality_judges`](#output_quality_judges) | 0 | Judge model configurations for LLM-as-judge quality evaluation |
@@ -87,51 +100,63 @@ Column provenance is sourced from `core/utils/provenance.py` (`COLUMN_PROVENANCE
 | [`policy_comparison_results`](#policy_comparison_results) | 0 |  |
 | [`power_limit_events`](#power_limit_events) | 0 | Thermal throttle and power limit events during runs |
 | [`power_limits`](#power_limits) | 4 | Platform thermal design power limits |
-| [`power_rail_samples`](#power_rail_samples) | 0 | SPBM per-rail power readings (NVIDIA Grace only) |
+| [`power_rail_samples`](#power_rail_samples) | 444,690 | SPBM per-rail power readings (NVIDIA Grace only) |
 | [`power_rails`](#power_rails) | 10 | SPBM power rail definitions (NVIDIA Grace only) |
 | [`query_registry`](#query_registry) | 31 | All SQL queries — no SQL hardcoded in application code |
-| [`recovery_events`](#recovery_events) | 0 |  |
+| [`recovery_events`](#recovery_events) | 9 |  |
 | [`recovery_taxonomy`](#recovery_taxonomy) | 9 |  |
+| [`rescore_judgments`](#rescore_judgments) | 0 |  |
 | [`retry_policy`](#retry_policy) | 3 | Retry behavior configuration per failure type |
+| [`run_boundary_reads`](#run_boundary_reads) | 0 |  |
+| [`run_energy_parts`](#run_energy_parts) | 0 |  |
+| [`run_executions`](#run_executions) | 0 |  |
 | [`run_outliers`](#run_outliers) | 0 | Outlier detection results per run with classification and severity |
-| [`run_power_limits`](#run_power_limits) | 0 | Power limit state snapshots captured during runs |
-| [`run_quality`](#run_quality) | 0 | Composite run quality scores across multiple quality dimensions |
-| [`runs`](#runs) | 0 | One row per linear or agentic workflow execution (153 columns) |
-| [`sampler_stats`](#sampler_stats) | 0 |  |
+| [`run_power_limits`](#run_power_limits) | 688 | Power limit state snapshots captured during runs |
+| [`run_quality`](#run_quality) | 172 | Composite run quality scores across multiple quality dimensions |
+| [`runs`](#runs) | 172 | One row per linear or agentic workflow execution (153 columns) |
+| [`safety_guard_episodes`](#safety_guard_episodes) | 0 |  |
+| [`safety_guard_events`](#safety_guard_events) | 0 |  |
+| [`safety_guard_samples`](#safety_guard_samples) | 0 |  |
+| [`sampler_stats`](#sampler_stats) | 344 |  |
 | [`sandbox_identity`](#sandbox_identity) | 0 |  |
 | [`schema_namespace_tables`](#schema_namespace_tables) | 57 |  |
-| [`schema_version`](#schema_version) | 7 | Current schema version tracking |
-| [`serving_runtime_snapshots`](#serving_runtime_snapshots) | 0 |  |
+| [`schema_version`](#schema_version) | 12 | Current schema version tracking |
+| [`serving_runtime_snapshots`](#serving_runtime_snapshots) | 18,840 |  |
 | [`span_annotations`](#span_annotations) | 0 |  |
-| [`span_attributes`](#span_attributes) | 0 |  |
-| [`span_events`](#span_events) | 0 |  |
+| [`span_attributes`](#span_attributes) | 3,269 |  |
+| [`span_events`](#span_events) | 338 |  |
 | [`span_links`](#span_links) | 0 |  |
-| [`span_placements`](#span_placements) | 0 |  |
-| [`spans`](#spans) | 0 |  |
-| [`sqlite_sequence`](#sqlite_sequence) | 17 | SQLite internal auto-increment sequence tracking |
-| [`stage_event`](#stage_event) | 0 |  |
-| [`stage_graph`](#stage_graph) | 0 |  |
+| [`span_placements`](#span_placements) | 1,110 |  |
+| [`spans`](#spans) | 1,163 |  |
+| [`sqlite_sequence`](#sqlite_sequence) | 57 | SQLite internal auto-increment sequence tracking |
+| [`stage_event`](#stage_event) | 1,416 |  |
+| [`stage_graph`](#stage_graph) | 3 |  |
 | [`standardization_registry`](#standardization_registry) | 0 | Metric standardization parameters for cross-platform normalization |
 | [`state_reuse_events`](#state_reuse_events) | 0 |  |
 | [`state_reuse_taxonomy`](#state_reuse_taxonomy) | 6 |  |
-| [`task_categories`](#task_categories) | 0 | Task definitions loaded from config/tasks.yaml |
+| [`task_categories`](#task_categories) | 66 | Task definitions loaded from config/tasks.yaml |
 | [`task_quality_config`](#task_quality_config) | 17 | Quality thresholds per task type |
 | [`task_retry_override`](#task_retry_override) | 0 | Per-task retry policy overrides |
 | [`te_ambient_samples`](#te_ambient_samples) | 0 |  |
 | [`te_channel`](#te_channel) | 0 |  |
 | [`te_clock_anchor`](#te_clock_anchor) | 0 |  |
 | [`te_cooling_samples`](#te_cooling_samples) | 0 |  |
+| [`te_energy_samples`](#te_energy_samples) | 0 |  |
 | [`te_gpu_temp_samples`](#te_gpu_temp_samples) | 0 |  |
 | [`te_idle_window`](#te_idle_window) | 0 |  |
 | [`te_power_rail_samples`](#te_power_rail_samples) | 0 |  |
 | [`te_sensor`](#te_sensor) | 0 |  |
+| [`te_sensor_catalog`](#te_sensor_catalog) | 0 |  |
+| [`te_sensor_samples`](#te_sensor_samples) | 0 |  |
 | [`te_session`](#te_session) | 0 |  |
 | [`te_session_check`](#te_session_check) | 0 |  |
+| [`te_signal_catalog`](#te_signal_catalog) | 0 |  |
+| [`te_signal_samples`](#te_signal_samples) | 0 |  |
 | [`te_thermal_samples`](#te_thermal_samples) | 0 |  |
-| [`thermal_samples`](#thermal_samples) | 0 | Temperature, fan RPM, voltage at 1Hz |
-| [`thermal_samples_v2`](#thermal_samples_v2) | 0 | Thermal samples schema v2 with zone registry integration |
-| [`thermal_zones`](#thermal_zones) | 0 | Thermal zone inventory and configuration per platform |
-| [`tool_failure_events`](#tool_failure_events) | 0 | Tool execution failure events with classification and recovery data |
+| [`thermal_samples`](#thermal_samples) | 94,782 | Temperature, fan RPM, voltage at 1Hz |
+| [`thermal_samples_v2`](#thermal_samples_v2) | 663,474 | Thermal samples schema v2 with zone registry integration |
+| [`thermal_zones`](#thermal_zones) | 7 | Thermal zone inventory and configuration per platform |
+| [`tool_failure_events`](#tool_failure_events) | 9 | Tool execution failure events with classification and recovery data |
 | [`tool_selection_events`](#tool_selection_events) | 0 |  |
 | [`writer_idempotency`](#writer_idempotency) | 0 |  |
 
@@ -148,7 +173,10 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | `orchestration_analysis` |  |
 | `research_metrics_view` |  |
 | `te_v_recording_thermal` |  |
+| `te_v_sensor_timeline` |  |
+| `te_v_signal_timeline` |  |
 | `v_attribution_summary` |  |
+| `v_cooling_samples_valid` |  |
 | `v_energy` |  |
 | `v_energy_normalized` |  |
 | `v_failure_cost_by_experiment` |  |
@@ -156,12 +184,15 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | `v_failure_energy_taxonomy` |  |
 | `v_fraction_verification` |  |
 | `v_goal_energy_decomposition` |  |
+| `v_guard_rest_windows` |  |
 | `v_idle_baseline_domains` |  |
 | `v_idle_baselines` |  |
+| `v_inter_goal_windows` |  |
 | `v_outcome_efficiency` |  |
 | `v_platform_baseline_summary` |  |
 | `v_quality_energy_frontier` |  |
 | `v_recovery_cost_by_depth` |  |
+| `v_run_guard_config` |  |
 | `v_runs_clean` | Excludes confirmed outliers of any class |
 | `v_runs_clean_cpu` | Excludes confirmed outliers of any class |
 | `v_runs_clean_energy` | Excludes confirmed outliers of any class |
@@ -210,7 +241,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `attribution_residual`
 
-**Rows:** 0
+**Rows:** 843
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -259,6 +290,48 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 9 | `hit_rate_aggregate` | REAL (nullable) |  |  |
 | 10 | `created_at` | TIMESTAMP (nullable) |  |  |
 
+### `campaign_events`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `campaign_run_id` | TEXT |  |  |
+| 1 | `seq` | INTEGER |  |  |
+| 2 | `step_id` | TEXT (nullable) |  |  |
+| 3 | `kind` | TEXT |  |  |
+| 4 | `check_name` | TEXT (nullable) |  |  |
+| 5 | `reason` | TEXT (nullable) |  |  |
+| 6 | `raw_json` | TEXT (nullable) |  |  |
+| 7 | `initiated_by` | TEXT (nullable) |  |  |
+| 8 | `exit_status` | INTEGER (nullable) |  |  |
+| 9 | `session_id` | INTEGER (nullable) |  |  |
+| 10 | `attempt_id` | INTEGER (nullable) |  |  |
+| 11 | `watchdog_id` | TEXT (nullable) |  |  |
+| 12 | `watchdog_seq` | INTEGER (nullable) |  |  |
+| 13 | `command_id` | TEXT (nullable) |  |  |
+| 14 | `mono_ns` | INTEGER (nullable) |  |  |
+| 15 | `wall_ns` | INTEGER (nullable) |  |  |
+
+### `campaign_runs`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `campaign_run_id` | TEXT |  |  |
+| 1 | `campaign_name` | TEXT |  |  |
+| 2 | `definition_sha256` | TEXT |  |  |
+| 3 | `snapshot_path` | TEXT (nullable) |  |  |
+| 4 | `snapshot_sha256` | TEXT (nullable) |  |  |
+| 5 | `machine_profile` | TEXT |  |  |
+| 6 | `protection_status` | TEXT (nullable) |  |  |
+| 7 | `dropped_checks_json` | TEXT (nullable) |  |  |
+| 8 | `flags_json` | TEXT (nullable) |  |  |
+| 9 | `start_wall_ns` | INTEGER |  |  |
+| 10 | `end_wall_ns` | INTEGER (nullable) |  |  |
+| 11 | `final_state` | TEXT (nullable) |  |  |
+
 ### `component_registry`
 
 **Rows:** 0 — Registered system components with schema and data shape definitions
@@ -279,7 +352,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `cooling_devices`
 
-**Rows:** 0 — Cooling device inventory per platform (fans, liquid coolers)
+**Rows:** 27 — Cooling device inventory per platform (fans, liquid coolers)
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -298,7 +371,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `cooling_samples`
 
-**Rows:** 0 — Cooling device state and target temperature at 1Hz
+**Rows:** 4,644 — Cooling device state and target temperature at 1Hz
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -306,14 +379,14 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 1 | `run_id` | INTEGER | SYSTEM |  |
 | 2 | `device_id` | INTEGER |  |  |
 | 3 | `timestamp_ns` | INTEGER |  |  |
-| 4 | `cur_state` | INTEGER | MEASURED (os) | [Cooling Device State Reader V1](../research/thermal-subsystem.md#cooling-sysfs-v1) |
+| 4 | `cur_state` | INTEGER (nullable) | MEASURED (os) | [Cooling Device State Reader V1](../research/thermal-subsystem.md#cooling-sysfs-v1) |
 | 5 | `quality_flag` | TEXT | MEASURED (os) | [Normalized Per-Zone Thermal Reader V2](../research/thermal-subsystem.md#thermal-zone-sysfs-v2) |
 | 6 | `invalid_reason` | TEXT (nullable) |  |  |
 | 7 | `global_run_id` | TEXT (nullable) | SYSTEM |  |
 
 ### `cpu_idle_states`
 
-**Rows:** 0 — CPU C-state residency data per platform
+**Rows:** 688 — CPU C-state residency data per platform
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -328,7 +401,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `cpu_samples`
 
-**Rows:** 0 — CPU frequency, IPC, cache counters at 10Hz
+**Rows:** 172 — CPU frequency, IPC, cache counters at 10Hz
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -364,7 +437,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `device_telemetry`
 
-**Rows:** 0 — Generic device telemetry samples for non-standard hardware
+**Rows:** 47,597 — Generic device telemetry samples for non-standard hardware
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -432,7 +505,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `energy_attribution`
 
-**Rows:** 0 — Phase-attributed energy values per run (planning, tool, synthesis)
+**Rows:** 171 — Phase-attributed energy values per run (planning, tool, synthesis)
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -485,6 +558,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 46 | `gpu_phase_inter_uj` | BIGINT (nullable) | INFERRED (application) | [GPU Phase Energy Alignment (CPU Proxy)](../research/gpu-energy.md#gpu-phase-alignment-v1) |
 | 47 | `isolation_level` | TEXT (nullable) |  |  |
 | 48 | `idle_policy` | TEXT (nullable) |  |  |
+| 49 | `attribution_residual_uj` | INTEGER (nullable) |  |  |
 
 ### `energy_derived_metrics`
 
@@ -516,10 +590,11 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 6 | `unit` | TEXT |  |  |
 | 7 | `reader_keys` | TEXT (nullable) |  |  |
 | 8 | `legacy_column` | TEXT (nullable) |  |  |
+| 9 | `split_role` | TEXT (nullable) |  |  |
 
 ### `energy_sample_domains`
 
-**Rows:** 0 — Domain assignments for energy samples (pkg, core, uncore, dram, gpu)
+**Rows:** 440,970 — Domain assignments for energy samples (pkg, core, uncore, dram, gpu)
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -561,7 +636,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `energy_samples_v2`
 
-**Rows:** 0 — Energy samples schema v2 with domain registry integration
+**Rows:** 44,097 — Energy samples schema v2 with domain registry integration
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -587,9 +662,46 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 6 | `fidelity` | TEXT |  |  |
 | 7 | `error_bound` | TEXT (nullable) |  |  |
 
-### `energy_validation_dcgm_coverage`
+### `energy_validation_cpu_mem_traffic_runs`
 
 **Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `run_id` | INTEGER | SYSTEM |  |
+| 1 | `reader` | TEXT |  |  |
+| 2 | `method_id` | TEXT (nullable) |  |  |
+| 3 | `fidelity` | TEXT (nullable) |  |  |
+| 4 | `status` | TEXT |  |  |
+| 5 | `reason` | TEXT (nullable) |  |  |
+| 6 | `source` | TEXT (nullable) |  |  |
+| 7 | `interval_ms` | INTEGER (nullable) |  |  |
+| 8 | `sample_count` | INTEGER |  |  |
+| 9 | `config_json` | TEXT (nullable) |  |  |
+| 10 | `quality_json` | TEXT (nullable) |  |  |
+| 11 | `created_at` | TIMESTAMP (nullable) |  |  |
+
+### `energy_validation_cpu_mem_traffic_samples`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `sample_id` | INTEGER |  |  |
+| 1 | `run_id` | INTEGER | SYSTEM |  |
+| 2 | `reader` | TEXT |  |  |
+| 3 | `t_start_ns` | INTEGER (nullable) |  |  |
+| 4 | `t_end_ns` | INTEGER (nullable) |  |  |
+| 5 | `interval_ns` | INTEGER (nullable) |  |  |
+| 6 | `read_bytes` | INTEGER (nullable) |  |  |
+| 7 | `write_bytes` | INTEGER (nullable) |  |  |
+| 8 | `counts_json` | TEXT (nullable) |  |  |
+| 9 | `measurement_scope` | TEXT |  |  |
+| 10 | `quality_flag` | TEXT (nullable) | MEASURED (os) | [Normalized Per-Zone Thermal Reader V2](../research/thermal-subsystem.md#thermal-zone-sysfs-v2) |
+
+### `energy_validation_dcgm_coverage`
+
+**Rows:** 172
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -613,7 +725,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `energy_validation_engine_provenance`
 
-**Rows:** 0
+**Rows:** 62
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -641,7 +753,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `energy_validation_gpu_mem_traffic_runs`
 
-**Rows:** 0
+**Rows:** 172
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -662,7 +774,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `energy_validation_gpu_mem_traffic_samples`
 
-**Rows:** 0
+**Rows:** 317,750
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -682,9 +794,126 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 13 | `quality_flag` | TEXT (nullable) | MEASURED (os) | [Normalized Per-Zone Thermal Reader V2](../research/thermal-subsystem.md#thermal-zone-sysfs-v2) |
 | 14 | `pravaha_version` | TEXT (nullable) |  |  |
 
-### `energy_validation_seq_attempt_runs`
+### `energy_validation_kernel_traffic_kernels`
+
+**Rows:** 3
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `pass_id` | INTEGER |  |  |
+| 1 | `seq` | INTEGER |  |  |
+| 2 | `ncu_id` | TEXT (nullable) |  |  |
+| 3 | `kernel_name` | TEXT (nullable) |  |  |
+| 4 | `read_sectors` | INTEGER |  |  |
+| 5 | `write_sectors` | INTEGER |  |  |
+| 6 | `write_requests` | INTEGER (nullable) |  |  |
+| 7 | `device_fill_sectors` | INTEGER (nullable) |  |  |
+| 8 | `read_bytes` | INTEGER |  |  |
+| 9 | `write_bytes` | INTEGER |  |  |
+
+### `energy_validation_kernel_traffic_passes`
+
+**Rows:** 5
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `pass_id` | INTEGER |  |  |
+| 1 | `matched_run_id` | INTEGER (nullable) |  |  |
+| 2 | `attempt_id` | INTEGER (nullable) |  |  |
+| 3 | `config_sha256` | TEXT (nullable) |  |  |
+| 4 | `workload_json` | TEXT |  |  |
+| 5 | `workload_sha256` | TEXT |  |  |
+| 6 | `device` | TEXT (nullable) |  |  |
+| 7 | `ncu_path` | TEXT (nullable) |  |  |
+| 8 | `ncu_version` | TEXT (nullable) |  |  |
+| 9 | `driver_profiling_flag` | TEXT (nullable) |  |  |
+| 10 | `feasibility` | TEXT |  |  |
+| 11 | `feasibility_reason` | TEXT (nullable) |  |  |
+| 12 | `metric_set` | TEXT |  |  |
+| 13 | `cache_control` | TEXT |  |  |
+| 14 | `replay_mode` | TEXT |  |  |
+| 15 | `match_regex` | TEXT (nullable) |  |  |
+| 16 | `launch_count` | INTEGER (nullable) |  |  |
+| 17 | `status` | TEXT |  |  |
+| 18 | `reason` | TEXT (nullable) |  |  |
+| 19 | `reason_detail` | TEXT (nullable) |  |  |
+| 20 | `kernel_count` | INTEGER (nullable) |  |  |
+| 21 | `read_bytes` | INTEGER (nullable) |  |  |
+| 22 | `write_bytes` | INTEGER (nullable) |  |  |
+| 23 | `ref_read_bytes` | INTEGER (nullable) |  |  |
+| 24 | `ref_write_bytes` | INTEGER (nullable) |  |  |
+| 25 | `read_ratio` | REAL (nullable) |  |  |
+| 26 | `write_ratio` | REAL (nullable) |  |  |
+| 27 | `tolerance` | REAL (nullable) |  |  |
+| 28 | `agreement_status` | TEXT |  |  |
+| 29 | `method_id` | TEXT |  |  |
+| 30 | `started_utc_ns` | INTEGER |  |  |
+| 31 | `ended_utc_ns` | INTEGER |  |  |
+| 32 | `created_at` | TIMESTAMP (nullable) |  |  |
+
+### `energy_validation_link_traffic_runs`
 
 **Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `run_id` | INTEGER | SYSTEM |  |
+| 1 | `reader` | TEXT |  |  |
+| 2 | `method_id` | TEXT (nullable) |  |  |
+| 3 | `fidelity` | TEXT (nullable) |  |  |
+| 4 | `status` | TEXT |  |  |
+| 5 | `reason` | TEXT (nullable) |  |  |
+| 6 | `source` | TEXT (nullable) |  |  |
+| 7 | `interval_ms` | INTEGER (nullable) |  |  |
+| 8 | `sample_count` | INTEGER |  |  |
+| 9 | `config_json` | TEXT (nullable) |  |  |
+| 10 | `quality_json` | TEXT (nullable) |  |  |
+| 11 | `created_at` | TIMESTAMP (nullable) |  |  |
+
+### `energy_validation_link_traffic_samples`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `sample_id` | INTEGER |  |  |
+| 1 | `run_id` | INTEGER | SYSTEM |  |
+| 2 | `reader` | TEXT |  |  |
+| 3 | `link` | TEXT (nullable) |  |  |
+| 4 | `t_start_ns` | INTEGER (nullable) |  |  |
+| 5 | `t_end_ns` | INTEGER (nullable) |  |  |
+| 6 | `interval_ns` | INTEGER (nullable) |  |  |
+| 7 | `tx_bytes` | INTEGER (nullable) |  |  |
+| 8 | `rx_bytes` | INTEGER (nullable) |  |  |
+| 9 | `quality_flag` | TEXT (nullable) | MEASURED (os) | [Normalized Per-Zone Thermal Reader V2](../research/thermal-subsystem.md#thermal-zone-sysfs-v2) |
+
+### `energy_validation_nvtx_agreement`
+
+**Rows:** 2
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `check_id` | INTEGER |  |  |
+| 1 | `run_id` | INTEGER | SYSTEM |  |
+| 2 | `nsys_report_path` | TEXT |  |  |
+| 3 | `nsys_report_sha256` | TEXT (nullable) |  |  |
+| 4 | `nsys_version` | TEXT (nullable) |  |  |
+| 5 | `spans_stored` | INTEGER |  |  |
+| 6 | `ranges_found` | INTEGER |  |  |
+| 7 | `matched` | INTEGER |  |  |
+| 8 | `missing` | INTEGER |  |  |
+| 9 | `outside_tolerance` | INTEGER |  |  |
+| 10 | `max_start_offset_ms` | REAL (nullable) |  |  |
+| 11 | `max_duration_diff_ms` | REAL (nullable) |  |  |
+| 12 | `tol_ms` | REAL |  |  |
+| 13 | `status` | TEXT |  |  |
+| 14 | `method_id` | TEXT |  |  |
+| 15 | `checked_utc_ns` | INTEGER |  |  |
+| 16 | `created_at` | TIMESTAMP (nullable) |  |  |
+
+### `energy_validation_seq_attempt_runs`
+
+**Rows:** 137
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -696,7 +925,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `energy_validation_seq_attempts`
 
-**Rows:** 0
+**Rows:** 77
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -735,7 +964,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `energy_validation_seq_sessions`
 
-**Rows:** 0
+**Rows:** 8
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -758,7 +987,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `energy_validation_seq_step_results`
 
-**Rows:** 0
+**Rows:** 197
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -769,7 +998,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `energy_validation_seq_steps`
 
-**Rows:** 0
+**Rows:** 171
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -785,7 +1014,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `energy_validation_server_age`
 
-**Rows:** 0
+**Rows:** 172
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -804,9 +1033,27 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 12 | `method_id` | TEXT |  |  |
 | 13 | `created_at` | TIMESTAMP (nullable) |  |  |
 
+### `engine_phase_spans`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `phase_span_id` | INTEGER |  |  |
+| 1 | `interaction_id` | INTEGER |  |  |
+| 2 | `run_id` | INTEGER | SYSTEM |  |
+| 3 | `engine_request_id` | TEXT |  |  |
+| 4 | `phase` | TEXT |  |  |
+| 5 | `start_ns` | INTEGER |  |  |
+| 6 | `end_ns` | INTEGER |  |  |
+| 7 | `active_compute_ns` | INTEGER (nullable) |  |  |
+| 8 | `source` | TEXT |  |  |
+| 9 | `timing_version` | TEXT |  |  |
+| 10 | `created_at` | TIMESTAMP (nullable) |  |  |
+
 ### `environment_config`
 
-**Rows:** 1 — Software environment fingerprint — git commit, package versions
+**Rows:** 9 — Software environment fingerprint — git commit, package versions
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -829,10 +1076,11 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 16 | `container_image` | TEXT (nullable) |  |  |
 | 17 | `schema_version` | INTEGER (nullable) |  |  |
 | 18 | `created_at` | TIMESTAMP (nullable) |  |  |
+| 19 | `fw_id` | INTEGER (nullable) |  |  |
 
 ### `etl_queue`
 
-**Rows:** 0 — Pending and completed ETL job tracking
+**Rows:** 30 — Pending and completed ETL job tracking
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -864,7 +1112,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `experiments`
 
-**Rows:** 0 — One experiment per research question — parent of runs
+**Rows:** 124 — One experiment per research question — parent of runs
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -973,9 +1221,39 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 5 | `typical_cost_rank` | INTEGER (nullable) |  |  |
 | 6 | `created_at` | TIMESTAMP (nullable) |  |  |
 
+### `firmware_config`
+
+**Rows:** 1
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `fw_id` | INTEGER |  |  |
+| 1 | `firmware_hash` | TEXT |  |  |
+| 2 | `hostname` | TEXT (nullable) |  |  |
+| 3 | `platform_class` | TEXT (nullable) |  |  |
+| 4 | `bios_vendor` | TEXT (nullable) |  |  |
+| 5 | `bios_version` | TEXT (nullable) |  |  |
+| 6 | `bios_date` | TEXT (nullable) |  |  |
+| 7 | `soc_firmware_version` | TEXT (nullable) |  |  |
+| 8 | `ec_version` | TEXT (nullable) |  |  |
+| 9 | `pd_firmware_version` | TEXT (nullable) |  |  |
+| 10 | `tpm_firmware_version` | TEXT (nullable) |  |  |
+| 11 | `cpu_microcode` | TEXT (nullable) |  |  |
+| 12 | `gpu_driver` | TEXT (nullable) |  |  |
+| 13 | `gpu_vbios` | TEXT (nullable) |  |  |
+| 14 | `smc_version` | TEXT (nullable) |  |  |
+| 15 | `boot_rom_version` | TEXT (nullable) |  |  |
+| 16 | `storage_firmware_json` | TEXT (nullable) |  |  |
+| 17 | `firmware_json` | TEXT (nullable) |  |  |
+| 18 | `sources_json` | TEXT (nullable) |  |  |
+| 19 | `method_id` | TEXT (nullable) |  |  |
+| 20 | `first_seen_utc_ns` | INTEGER (nullable) |  |  |
+| 21 | `created_at` | TIMESTAMP (nullable) |  |  |
+| 22 | `backfilled` | INTEGER |  |  |
+
 ### `goal_attempt`
 
-**Rows:** 0 — Individual goal attempt records within goal execution sessions
+**Rows:** 129 — Individual goal attempt records within goal execution sessions
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1003,10 +1281,21 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 21 | `failure_type` | TEXT (nullable) |  |  |
 | 22 | `gpu_energy_uj` | INTEGER (nullable) |  |  |
 | 23 | `span_id` | TEXT (nullable) |  |  |
+| 24 | `task_energy_uj` | INTEGER (nullable) |  |  |
+| 25 | `task_dynamic_uj` | INTEGER (nullable) |  |  |
+| 26 | `wall_energy_uj` | INTEGER (nullable) |  |  |
+| 27 | `wall_dynamic_uj` | INTEGER (nullable) |  |  |
+| 28 | `completed` | INTEGER (nullable) |  |  |
+| 29 | `verified_correct` | INTEGER (nullable) |  |  |
+| 30 | `infra_failure` | INTEGER (nullable) |  |  |
+| 31 | `verifier_failure` | INTEGER (nullable) |  |  |
+| 32 | `verifier_version` | TEXT (nullable) |  |  |
+| 33 | `verifier_evidence` | TEXT (nullable) |  |  |
+| 34 | `lead_in_s` | REAL (nullable) |  |  |
 
 ### `goal_execution`
 
-**Rows:** 0 — Goal execution session records — multi-step agentic task tracking
+**Rows:** 120 — Goal execution session records — multi-step agentic task tracking
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1036,6 +1325,18 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 23 | `created_at` | TIMESTAMP (nullable) |  |  |
 | 24 | `winning_attempt_id` | INTEGER (nullable) |  |  |
 | 25 | `span_id` | TEXT (nullable) |  |  |
+| 26 | `task_energy_uj` | INTEGER (nullable) |  |  |
+| 27 | `task_dynamic_uj` | INTEGER (nullable) |  |  |
+| 28 | `task_energy_successful_uj` | INTEGER (nullable) |  |  |
+| 29 | `task_energy_overhead_uj` | INTEGER (nullable) |  |  |
+| 30 | `wall_energy_uj` | INTEGER (nullable) |  |  |
+| 31 | `wall_dynamic_uj` | INTEGER (nullable) |  |  |
+| 32 | `success_assessed` | INTEGER (nullable) |  |  |
+| 33 | `success_criterion` | TEXT (nullable) |  |  |
+| 34 | `success_assessed_by` | TEXT (nullable) |  |  |
+| 35 | `previous_goal_id` | INTEGER (nullable) |  |  |
+| 36 | `inter_goal_pause_s` | REAL (nullable) |  |  |
+| 37 | `pre_goal_idle_temp_c` | REAL (nullable) |  |  |
 
 ### `goal_output`
 
@@ -1073,9 +1374,25 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 12 | `gpu_hash` | TEXT |  |  |
 | 13 | `created_at` | TIMESTAMP (nullable) |  |  |
 
+### `gpu_process_samples`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `sample_id` | INTEGER |  |  |
+| 1 | `run_id` | INTEGER | SYSTEM |  |
+| 2 | `timestamp_ns` | INTEGER |  |  |
+| 3 | `gpu_index` | INTEGER |  |  |
+| 4 | `pid` | INTEGER | SYSTEM |  |
+| 5 | `process_name` | TEXT (nullable) |  |  |
+| 6 | `used_mem_mb` | REAL (nullable) |  |  |
+| 7 | `kind` | TEXT (nullable) |  |  |
+| 8 | `source` | TEXT (nullable) |  |  |
+
 ### `gpu_samples`
 
-**Rows:** 0 — DCGM GPU utilization and memory (NVIDIA Grace only)
+**Rows:** 47,597 — DCGM GPU utilization and memory (NVIDIA Grace only)
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1159,10 +1476,11 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 30 | `agent_version` | TEXT (nullable) |  |  |
 | 31 | `server_hw_id` | INTEGER (nullable) |  |  |
 | 32 | `created_at` | TIMESTAMP (nullable) |  |  |
+| 33 | `fw_id` | INTEGER (nullable) |  |  |
 
 ### `idle_baseline_domains`
 
-**Rows:** 0 — Per-domain idle baseline power values (pkg, core, uncore, dram, gpu)
+**Rows:** 11 — Per-domain idle baseline power values (pkg, core, uncore, dram, gpu)
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1174,7 +1492,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `idle_baselines`
 
-**Rows:** 0 — Idle energy baseline measurements per platform
+**Rows:** 1 — Idle energy baseline measurements per platform
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1202,7 +1520,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `interrupt_samples`
 
-**Rows:** 0 — Context switches and interrupt ticks at 10Hz
+**Rows:** 43,902 — Context switches and interrupt ticks at 10Hz
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1223,10 +1541,20 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 14 | `sample_start_ns` | INTEGER (nullable) |  |  |
 | 15 | `sample_end_ns` | INTEGER (nullable) |  |  |
 | 16 | `interval_ns` | INTEGER (nullable) |  |  |
+| 17 | `nice_ticks_start` | INTEGER (nullable) |  |  |
+| 18 | `nice_ticks_end` | INTEGER (nullable) |  |  |
+| 19 | `irq_ticks_start` | INTEGER (nullable) |  |  |
+| 20 | `irq_ticks_end` | INTEGER (nullable) |  |  |
+| 21 | `softirq_ticks_start` | INTEGER (nullable) |  |  |
+| 22 | `softirq_ticks_end` | INTEGER (nullable) |  |  |
+| 23 | `proc_stime_start` | INTEGER (nullable) |  |  |
+| 24 | `proc_stime_end` | INTEGER (nullable) |  |  |
+| 25 | `server_usage_usec_start` | INTEGER (nullable) |  |  |
+| 26 | `server_usage_usec_end` | INTEGER (nullable) |  |  |
 
 ### `io_samples`
 
-**Rows:** 0 — Disk read/write byte deltas at 10Hz
+**Rows:** 43,725 — Disk read/write byte deltas at 10Hz
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1245,7 +1573,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `llm_interactions`
 
-**Rows:** 0 — One row per LLM API call within a run
+**Rows:** 231 — One row per LLM API call within a run
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1286,10 +1614,29 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 34 | `created_at` | TIMESTAMP (nullable) |  |  |
 | 35 | `span_id` | TEXT (nullable) |  |  |
 | 36 | `ttft_null_reason` | TEXT (nullable) |  |  |
+| 37 | `prompt_cached_tokens` | INTEGER (nullable) |  |  |
+| 38 | `prompt_eval_tokens` | INTEGER (nullable) |  |  |
+| 39 | `prompt_eval_ms` | REAL (nullable) |  |  |
+| 40 | `decode_ms` | REAL (nullable) |  |  |
+| 41 | `decode_tok_s` | REAL (nullable) |  |  |
+| 42 | `engine_timings_json` | TEXT (nullable) |  |  |
+| 43 | `engine_request_id` | TEXT (nullable) |  |  |
+| 44 | `engine_queue_ms` | REAL (nullable) |  |  |
+| 45 | `engine_arrival_ns` | INTEGER (nullable) |  |  |
+| 46 | `engine_first_scheduled_ns` | INTEGER (nullable) |  |  |
+| 47 | `engine_first_token_ns` | INTEGER (nullable) |  |  |
+| 48 | `engine_last_token_ns` | INTEGER (nullable) |  |  |
+| 49 | `engine_prefill_active_ms` | REAL (nullable) |  |  |
+| 50 | `engine_decode_active_ms` | REAL (nullable) |  |  |
+| 51 | `engine_preemption_count` | INTEGER (nullable) |  |  |
+| 52 | `engine_clock_uncertainty_ns` | INTEGER (nullable) |  |  |
+| 53 | `engine_timing_source` | TEXT (nullable) |  |  |
+| 54 | `engine_timing_null_reason` | TEXT (nullable) |  |  |
+| 55 | `engine_timing_version` | TEXT (nullable) |  |  |
 
 ### `machine_setup_history`
 
-**Rows:** 1 — Machine provisioning and configuration change history
+**Rows:** 2 — Machine provisioning and configuration change history
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1306,7 +1653,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `measurement_method_registry`
 
-**Rows:** 102 — Master registry of all measurement methods with formula and provenance
+**Rows:** 107 — Master registry of all measurement methods with formula and provenance
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1339,7 +1686,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `measurement_methodology`
 
-**Rows:** 0 — Per-run methodology audit trail — links runs to method_registry entries
+**Rows:** 12,465 — Per-run methodology audit trail — links runs to method_registry entries
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1361,7 +1708,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `method_references`
 
-**Rows:** 128 — Literature citations per measurement method
+**Rows:** 140 — Literature citations per measurement method
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1431,7 +1778,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `migration_history`
 
-**Rows:** 82 — Applied migration versions with checksums
+**Rows:** 116 — Applied migration versions with checksums
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1451,9 +1798,21 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 13 | `healed_at` | TEXT (nullable) |  |  |
 | 14 | `source` | TEXT (nullable) |  |  |
 
+### `model_aliases`
+
+**Rows:** 10
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `alias` | TEXT |  |  |
+| 1 | `provider` | TEXT |  |  |
+| 2 | `canonical_model_id` | TEXT |  |  |
+| 3 | `quantization` | TEXT (nullable) |  |  |
+| 4 | `source` | TEXT |  |  |
+
 ### `network_energy_attribution`
 
-**Rows:** 0 — Network wait energy attribution per run and phase
+**Rows:** 172 — Network wait energy attribution per run and phase
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1473,7 +1832,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `nic_samples`
 
-**Rows:** 0 — Network interface byte and packet counters at 10Hz
+**Rows:** 428,731 — Network interface byte and packet counters at 10Hz
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1490,7 +1849,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `normalization_factors`
 
-**Rows:** 0 — Grid intensity and environmental conversion factors per country
+**Rows:** 172 — Grid intensity and environmental conversion factors per country
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1524,7 +1883,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `orchestration_events`
 
-**Rows:** 0 — Timeline of agentic orchestration phase transitions
+**Rows:** 456 — Timeline of agentic orchestration phase transitions
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1565,10 +1924,13 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 34 | `attempt_id` | INTEGER (nullable) |  |  |
 | 35 | `agent_id` | INTEGER (nullable) |  |  |
 | 36 | `span_id` | TEXT (nullable) |  |  |
+| 37 | `tool_args_json` | TEXT (nullable) |  |  |
+| 38 | `tool_result_json` | TEXT (nullable) |  |  |
+| 39 | `fixture_version` | TEXT (nullable) |  |  |
 
 ### `orchestration_tax_summary`
 
-**Rows:** 0 — Pre-computed orchestration tax summary per experiment
+**Rows:** 4 — Pre-computed orchestration tax summary per experiment
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1773,7 +2135,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `power_rail_samples`
 
-**Rows:** 0 — SPBM per-rail power readings (NVIDIA Grace only)
+**Rows:** 444,690 — SPBM per-rail power readings (NVIDIA Grace only)
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1829,7 +2191,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `recovery_events`
 
-**Rows:** 0
+**Rows:** 9
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1864,6 +2226,29 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 3 | `typical_rollback_depth` | INTEGER (nullable) |  |  |
 | 4 | `created_at` | TIMESTAMP (nullable) |  |  |
 
+### `rescore_judgments`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `judgment_id` | INTEGER |  |  |
+| 1 | `goal_id` | INTEGER |  |  |
+| 2 | `judge_role` | TEXT |  |  |
+| 3 | `judge_model` | TEXT |  |  |
+| 4 | `judge_rev` | TEXT (nullable) |  |  |
+| 5 | `judge_family` | TEXT |  |  |
+| 6 | `answer_family` | TEXT |  |  |
+| 7 | `rubric_version` | TEXT |  |  |
+| 8 | `prompt_sha256` | TEXT |  |  |
+| 9 | `pass` | INTEGER (nullable) |  |  |
+| 10 | `score` | REAL (nullable) |  |  |
+| 11 | `reason` | TEXT (nullable) |  |  |
+| 12 | `raw_json` | TEXT (nullable) |  |  |
+| 13 | `assessed_at_utc` | INTEGER |  |  |
+| 14 | `assessed_by` | TEXT |  |  |
+| 15 | `null_reason` | TEXT (nullable) |  |  |
+
 ### `retry_policy`
 
 **Rows:** 3 — Retry behavior configuration per failure type
@@ -1879,6 +2264,63 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 6 | `retry_on_wrong_answer` | INTEGER |  |  |
 | 7 | `backoff_seconds` | REAL |  |  |
 | 8 | `created_at` | TIMESTAMP (nullable) |  |  |
+
+### `run_boundary_reads`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `run_id` | INTEGER | SYSTEM |  |
+| 1 | `mark` | TEXT |  |  |
+| 2 | `source` | TEXT |  |  |
+| 3 | `native_key` | TEXT |  |  |
+| 4 | `domain_id` | INTEGER (nullable) |  |  |
+| 5 | `value_uj` | INTEGER |  |  |
+| 6 | `mark_wall_ns` | INTEGER (nullable) |  |  |
+| 7 | `method_id` | TEXT |  |  |
+| 8 | `created_at` | TIMESTAMP (nullable) |  |  |
+
+### `run_energy_parts`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `run_id` | INTEGER | SYSTEM |  |
+| 1 | `window_name` | TEXT |  |  |
+| 2 | `part` | TEXT |  |  |
+| 3 | `gross_uj` | INTEGER (nullable) |  |  |
+| 4 | `idle_uj` | INTEGER (nullable) |  |  |
+| 5 | `dynamic_uj` | INTEGER (nullable) |  |  |
+| 6 | `window_ns` | INTEGER |  |  |
+| 7 | `meters` | TEXT (nullable) |  |  |
+| 8 | `method_id` | TEXT |  |  |
+| 9 | `created_at` | TIMESTAMP (nullable) |  |  |
+
+### `run_executions`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `execution_key` | TEXT |  |  |
+| 1 | `row_type` | TEXT |  |  |
+| 2 | `campaign_id` | TEXT |  |  |
+| 3 | `session_attempt_id` | TEXT (nullable) |  |  |
+| 4 | `session_index` | INTEGER (nullable) |  |  |
+| 5 | `logical_goal_id` | TEXT |  |  |
+| 6 | `rerun_index` | INTEGER |  |  |
+| 7 | `state` | TEXT |  |  |
+| 8 | `goal_id` | INTEGER (nullable) |  |  |
+| 9 | `decision` | TEXT (nullable) |  |  |
+| 10 | `validity_json` | TEXT (nullable) |  |  |
+| 11 | `kind` | TEXT (nullable) |  |  |
+| 12 | `file_sha256` | TEXT |  |  |
+| 13 | `settings_json` | TEXT |  |  |
+| 14 | `claimed_utc_ns` | INTEGER |  |  |
+| 15 | `saved_utc_ns` | INTEGER (nullable) |  |  |
+| 16 | `decided_utc_ns` | INTEGER (nullable) |  |  |
 
 ### `run_outliers`
 
@@ -1912,7 +2354,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `run_power_limits`
 
-**Rows:** 0 — Power limit state snapshots captured during runs
+**Rows:** 688 — Power limit state snapshots captured during runs
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1922,7 +2364,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `run_quality`
 
-**Rows:** 0 — Composite run quality scores across multiple quality dimensions
+**Rows:** 172 — Composite run quality scores across multiple quality dimensions
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -1937,7 +2379,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `runs`
 
-**Rows:** 0 — One row per linear or agentic workflow execution (153 columns)
+**Rows:** 172 — One row per linear or agentic workflow execution (153 columns)
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2058,23 +2500,23 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 114 | `disk_read_bytes_total` | BIGINT (nullable) | MEASURED (os) | [Disk I/O Statistics](../research/derived-metrics.md#disk-io-stats) |
 | 115 | `disk_write_bytes_total` | BIGINT (nullable) | MEASURED (os) | [Disk I/O Statistics](../research/derived-metrics.md#disk-io-stats) |
 | 116 | `voltage_vcore_avg` | REAL (nullable) | MEASURED |  |
-| 117 | `task_duration_ns` | INTEGER (nullable) | MEASURED (os) | [Task vs Framework Duration Boundary](../research/measurement-boundary.md#measurement-boundary-v1) |
-| 118 | `framework_overhead_ns` | INTEGER (nullable) | MEASURED (os) | [Task vs Framework Duration Boundary](../research/measurement-boundary.md#measurement-boundary-v1) |
+| 117 | `task_duration_ns` | INTEGER (nullable) | MEASURED (os) | [Workload Window and Four Boundary Energy Split](../research/measurement-boundary.md#measurement-boundary-v2) |
+| 118 | `framework_overhead_ns` | INTEGER (nullable) | MEASURED (os) | [Workload Window and Four Boundary Energy Split](../research/measurement-boundary.md#measurement-boundary-v2) |
 | 119 | `total_run_duration_ns` | INTEGER (nullable) | MEASURED (os) | Full experiment duration including warmup, cooldown, and overhead. |
 | 120 | `duration_includes_overhead` | INTEGER (nullable) | SYSTEM |  |
 | 121 | `energy_sample_coverage_pct` | REAL (nullable) | CALCULATED (os) | % of run duration covered by energy samples. <80% = sampling gap. |
-| 122 | `avg_task_power_watts` | REAL (nullable) | MEASURED (os) | [Task vs Framework Duration Boundary](../research/measurement-boundary.md#measurement-boundary-v1) |
-| 123 | `rapl_before_pretask_uj` | INTEGER (nullable) | MEASURED (os) | [Task vs Framework Duration Boundary](../research/measurement-boundary.md#measurement-boundary-v1) |
+| 122 | `avg_task_power_watts` | REAL (nullable) | MEASURED (os) | [Workload Window and Four Boundary Energy Split](../research/measurement-boundary.md#measurement-boundary-v2) |
+| 123 | `rapl_before_pretask_uj` | INTEGER (nullable) | MEASURED (os) | [Workload Window and Four Boundary Energy Split](../research/measurement-boundary.md#measurement-boundary-v2) |
 | 124 | `rapl_at_t0_uj` | INTEGER (nullable) |  |  |
 | 125 | `measurement_log_level` | TEXT (nullable) | SYSTEM |  |
 | 126 | `measurement_log_config_hash` | TEXT (nullable) | SYSTEM |  |
 | 127 | `observability_overflow` | INTEGER (nullable) | SYSTEM |  |
 | 128 | `measurement_heartbeat_s` | REAL (nullable) | SYSTEM |  |
-| 129 | `pre_task_energy_uj` | INTEGER (nullable) | MEASURED (os) | [Task vs Framework Duration Boundary](../research/measurement-boundary.md#measurement-boundary-v1) |
-| 130 | `pre_task_duration_ns` | INTEGER (nullable) | MEASURED (os) | [Task vs Framework Duration Boundary](../research/measurement-boundary.md#measurement-boundary-v1) |
-| 131 | `rapl_after_task_uj` | INTEGER (nullable) | MEASURED (os) | [Task vs Framework Duration Boundary](../research/measurement-boundary.md#measurement-boundary-v1) |
-| 132 | `post_task_energy_uj` | INTEGER (nullable) | MEASURED (os) | [Task vs Framework Duration Boundary](../research/measurement-boundary.md#measurement-boundary-v1) |
-| 133 | `post_task_duration_ns` | INTEGER (nullable) | MEASURED (os) | [Task vs Framework Duration Boundary](../research/measurement-boundary.md#measurement-boundary-v1) |
+| 129 | `pre_task_energy_uj` | INTEGER (nullable) | MEASURED (os) | [Workload Window and Four Boundary Energy Split](../research/measurement-boundary.md#measurement-boundary-v2) |
+| 130 | `pre_task_duration_ns` | INTEGER (nullable) | MEASURED (os) | [Workload Window and Four Boundary Energy Split](../research/measurement-boundary.md#measurement-boundary-v2) |
+| 131 | `rapl_after_task_uj` | INTEGER (nullable) | MEASURED (os) | [Workload Window and Four Boundary Energy Split](../research/measurement-boundary.md#measurement-boundary-v2) |
+| 132 | `post_task_energy_uj` | INTEGER (nullable) | MEASURED (os) | [Workload Window and Four Boundary Energy Split](../research/measurement-boundary.md#measurement-boundary-v2) |
+| 133 | `post_task_duration_ns` | INTEGER (nullable) | MEASURED (os) | [Workload Window and Four Boundary Energy Split](../research/measurement-boundary.md#measurement-boundary-v2) |
 | 134 | `framework_overhead_energy_uj` | INTEGER (nullable) | MEASURED (os) | [Task vs Framework Duration Boundary](../research/measurement-boundary.md#measurement-boundary-v1) |
 | 135 | `gpu_total_energy_uj` | INTEGER (nullable) | MEASURED (silicon) | [Intel Iris Xe GPU Energy via MSR 0x641](../research/energy-readers.md#gpu-rapl-pp1-v1) |
 | 136 | `gpu_baseline_energy_uj` | INTEGER (nullable) | CALCULATED (silicon) | [GPU Dynamic Energy via Baseline Subtraction](../research/energy-readers.md#gpu-dynamic-baseline-v1) |
@@ -2100,10 +2542,93 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 156 | `spbm_conversion_loss_uj` | INTEGER (nullable) |  |  |
 | 157 | `spbm_conversion_efficiency` | REAL (nullable) |  |  |
 | 158 | `span_id` | TEXT (nullable) |  |  |
+| 159 | `wall_energy_uj` | INTEGER (nullable) |  |  |
+| 160 | `wall_idle_uj` | INTEGER (nullable) |  |  |
+| 161 | `wall_dynamic_uj` | INTEGER (nullable) |  |  |
+| 162 | `wall_method` | TEXT (nullable) |  |  |
+| 163 | `tracing_mode` | TEXT (nullable) |  |  |
+| 164 | `engine_name` | TEXT (nullable) |  |  |
+| 165 | `engine_version` | TEXT (nullable) |  |  |
+| 166 | `model_revision` | TEXT (nullable) |  |  |
+| 167 | `model_precision` | TEXT (nullable) |  |  |
+| 168 | `serving_config_hash` | TEXT (nullable) |  |  |
+| 169 | `stub_snapshot_sha256` | TEXT (nullable) |  |  |
+
+### `safety_guard_episodes`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `episode_id` | TEXT |  |  |
+| 1 | `entry_path` | TEXT |  |  |
+| 2 | `pid` | INTEGER | SYSTEM |  |
+| 3 | `started_utc_ns` | INTEGER |  |  |
+| 4 | `started_mono_ns` | INTEGER |  |  |
+| 5 | `ended_utc_ns` | INTEGER (nullable) |  |  |
+| 6 | `ended_mono_ns` | INTEGER (nullable) |  |  |
+| 7 | `seq_session_id` | INTEGER (nullable) |  |  |
+| 8 | `te_session_id` | INTEGER (nullable) |  |  |
+| 9 | `policy_version` | TEXT |  |  |
+| 10 | `config_json` | TEXT |  |  |
+| 11 | `config_sha256` | TEXT |  |  |
+| 12 | `status` | TEXT |  |  |
+| 13 | `latched` | INTEGER |  |  |
+| 14 | `latch_reason` | TEXT (nullable) |  |  |
+| 15 | `end_reason` | TEXT (nullable) |  |  |
+
+### `safety_guard_events`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `event_id` | TEXT |  |  |
+| 1 | `episode_id` | TEXT |  |  |
+| 2 | `seq` | INTEGER |  |  |
+| 3 | `event_type` | TEXT |  |  |
+| 4 | `utc_ns` | INTEGER |  |  |
+| 5 | `mono_ns` | INTEGER |  |  |
+| 6 | `value_c` | REAL (nullable) |  |  |
+| 7 | `threshold_c` | REAL (nullable) |  |  |
+| 8 | `source` | TEXT (nullable) |  |  |
+| 9 | `component` | TEXT (nullable) |  |  |
+| 10 | `limit_type` | TEXT (nullable) |  |  |
+| 11 | `quality` | TEXT (nullable) |  |  |
+| 12 | `exp_id` | INTEGER (nullable) | SYSTEM |  |
+| 13 | `run_id` | INTEGER (nullable) | SYSTEM |  |
+| 14 | `goal_id` | INTEGER (nullable) |  |  |
+| 15 | `attempt_no` | INTEGER (nullable) |  |  |
+| 16 | `seq_attempt_id` | INTEGER (nullable) |  |  |
+| 17 | `te_session_id` | INTEGER (nullable) |  |  |
+| 18 | `detail_json` | TEXT (nullable) |  |  |
+| 19 | `log_written` | INTEGER (nullable) |  |  |
+
+### `safety_guard_samples`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `episode_id` | TEXT |  |  |
+| 1 | `seq` | INTEGER |  |  |
+| 2 | `utc_ns` | INTEGER |  |  |
+| 3 | `mono_ns` | INTEGER |  |  |
+| 4 | `min_headroom_c` | REAL (nullable) |  |  |
+| 5 | `min_source` | TEXT (nullable) |  |  |
+| 6 | `min_component` | TEXT (nullable) |  |  |
+| 7 | `min_limit_type` | TEXT (nullable) |  |  |
+| 8 | `min_quality` | TEXT |  |  |
+| 9 | `gpu_temp_c` | REAL (nullable) |  |  |
+| 10 | `gpu_power_mw` | REAL (nullable) |  |  |
+| 11 | `gpu_power_limit_mw` | REAL (nullable) |  |  |
+| 12 | `clock_reasons_bitmask` | INTEGER (nullable) |  |  |
+| 13 | `rise_c_per_s` | REAL (nullable) |  |  |
+| 14 | `readings_json` | TEXT |  |  |
 
 ### `sampler_stats`
 
-**Rows:** 0
+**Rows:** 344
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2153,7 +2678,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `schema_version`
 
-**Rows:** 7 — Current schema version tracking
+**Rows:** 12 — Current schema version tracking
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2163,7 +2688,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `serving_runtime_snapshots`
 
-**Rows:** 0
+**Rows:** 18,840
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2214,7 +2739,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `span_attributes`
 
-**Rows:** 0
+**Rows:** 3,269
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2226,7 +2751,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `span_events`
 
-**Rows:** 0
+**Rows:** 338
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2249,7 +2774,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `span_placements`
 
-**Rows:** 0
+**Rows:** 1,110
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2263,7 +2788,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `spans`
 
-**Rows:** 0
+**Rows:** 1,163
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2282,10 +2807,15 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 12 | `tenant_kind` | TEXT (nullable) |  |  |
 | 13 | `tenant_ref` | TEXT (nullable) |  |  |
 | 14 | `provenance_ref` | TEXT (nullable) |  |  |
+| 15 | `start_mono_ns` | INTEGER (nullable) |  |  |
+| 16 | `end_mono_ns` | INTEGER (nullable) |  |  |
+| 17 | `timing_quality` | TEXT (nullable) |  |  |
+| 18 | `timing_source` | TEXT (nullable) |  |  |
+| 19 | `parent_source` | TEXT (nullable) |  |  |
 
 ### `sqlite_sequence`
 
-**Rows:** 17 — SQLite internal auto-increment sequence tracking
+**Rows:** 57 — SQLite internal auto-increment sequence tracking
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2294,7 +2824,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `stage_event`
 
-**Rows:** 0
+**Rows:** 1,416
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2321,7 +2851,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `stage_graph`
 
-**Rows:** 0
+**Rows:** 3
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2382,7 +2912,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `task_categories`
 
-**Rows:** 0 — Task definitions loaded from config/tasks.yaml
+**Rows:** 66 — Task definitions loaded from config/tasks.yaml
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2484,6 +3014,20 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 5 | `quality_flag` | TEXT | MEASURED (os) | [Normalized Per-Zone Thermal Reader V2](../research/thermal-subsystem.md#thermal-zone-sysfs-v2) |
 | 6 | `invalid_reason` | TEXT (nullable) |  |  |
 
+### `te_energy_samples`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `sample_id` | INTEGER |  |  |
+| 1 | `session_id` | INTEGER |  |  |
+| 2 | `domain_id` | INTEGER |  |  |
+| 3 | `timestamp_ns` | INTEGER |  |  |
+| 4 | `energy_uj` | REAL (nullable) |  |  |
+| 5 | `quality_flag` | TEXT | MEASURED (os) | [Normalized Per-Zone Thermal Reader V2](../research/thermal-subsystem.md#thermal-zone-sysfs-v2) |
+| 6 | `invalid_reason` | TEXT (nullable) |  |  |
+
 ### `te_gpu_temp_samples`
 
 **Rows:** 0
@@ -2556,6 +3100,36 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 14 | `expected_update_interval_source` | TEXT (nullable) |  |  |
 | 15 | `is_main` | INTEGER |  |  |
 | 16 | `loaded_at_utc` | TEXT |  |  |
+| 17 | `interface_resolution_c` | REAL (nullable) |  |  |
+| 18 | `observed_step_c` | REAL (nullable) |  |  |
+| 19 | `resolution_status` | TEXT (nullable) |  |  |
+| 20 | `catalog_sha256` | TEXT (nullable) |  |  |
+| 21 | `catalog_id` | TEXT (nullable) |  |  |
+
+### `te_sensor_catalog`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `catalog_sha256` | TEXT |  |  |
+| 1 | `schema_version` | INTEGER |  |  |
+| 2 | `catalog_json` | TEXT |  |  |
+| 3 | `first_seen_utc` | TEXT |  |  |
+
+### `te_sensor_samples`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `sample_id` | INTEGER |  |  |
+| 1 | `session_id` | INTEGER |  |  |
+| 2 | `catalog_id` | TEXT |  |  |
+| 3 | `timestamp_ns` | INTEGER |  |  |
+| 4 | `temp_celsius` | REAL (nullable) | MEASURED (os) | [Normalized Per-Zone Thermal Reader V2](../research/thermal-subsystem.md#thermal-zone-sysfs-v2) |
+| 5 | `quality_flag` | TEXT | MEASURED (os) | [Normalized Per-Zone Thermal Reader V2](../research/thermal-subsystem.md#thermal-zone-sysfs-v2) |
+| 6 | `catalog_sha256` | TEXT (nullable) |  |  |
 
 ### `te_session`
 
@@ -2586,6 +3160,16 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 20 | `workload_start_ns` | INTEGER (nullable) |  |  |
 | 21 | `workload_end_ns` | INTEGER (nullable) |  |  |
 | 22 | `cooldown_status` | TEXT (nullable) |  |  |
+| 23 | `idle_reference` | TEXT (nullable) |  |  |
+| 24 | `idle_baseline_id` | TEXT (nullable) |  |  |
+| 25 | `idle_equilibrium` | INTEGER (nullable) |  |  |
+| 26 | `declared_idle_state` | TEXT (nullable) |  |  |
+| 27 | `idle_state_verification` | TEXT (nullable) |  |  |
+| 28 | `carryover_contaminated` | INTEGER (nullable) |  |  |
+| 29 | `prev_session_id` | INTEGER (nullable) |  |  |
+| 30 | `decision_sensor` | TEXT (nullable) |  |  |
+| 31 | `checks_config_sha256` | TEXT (nullable) |  |  |
+| 32 | `pacing_params_json` | TEXT (nullable) |  |  |
 
 ### `te_session_check`
 
@@ -2601,6 +3185,33 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 5 | `threshold` | REAL (nullable) |  |  |
 | 6 | `note` | TEXT (nullable) |  |  |
 | 7 | `method_id` | TEXT (nullable) |  |  |
+
+### `te_signal_catalog`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `signals_sha256` | TEXT |  |  |
+| 1 | `schema_version` | INTEGER |  |  |
+| 2 | `signals_json` | TEXT |  |  |
+| 3 | `first_seen_utc` | TEXT |  |  |
+
+### `te_signal_samples`
+
+**Rows:** 0
+
+| # | Column | Type | Provenance | Note |
+|---|---|---|---|---|
+| 0 | `sample_id` | INTEGER |  |  |
+| 1 | `session_id` | INTEGER |  |  |
+| 2 | `signal_id` | TEXT |  |  |
+| 3 | `timestamp_ns` | INTEGER |  |  |
+| 4 | `value_int` | INTEGER (nullable) |  |  |
+| 5 | `value_real` | REAL (nullable) |  |  |
+| 6 | `value_text` | TEXT (nullable) |  |  |
+| 7 | `status` | TEXT |  |  |
+| 8 | `signal_catalog_sha256` | TEXT (nullable) |  |  |
 
 ### `te_thermal_samples`
 
@@ -2618,7 +3229,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `thermal_samples`
 
-**Rows:** 0 — Temperature, fan RPM, voltage at 1Hz
+**Rows:** 94,782 — Temperature, fan RPM, voltage at 1Hz
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2638,10 +3249,15 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 | 13 | `sample_start_ns` | INTEGER (nullable) |  |  |
 | 14 | `sample_end_ns` | INTEGER (nullable) |  |  |
 | 15 | `interval_ns` | INTEGER (nullable) |  |  |
+| 16 | `sensors_json` | TEXT (nullable) |  |  |
+| 17 | `sensor_quality_json` | TEXT (nullable) |  |  |
+| 18 | `catalog_sha256` | TEXT (nullable) |  |  |
+| 19 | `signals_json` | TEXT (nullable) |  |  |
+| 20 | `signal_catalog_sha256` | TEXT (nullable) |  |  |
 
 ### `thermal_samples_v2`
 
-**Rows:** 0 — Thermal samples schema v2 with zone registry integration
+**Rows:** 663,474 — Thermal samples schema v2 with zone registry integration
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2656,7 +3272,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `thermal_zones`
 
-**Rows:** 0 — Thermal zone inventory and configuration per platform
+**Rows:** 7 — Thermal zone inventory and configuration per platform
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2674,7 +3290,7 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ### `tool_failure_events`
 
-**Rows:** 0 — Tool execution failure events with classification and recovery data
+**Rows:** 9 — Tool execution failure events with classification and recovery data
 
 | # | Column | Type | Provenance | Note |
 |---|---|---|---|---|
@@ -2726,4 +3342,4 @@ A-LEMS maintains a set of filtered views for analysis. Views prefixed `v_runs_cl
 
 ---
 
-_Generated 2026-11-24 04:14 from schema version recorded in `migration_history`._
+_Generated 2026-12-19 21:19 from schema version recorded in `migration_history`._
