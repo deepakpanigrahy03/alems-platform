@@ -253,12 +253,84 @@ def windows(conn, session_id, run_ids):
     return out, notes
 
 
+BASELINE_T2_C = 60.0          # second baseline of the two run form for Z and V (master reply to ASK 46.19)
+BASELINE_FREE_T1_C = 50.0     # first baseline when the machine has none; Z and V do not depend on it
+
+
+def _laws_yaml():
+    """(parsed config/thermal_laws.yaml, first 12 hex of its sha256)."""
+    import hashlib
+    import yaml
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(root, "config", "thermal_laws.yaml"), "rb") as fh:
+        raw = fh.read()
+    return yaml.safe_load(raw), hashlib.sha256(raw).hexdigest()[:12]
+
+
+def _utc_ns(text):
+    """ns since the epoch of an ISO time such as 2026-11-30T11:15:00Z."""
+    from datetime import datetime
+    return int(datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp() * 1e9)
+
+
+def machine_baseline(conn, run_ids, start_ns):
+    """(baseline_c or None, source) from the yaml baselines block, by machine and era, never by session."""
+    from core.validation import thermal_platforms as tp
+    cfg, digest = _laws_yaml()
+    names = sorted({p["name"] for p in tp.runs_platform(conn, list(run_ids)).values()}) or ["unknown"]
+    if len(names) != 1:
+        return None, "missing_baseline: runs on several machines (%s); yaml %s" % (", ".join(names), digest)
+    for b in cfg.get("baselines") or []:
+        lo, hi = b.get("era_from_utc"), b.get("era_to_utc")
+        if b.get("machine") != names[0]:
+            continue
+        if (lo and start_ns < _utc_ns(lo)) or (hi and start_ns >= _utc_ns(hi)):
+            continue
+        key = "%s %s era" % (names[0], b.get("era"))
+        if b.get("value_c") is None:
+            return None, "missing_baseline: %s (%s); yaml %s" % (key, b.get("source"), digest)
+        return float(b["value_c"]), "%s (%s); yaml %s" % (key, b.get("source"), digest)
+    return None, "missing_baseline: no baseline for machine %s; yaml %s" % (names[0], digest)
+
+
+def zv(trace, ws, session, view, t1):
+    """{window id or "session": (Z, V) or None}: baseline free, X(Tb) = Z - AF(Tb) V exactly.
+
+    Two HeatSpan runs on the same trace and masks, at baselines t1 and BASELINE_T2_C; V = (X1 - X2) / (AF2 - AF1),
+    Z = X1 + AF1 V (V is the valid seconds, Z the integral of AF over them)."""
+    from heatspan.exposure import accel
+    accs = [heatspan.account(replace(trace, params=replace(trace.params, baseline_c=tb)), ws, session=session, view=view)
+            for tb in (t1, BASELINE_T2_C)]
+    a1, a2 = float(accel(t1, trace.params)), float(accel(BASELINE_T2_C, trace.params))
+
+    def one(x1, x2):
+        if x1 is None or x2 is None:
+            return None
+        v = (x1 - x2) / (a2 - a1)
+        return x1 + a1 * v, v
+
+    out = {"session": one(accs[0].exposure, accs[1].exposure)}
+    second = {w.id: w.exposure for w in accs[1].windows}
+    for w in accs[0].windows:
+        out[w.id] = one(w.exposure, second.get(w.id))
+    return out
+
+
+def exposure_at(pair, tb, params):
+    """Exposure at baseline tb from a (Z, V) pair; None without a pair."""
+    from heatspan.exposure import accel
+    if not pair:
+        return None
+    return pair[0] - float(accel(tb, params)) * pair[1]
+
+
 def account(conn, session_id, run_ids, view="goal"):
     """(heatspan Account, info) of one thermal session; info has baseline, its source, notes and the inputs."""
     if heatspan is None:
         raise RuntimeError(MISSING)
     s0, s1, w0, w1 = _session(conn, session_id)
-    base, source = baseline_c(conn, session_id)
+    base, base_source = machine_baseline(conn, run_ids, s0)
+    idle, idle_source = baseline_c(conn, session_id)          # loaded idle: shown, never in the integral
     params = replace(heatspan.DEFAULT, baseline_c=base)
     rows, source = samples(conn, session_id, run_ids)
     t = [(r[0] - s0) / 1e9 for r in rows]
@@ -267,9 +339,17 @@ def account(conn, session_id, run_ids, view="goal"):
                                 valid=[bool(r[3]) for r in rows], origin="none", expected_zones=zones)
     ws, notes = windows(conn, session_id, run_ids)
     notes.insert(0, "temperature source: " + source)
-    acc = heatspan.account(trace, ws, session=(0.0, (s1 - s0) / 1e9), view=VIEWS[view])
+    session = (0.0, (s1 - s0) / 1e9)
+    acc = heatspan.account(trace, ws, session=session, view=VIEWS[view])
+    pairs = zv(trace, ws, session, VIEWS[view], base if base is not None else BASELINE_FREE_T1_C)
+    notes.insert(1, "baseline: %s C, %s" % ("none" if base is None else base, base_source))
+    notes.insert(2, "loaded idle: %s C (%s); shown only, never in the exposure integral" % (idle, idle_source))
+    if pairs.get("session") and idle is not None:
+        x = exposure_at(pairs["session"], idle, trace.params)
+        notes.insert(3, "baseline free: Z %.6f, V %.3f s; exposure at loaded idle %.1f C = %.2f, per successful goal %s" % (
+            pairs["session"][0], pairs["session"][1], idle, x, "%.2f" % (x / acc.n_success) if acc.n_success else "n/a"))
     n_completed = sum(1 for w in ws if w.kind == "goal" and w.attrs.get("completed"))
-    info = {"trace_t": trace.t.tolist(), "trace_y": trace.y.tolist(), "duration_s": (s1 - s0) / 1e9, "n_completed": n_completed, "summary": summary(ws, run_ids, s0, s1, w0, w1), "baseline_c": base, "baseline_source": source, "notes": notes, "view": view, "zones": zones,
+    info = {"trace_t": trace.t.tolist(), "trace_y": trace.y.tolist(), "duration_s": (s1 - s0) / 1e9, "n_completed": n_completed, "summary": summary(ws, run_ids, s0, s1, w0, w1), "baseline_c": base, "baseline_source": base_source, "loaded_idle_c": idle, "loaded_idle_source": idle_source, "zv": pairs, "trace": trace, "notes": notes, "view": view, "zones": zones,
             "samples": rows, "windows": ws, "start_ns": s0, "end_ns": s1, "heatspan": heatspan.__version__}
     return acc, info
 
