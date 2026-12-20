@@ -2240,6 +2240,7 @@ CREATE TABLE IF NOT EXISTS llm_interactions (
     engine_timing_source TEXT CHECK(engine_timing_source IS NULL OR engine_timing_source IN ('otel','metrics','response','log','pending','unavailable')),
     engine_timing_null_reason TEXT,
     engine_timing_version TEXT,
+    finish_reason TEXT,   -- v149 (46.18c3c)
     global_run_id TEXT,               -- cross-machine run correlation ID
 
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

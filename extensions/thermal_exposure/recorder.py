@@ -687,7 +687,7 @@ class ExperimentRecorder:
             finally:
                 w.close()
             if row and row[0].get("exp_id") is None:
-                logger.warning("recording session %d: runs from more than one experiment "
+                logger.info("recording session %d: runs from more than one experiment "   # 46.18c3c: expected for batches
                                "(or none) in the window; exp_id left NULL", self.session_id)
 
     # ── cool-down and checks ─────────────────────────────────────────────────

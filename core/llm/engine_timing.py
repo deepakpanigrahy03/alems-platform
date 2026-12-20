@@ -237,7 +237,7 @@ def insert_fields(adapter_name: Optional[str], request_id: Optional[str],
 # Keys the client puts in phase_metrics that the stored interaction row must carry.
 INTERACTION_KEYS = ("prompt_cached_tokens", "prompt_eval_tokens", "prompt_eval_ms", "decode_ms",
                     "decode_tok_s", "engine_timings_json", "engine_request_id", "engine_timing_source",
-                    "engine_timing_null_reason", "engine_timing_version")
+                    "engine_timing_null_reason", "engine_timing_version", "finish_reason")   # finish_reason: 46.18c3c
 
 
 def interaction_keys(phase_metrics: Optional[Dict[str, Any]]) -> Dict[str, Any]:

@@ -294,6 +294,7 @@ class AttemptRun:
             "tcp_retransmits": None, "cpu_percent_during_wait": None,
             "ttft_ms": None, "tpot_ms": None, "token_throughput": None,
             "streaming_enabled": 0, "first_token_time_ns": None,
+            "ttft_null_reason": "tool_call_path_not_streamed",   # 46.18c3c: BFCL calls are not streamed
             "last_token_time_ns": None, "request_start_ns": int(t0 * 1e9),
             "status": status}
         if error:

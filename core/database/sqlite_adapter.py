@@ -364,6 +364,7 @@ class SQLiteAdapter(DatabaseInterface):
             ("llm_interactions", "engine_timing_source", "TEXT CHECK(engine_timing_source IS NULL OR engine_timing_source IN ('otel','metrics','response','log','pending','unavailable'))"),
             ("llm_interactions", "engine_timing_null_reason", "TEXT"),
             ("llm_interactions", "engine_timing_version", "TEXT"),
+            ("llm_interactions", "finish_reason", "TEXT"),   # v149
             ("goal_attempt", "completed", "INTEGER CHECK(completed IS NULL OR completed IN (0, 1))"),
             ("goal_attempt", "verified_correct", "INTEGER CHECK(verified_correct IS NULL OR verified_correct IN (0, 1))"),
             ("goal_attempt", "infra_failure", "INTEGER CHECK(infra_failure IS NULL OR infra_failure IN (0, 1))"),
@@ -1316,8 +1317,8 @@ class SQLiteAdapter(DatabaseInterface):
                 cpu_percent_during_wait,
                 bytes_sent_approx, bytes_recv_approx, tcp_retransmits,
                     error_message, status, ttft_null_reason,
-                    prompt_cached_tokens, prompt_eval_tokens, prompt_eval_ms, decode_ms, decode_tok_s, engine_timings_json, engine_request_id, engine_timing_source, engine_timing_null_reason, engine_timing_version
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    prompt_cached_tokens, prompt_eval_tokens, prompt_eval_ms, decode_ms, decode_tok_s, engine_timings_json, engine_request_id, engine_timing_source, engine_timing_null_reason, engine_timing_version, finish_reason
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 interaction_data.get("run_id"),
@@ -1369,6 +1370,7 @@ class SQLiteAdapter(DatabaseInterface):
                     (interaction_data.get("engine_timing_null_reason") if interaction_data.get("engine_timing_source")
                      else "not_collected_on_this_path"),
                     interaction_data.get("engine_timing_version"),
+                    interaction_data.get("finish_reason"),   # v149
             ),
         )
         return cursor.lastrowid

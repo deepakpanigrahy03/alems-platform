@@ -140,6 +140,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
             Standard adapter result dict (see TextGenABC.call docstring)
         """
         # Reset stream metrics — prevents stale bleed between calls (SPEC_04)
+        self._stream_fr, self._stream_tool_calls, self._last_finish_reason = None, {}, None   # 46.18c3c
         self._last_stream_metrics = {}
         # ── Phase 1: PRE-PROCESSING — local JSON build ────────────────────────
         t_pre = time.time()
@@ -210,6 +211,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
         )
         # Why ttft is NULL, if it is (stream_failed_fallback, zero_tokens)
         phase_metrics["ttft_null_reason"] = stream_metrics.get("ttft_null_reason")
+        phase_metrics["finish_reason"] = getattr(self, "_last_finish_reason", None)   # 46.18c3c; NULL when absent
         # engine timings (llama-server) under engine neutral names; NULL for engines without them
         _t = stream_metrics.get("engine_timings") or {}
         # cache_n (llama.cpp) first, else usage cached_tokens (vLLM, SGLang); unknown stays NULL
@@ -400,6 +402,16 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
                 if choices:
                     d = choices[0].get("delta", {}) or {}
                     delta = d.get("content") or ""
+                    # 46.18c3c: the real finish reason and the streamed tool calls (assembled per index)
+                    self._stream_fr = choices[0].get("finish_reason") or getattr(self, "_stream_fr", None)
+                    _tcs = self.__dict__.setdefault("_stream_tool_calls", {})
+                    for _tc in d.get("tool_calls") or []:
+                        _slot = _tcs.setdefault(_tc.get("index", 0), {"id": None, "type": "function",
+                                                                      "function": {"name": "", "arguments": ""}})
+                        _slot["id"] = _tc.get("id") or _slot["id"]
+                        _fn = _tc.get("function") or {}
+                        _slot["function"]["name"] += _fn.get("name") or ""
+                        _slot["function"]["arguments"] += _fn.get("arguments") or ""
                     # First generated token of any kind starts ttft: content, a tool
                     # call, or reasoning text (thinking models with a reasoning parser)
                     generated = bool(delta or d.get("tool_calls") or d.get("reasoning_content"))
@@ -488,7 +500,10 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
         full_content = "".join(assembled_content)
         return {
             "choices": [
-                {"message": {"content": full_content}, "finish_reason": "stop"}
+                {"message": dict({"content": full_content},   # 46.18c3c: tool calls kept, real finish reason
+                                 **({"tool_calls": [v for _, v in sorted(getattr(self, "_stream_tool_calls", {}).items())]}
+                                    if getattr(self, "_stream_tool_calls", None) else {})),
+                 "finish_reason": getattr(self, "_stream_fr", None)}
             ],
             "usage": {
                 "prompt_tokens": prompt_token_count,
@@ -536,6 +551,7 @@ class OpenAICompatAdapter(BaseAdapterMixin, TextGenABC):
             # OpenAI-compat: choices[0].message.content
             if "choices" in data:
                 content = data["choices"][0]["message"]["content"]
+                self._last_finish_reason = data["choices"][0].get("finish_reason")   # 46.18c3c
                 usage = data.get("usage", {})
                 # C2: missing usage stays unknown; no word count fallback.
                 tokens = {
