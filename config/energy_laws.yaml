@@ -474,3 +474,39 @@ laws:
              WHEN EXISTS (SELECT 1 FROM serving_runtime_snapshots s WHERE s.run_id = r.run_id) THEN 1 ELSE 0 END,
         1
       FROM runs r JOIN sel USING (run_id) LEFT JOIN experiments e ON e.exp_id = r.exp_id
+  - id: G_ABORT1
+    plan: new
+    group: goal
+    rule: "no attempt left running"
+    name: No goal attempt is still running 12 hours after it started; an interrupted attempt is closed as aborted on resume (46.18)
+    scope: attempt
+    op: "="
+    tolerance: 0
+    unit: attempts
+    sql: |
+      SELECT 'stale running attempts',
+             (SELECT COUNT(*) FROM v_goal_attempt
+              WHERE status = 'running' AND started_at < datetime('now', '-12 hours')),
+             0
+  - id: G_ABORT2
+    plan: new
+    group: goal
+    rule: "aborted attempts never in analysis"
+    name: No aborted attempt appears in an analysis view; every view reads v_goal_attempt, never the table (46.18)
+    scope: attempt
+    op: "="
+    tolerance: 0
+    unit: attempts
+    sql: |
+      SELECT 'v_runs_goal',
+             (SELECT COUNT(*) FROM v_runs_goal WHERE attempt_id IS NOT NULL
+              AND attempt_id NOT IN (SELECT attempt_id FROM v_goal_attempt)), 0
+      UNION ALL
+      SELECT 'v_quality_energy_frontier',
+             (SELECT COUNT(*) FROM v_quality_energy_frontier
+              WHERE attempt_id NOT IN (SELECT attempt_id FROM v_goal_attempt)), 0
+      UNION ALL
+      SELECT 'views reading the table',
+             (SELECT COUNT(*) FROM sqlite_master WHERE type = 'view' AND name != 'v_goal_attempt'
+              AND (sql LIKE '%FROM' || ' goal_attempt %' OR sql LIKE '%JOIN' || ' goal_attempt %'
+                   OR sql LIKE '%FROM' || ' goal_attempt' || char(10) || '%')), 0
