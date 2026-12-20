@@ -419,6 +419,84 @@ def _split_sql_statements(script: str) -> list:
     return statements
 
 
+
+# ---------------------------------------------------------------------------
+# 46.18m1: marked foreign-keys-off migration mode (general feature)
+# ---------------------------------------------------------------------------
+FK_OFF_MARKER = "alems: no-transaction, foreign-keys-off"
+_RUN_PROCESS_MARKS = ("run_experiment", "campaign run", "alems sequence",
+                      "core.sequencer", "core.campaign")
+
+
+def _is_fk_off_migration(sql_text: str) -> bool:
+    """True when the header comment block (lines before the first SQL line)
+    carries FK_OFF_MARKER."""
+    for line in sql_text.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if not s.startswith("--"):
+            return False
+        if FK_OFF_MARKER in s:
+            return True
+    return False
+
+
+def _other_writer_processes() -> list:
+    try:
+        import os
+        import psutil
+    except ImportError:
+        return []
+    me = os.getpid()
+    found = []
+    for p in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            if p.info["pid"] == me:
+                continue
+            cmd = " ".join(p.info["cmdline"] or [])
+            if any(m in cmd for m in _RUN_PROCESS_MARKS):
+                found.append(f"{p.info['pid']}: {cmd[:120]}")
+        except Exception:
+            continue
+    return found
+
+
+def _fk_off_enter(conn):
+    """Refuse if anyone else writes; then switch foreign keys off outside any
+    transaction. Returns the previous foreign_keys value for the finally."""
+    procs = _other_writer_processes()
+    if procs:
+        raise MigrationError(
+            "foreign-keys-off migration refused: A-LEMS run process alive: "
+            + "; ".join(procs[:3]))
+    prev_busy = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    conn.execute("PRAGMA busy_timeout = 0")
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("ROLLBACK")
+    except sqlite3.OperationalError as exc:
+        raise MigrationError(
+            f"foreign-keys-off migration refused: store held by another writer ({exc})")
+    finally:
+        conn.execute(f"PRAGMA busy_timeout = {int(prev_busy)}")
+    prev_fk = conn.execute("PRAGMA foreign_keys").fetchone()[0]
+    conn.execute("PRAGMA foreign_keys = OFF")
+    if conn.execute("PRAGMA foreign_keys").fetchone()[0] != 0:
+        raise MigrationError("foreign-keys-off migration: PRAGMA foreign_keys = OFF did not take effect")
+    return prev_fk
+
+
+def _fk_off_verify(conn):
+    """Run inside the transaction, before COMMIT."""
+    bad = conn.execute("PRAGMA foreign_key_check").fetchall()
+    if bad:
+        raise MigrationError(f"foreign_key_check found {len(bad)} rows, first: {bad[:5]}")
+    ok = conn.execute("PRAGMA integrity_check").fetchone()[0]
+    if ok != "ok":
+        raise MigrationError(f"integrity_check: {ok}")
+
+
 def apply_one(conn, filepath: Path, version: int, mtype: str,
               hostname: str, machine_id, commit):
     """Applies one schema or seed migration inside one BEGIN IMMEDIATE
@@ -500,6 +578,7 @@ def apply_one(conn, filepath: Path, version: int, mtype: str,
         (version, mtype, CORE_SOURCE),
     ).fetchone()[0]
 
+    _prev_fk = None
     start = time.monotonic_ns()
     try:
         # SQLite's ALTER TABLE RENAME triggers a full schema-wide view
@@ -518,14 +597,19 @@ def apply_one(conn, filepath: Path, version: int, mtype: str,
         # it explicitly afterward, since legacy_alter_table means SQLite
         # will not do it automatically.
         conn.execute("PRAGMA legacy_alter_table = ON")
+        _sql_text = filepath.read_text()
+        if _is_fk_off_migration(_sql_text):
+            _prev_fk = _fk_off_enter(conn)
         conn.execute("BEGIN IMMEDIATE")
         # Do NOT use conn.executescript() here — it unconditionally
         # commits before running (see _split_sql_statements docstring),
         # which silently defeats the BEGIN IMMEDIATE above and every
         # rollback-on-failure path that depends on it. Run each
         # statement individually instead, inside the real transaction.
-        for statement in _split_sql_statements(filepath.read_text()):
+        for statement in _split_sql_statements(_sql_text):
             conn.execute(statement)
+        if _prev_fk is not None:
+            _fk_off_verify(conn)
         duration_ms = (time.monotonic_ns() - start) // 1_000_000
         conn.execute(
             "UPDATE migration_history SET status='applied', duration_ms=? WHERE id=?",
@@ -558,6 +642,12 @@ def apply_one(conn, filepath: Path, version: int, mtype: str,
         )
         conn.commit()
         raise MigrationError(f"Migration {filepath.name} failed: {e}") from e
+    finally:
+        if _prev_fk is not None:
+            try:
+                conn.execute(f"PRAGMA foreign_keys = {1 if _prev_fk else 0}")
+            except Exception:
+                pass
 
 
 def apply_machine_setup(conn, filepath: Path, hostname: str, machine_id, commit,
