@@ -36,11 +36,11 @@ RB_NOT_APPLICABLE = "RB_NOT_APPLICABLE"  # reported, never invalid (spec 2.1)
 CORRUPT_CLASSES = ("silent_tool_output", "wrong_model_step")
 PERSIST_PREFIX = "persistent_"
 
-_ATTEMPTS = ("SELECT attempt_id, attempt_number, outcome FROM goal_attempt "
+_ATTEMPTS = ("SELECT attempt_id, attempt_number, outcome FROM v_goal_attempt "
              "WHERE goal_id=? ORDER BY attempt_number")
 _LOG = ("SELECT attempt_id, status, injected_type, target_phase, target_step "
         "FROM failure_injection_log WHERE goal_id=?")
-_PASS = "SELECT pass_fail FROM goal_attempt WHERE attempt_id=?"
+_PASS = "SELECT pass_fail FROM v_goal_attempt WHERE attempt_id=?"
 SELF_CORRECTED = "self_corrected"        # detail key; an outcome, never a code
 ABANDONED = "abandoned"                  # detail key (R6): attempt number abandoned at
 

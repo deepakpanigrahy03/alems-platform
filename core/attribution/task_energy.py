@@ -144,11 +144,11 @@ def _copy_to_attempts(conn, goal_id):
     # (law G5); an attempt whose run is not stored keeps its old values rather than becoming NULL.
     conn.execute(
         """UPDATE goal_attempt SET
-             task_energy_uj  = (SELECT r.pkg_energy_uj     FROM runs r WHERE r.run_id = goal_attempt.run_id),
-             task_dynamic_uj = (SELECT r.dynamic_energy_uj FROM runs r WHERE r.run_id = goal_attempt.run_id),
-             wall_energy_uj  = (SELECT r.wall_energy_uj    FROM runs r WHERE r.run_id = goal_attempt.run_id),
-             wall_dynamic_uj = (SELECT r.wall_dynamic_uj   FROM runs r WHERE r.run_id = goal_attempt.run_id)
-           WHERE goal_id = ? AND run_id > 0 AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = goal_attempt.run_id)""",
+             task_energy_uj  = (SELECT r.pkg_energy_uj     FROM runs r WHERE r.run_id = v_goal_attempt.run_id),
+             task_dynamic_uj = (SELECT r.dynamic_energy_uj FROM runs r WHERE r.run_id = v_goal_attempt.run_id),
+             wall_energy_uj  = (SELECT r.wall_energy_uj    FROM runs r WHERE r.run_id = v_goal_attempt.run_id),
+             wall_dynamic_uj = (SELECT r.wall_dynamic_uj   FROM runs r WHERE r.run_id = v_goal_attempt.run_id)
+           WHERE goal_id = ? AND run_id > 0 AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = v_goal_attempt.run_id)""",
         (goal_id,))
 
 
@@ -174,7 +174,7 @@ def refresh_goal(goal_id, conn):
     # One row per distinct run: a run shared by two attempt rows is counted once.
     rows = conn.execute(
         "SELECT run_id, MAX(is_winning), MAX(task_energy_uj), MAX(task_dynamic_uj), MAX(wall_energy_uj), "
-        "MAX(wall_dynamic_uj) FROM goal_attempt WHERE goal_id = ? AND run_id > 0 GROUP BY run_id", (goal_id,)).fetchall()
+        "MAX(wall_dynamic_uj) FROM v_goal_attempt WHERE goal_id = ? AND run_id > 0 GROUP BY run_id", (goal_id,)).fetchall()
     if not rows:
         return 0
     # row fields: run_id, is_winning, task, task dynamic, wall, wall dynamic

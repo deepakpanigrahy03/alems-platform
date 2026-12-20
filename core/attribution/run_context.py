@@ -4,7 +4,7 @@ core/attribution/run_context.py: run and goal context filled after each run (SPE
 Run manifest (runs.engine_name, engine_version, model_precision, serving_config_hash, tracing_mode,
 stub_snapshot_sha256) from the serving engine's provenance JSON written by serve_llm.sh / serve_sglang.sh;
 goal context (goal_execution.previous_goal_id, inter_goal_pause_s, pre_goal_idle_temp_c) and
-goal_attempt.lead_in_s (B6: the part of the goal window before its run started).
+v_goal_attempt.lead_in_s (B6: the part of the goal window before its run started).
 
 Only NULL fields are filled; nothing is guessed (model_revision stays NULL: engines do not record it).
 Never raises into the run path. Python 3.9 compatible.
@@ -109,17 +109,17 @@ def _fill_manifest(conn, w, run_id: int) -> int:
 def _fill_goals(conn, w, run_id: int) -> int:
     """Goal context and attempt lead in for the goals this run belongs to; returns goals touched."""
     rows = conn.execute("SELECT a.attempt_id, a.goal_id, a.started_at_ns, g.exp_id, r.start_time_ns, r.start_temp_c "
-                        "FROM goal_attempt a JOIN goal_execution g ON g.goal_id = a.goal_id "
+                        "FROM v_goal_attempt a JOIN goal_execution g ON g.goal_id = a.goal_id "
                         "JOIN runs r ON r.run_id = a.run_id WHERE a.run_id = ?", (run_id,)).fetchall()
     for attempt_id, goal_id, a_start, exp_id, r_start, temp in rows:
         if a_start is not None and r_start is not None:
             # B6: the goal window may open before its run; the lead in is that part, never negative
             w.execute("UPDATE goal_attempt SET lead_in_s = ? WHERE attempt_id = ? AND lead_in_s IS NULL",
                       (max(0, r_start - a_start) / 1e9, attempt_id))
-        g_start = conn.execute("SELECT MIN(started_at_ns) FROM goal_attempt WHERE goal_id = ?", (goal_id,)).fetchone()[0]
+        g_start = conn.execute("SELECT MIN(started_at_ns) FROM v_goal_attempt WHERE goal_id = ?", (goal_id,)).fetchone()[0]
         prev = None
         if g_start is not None and exp_id is not None:
-            prev = conn.execute("SELECT a.goal_id, MAX(a.finished_at_ns) FROM goal_attempt a "
+            prev = conn.execute("SELECT a.goal_id, MAX(a.finished_at_ns) FROM v_goal_attempt a "
                                 "JOIN goal_execution g ON g.goal_id = a.goal_id WHERE g.exp_id = ? AND a.goal_id <> ? "
                                 "AND a.finished_at_ns <= ? GROUP BY a.goal_id ORDER BY 2 DESC LIMIT 1",
                                 (exp_id, goal_id, g_start)).fetchone()

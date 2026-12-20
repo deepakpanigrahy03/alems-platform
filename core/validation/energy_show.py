@@ -559,11 +559,11 @@ def _baseline_flag(bl, events):
 def _select(conn, goal_id, run_id):
     """(goal row, attempts): the given goal, the goal of the given run, or the newest goal."""
     if goal_id is None and run_id is not None:
-        goal_id = _one(conn, "SELECT goal_id FROM goal_attempt WHERE run_id = ?", (run_id,)).get("goal_id")
+        goal_id = _one(conn, "SELECT goal_id FROM v_goal_attempt WHERE run_id = ?", (run_id,)).get("goal_id")
     if goal_id is None and run_id is None:
         goal_id = _one(conn, "SELECT MAX(goal_id) g FROM goal_execution").get("g")
     goal = _one(conn, "SELECT * FROM goal_execution WHERE goal_id = ?", (goal_id,)) if goal_id is not None else {}
-    attempts = _rows(conn, "SELECT * FROM goal_attempt WHERE goal_id = ? ORDER BY attempt_number", (goal_id,)) if goal else []
+    attempts = _rows(conn, "SELECT * FROM v_goal_attempt WHERE goal_id = ? ORDER BY attempt_number", (goal_id,)) if goal else []
     if not attempts and run_id is not None:  # a run outside any goal is shown alone
         attempts = [{"attempt_number": None, "run_id": run_id, "outcome": "", "is_winning": None, "energy_uj": None}]
     return goal, attempts

@@ -23,14 +23,14 @@ ABANDON = "ABANDON"
 # Decision rows joined to their goal through the anchoring attempt span.
 _DECISIONS = (
     "SELECT a.annotation_id, ga.goal_id, a.payload "
-    "FROM span_annotations a JOIN goal_attempt ga ON ga.span_id = a.span_id "
+    "FROM span_annotations a JOIN v_goal_attempt ga ON ga.span_id = a.span_id "
     "WHERE a.annotation_type = ? AND a.annotation_id <= ? "
     "ORDER BY a.annotation_id")
 _MAX_ID = "SELECT MAX(annotation_id) FROM span_annotations WHERE annotation_type = ?"
 # Final goal outcome: MAX over attempts; NULL everywhere = no evidence.
-_OUTCOME = ("SELECT MAX(pass_fail) FROM goal_attempt "
+_OUTCOME = ("SELECT MAX(pass_fail) FROM v_goal_attempt "
             "WHERE goal_id = ? AND pass_fail IS NOT NULL")
-_ANCHOR = ("SELECT span_id FROM goal_attempt "
+_ANCHOR = ("SELECT span_id FROM v_goal_attempt "
            "WHERE goal_id = ? AND attempt_number = ?")
 
 

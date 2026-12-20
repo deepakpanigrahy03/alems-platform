@@ -304,7 +304,7 @@ def _card(conn, run, tables):
     stages = _rows(conn, "SELECT status, COUNT(*) FROM stage_event WHERE run_id=? GROUP BY status", rid)
     reasons = _rows(conn, "SELECT stage_id, reason FROM stage_event WHERE run_id=? AND reason IS NOT NULL AND reason != ''", rid)
     errors = _rows(conn, "SELECT COUNT(*) FROM stage_event WHERE run_id=? AND error_ref IS NOT NULL", rid)
-    att = _rows(conn, "SELECT attempt_id, attempt_number, is_retry, is_winning, outcome, failure_type, normalized_score, pass_fail FROM goal_attempt WHERE run_id=?", rid)
+    att = _rows(conn, "SELECT attempt_id, attempt_number, is_retry, is_winning, outcome, failure_type, normalized_score, pass_fail FROM v_goal_attempt WHERE run_id=?", rid)
     oq = _rows(conn, "SELECT normalized_score, pass_fail, judge_method, scorer_version FROM output_quality WHERE attempt_id=?", att[0]["attempt_id"]) if att else []
     rq = _rows(conn, "SELECT quality_score, rejection_reason FROM run_quality WHERE run_id=?", rid)
     llm = _rows(conn, "SELECT COUNT(*), SUM(prompt_tokens), SUM(completion_tokens), AVG(ttft_ms) FROM llm_interactions WHERE run_id=?", rid)

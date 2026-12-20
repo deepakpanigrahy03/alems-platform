@@ -76,7 +76,7 @@ _UNSCORED_SQL = """
         ge.goal_type        AS task_category,
         li.response         AS output_text,
         li.step_index       AS final_step
-    FROM goal_attempt ga
+    FROM v_goal_attempt ga
     JOIN goal_execution ge  ON ge.goal_id = ga.goal_id
     LEFT JOIN output_quality oq ON oq.attempt_id = ga.attempt_id
     JOIN llm_interactions li
@@ -119,7 +119,7 @@ _ONE_GOAL_SQL = """
         ge.goal_type        AS task_category,
         li.response         AS output_text,
         li.step_index       AS final_step
-    FROM goal_attempt ga
+    FROM v_goal_attempt ga
     JOIN goal_execution ge  ON ge.goal_id = ga.goal_id
     JOIN llm_interactions li
          ON  li.run_id        = ga.run_id

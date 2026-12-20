@@ -29,8 +29,8 @@ ENGINE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RULES = ENGINE_ROOT / "config" / "rescore_rules.json"
 SQL_GOALS = ("SELECT e.goal_id, e.task_id, e.workflow_type, e.winning_run_id, e.success_assessed, "
              "e.success_criterion, a.attempt_id, a.pass_fail, "
-             "(SELECT COUNT(DISTINCT g2.goal_id) FROM goal_attempt g2 WHERE g2.run_id = e.winning_run_id) shared "
-             "FROM goal_execution e LEFT JOIN goal_attempt a ON a.goal_id = e.goal_id AND a.is_winning = 1 "
+             "(SELECT COUNT(DISTINCT g2.goal_id) FROM v_goal_attempt g2 WHERE g2.run_id = e.winning_run_id) shared "
+             "FROM goal_execution e LEFT JOIN v_goal_attempt a ON a.goal_id = e.goal_id AND a.is_winning = 1 "
              "ORDER BY e.goal_id")
 
 
@@ -169,7 +169,7 @@ def _verify(con, g, rule):
         return _fxv.verify(con, g, rule)
     completed = 1 if g.get("winning_run_id") is not None else 0
     if rule["type"] == "bfcl_state":
-        r = con.execute("SELECT span_id FROM goal_attempt WHERE attempt_id = ?", (g.get("attempt_id"),)).fetchone()
+        r = con.execute("SELECT span_id FROM v_goal_attempt WHERE attempt_id = ?", (g.get("attempt_id"),)).fetchone()
         return vf.verify_bfcl(con, {"span_id": r[0] if r else None, "completed": completed}, g["task_id"])
     r = con.execute(rs.SQL_LAST, (g["winning_run_id"],)).fetchone() if completed else None
     return vf.verify_code(r[0] if r else None, rule, completed)

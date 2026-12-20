@@ -161,3 +161,20 @@ WHERE ge.task_id LIKE 'bfcl_%' AND ge.workflow_type = 'agentic';
 - **4 KB argument and result limit**: very long tool arguments or results are truncated in storage; a file written in one long call may be checked on its first 4 KB only. Workaround: tasks keep outputs short.
 - **Model tool calling**: a model that writes tool calls as prose or uses wrong argument names scores 0 or fails its tools; this is a model result, recorded with its cause, not a verifier error.
 - **Lenient verdicts**: several accepted definitions measure the prompt's ambiguity as well as the model. Workaround: lenient verdicts are reported separately and never pooled with strict ones.
+
+## Aborted attempts (46.18, v151 and v152)
+
+An attempt that is cut off by a heat stop, sensor loss, crash or kill never finishes.
+When the sequencer resumes, it closes every goal attempt still running as status `cancelled` and sets `abort_reason` to one of `heat_stop`, `sensor_loss`, `crash` or `killed`.
+No other code path sets a goal attempt to `cancelled`, so `abort_reason` is what marks it; the sequencer's own step cancel callback is unrelated.
+
+When `abort_reason` is set, `outcome` and `run_id` carry no meaning.
+They keep the placeholders written when the attempt started (`failure` and -1), because both columns are NOT NULL and table rebuilds are not allowed.
+
+Analysis never sees these rows.
+The view `v_goal_attempt` is `goal_attempt` without them, and every analysis view, law, scoring path and export reads it.
+Writers, persistence and integrity checks read the table itself.
+A test fails if any other code reads `goal_attempt` directly.
+
+A failure that happens before any run is saved is not aborted.
+It is a real failure: status `failed`, outcome `failure`, no `abort_reason`, and run_id -1 meaning "no run saved".
