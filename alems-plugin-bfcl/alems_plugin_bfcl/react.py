@@ -349,6 +349,10 @@ class AttemptRun:
     # ── tool call ────────────────────────────────────────────────────
     def _tool(self, call: dict, notice: bool = False) -> dict:
         """Execute one tool call with injection; returns the tool message."""
+        def _trunc_json(v, _limit=4096):   # 46.18c3p: same 4 KB rule as core trunc_json; stdlib only (plugin rule)
+            import json as _json
+            s = v if isinstance(v, str) else _json.dumps(v, default=str)
+            return s if len(s) <= _limit else s[:_limit]
         fn = call.get("function", {})
         name = fn.get("name", "")
         self.tool_ordinal += 1
@@ -359,7 +363,8 @@ class AttemptRun:
                 _sleep(TIMEOUT_BLOCK_S)
             t1 = _now()
             self._event("tool_call", t0, t1, {"tool": name, "ordinal": self.tool_ordinal,
-                                               "injected": cls})
+                                               "injected": cls, "tool_name": name,   # 46.18c3p: keys persistence reads
+                                                "tool_args_json": _trunc_json(fn.get("arguments")), "fixture_version": "bfcl_env"})
             raise InjectedFailure(cls, "%s on tool %s" % (cls, name))
         try:
             args = json.loads(fn.get("arguments") or "{}")
@@ -377,7 +382,11 @@ class AttemptRun:
         self.calls_tools.append({"ordinal": self.tool_ordinal, "name": name,
                                  "success": res.success})
         self._event("tool_call", t0, t1, {"tool": name, "ordinal": self.tool_ordinal,
-                                           "success": res.success, **held})
+                                           "success": res.success, "tool_name": name,   # 46.18c3p: keys persistence reads
+                                            "tool_args_json": _trunc_json(args),
+                                            "tool_result_json": _trunc_json(res.result if res.result is not None else
+                                                                            {"result": None, "success": res.success, "error": getattr(res, "error", None)}),
+                                            "fixture_version": "bfcl_env", **held})
         text = str(res.result)
         if cls == "silent_tool_output":
             text = self._corrupt_text(text)
