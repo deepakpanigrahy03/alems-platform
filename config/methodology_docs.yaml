@@ -217,6 +217,10 @@ methods:
     doc: "engine-phase-timing.md"
     method_anchor: "engine-phase-timing-v1"
     section: "Engine Phase Timing"
+  verified_outcome_v1:
+    doc: "verified-outcomes.md"
+    method_anchor: "verified-outcome-v1"
+    section: "Verified Outcomes"
   thermal_account_heatspan_v1:
     doc: "thermal-accounting.md"
     method_anchor: "thermal-account-heatspan-v1"

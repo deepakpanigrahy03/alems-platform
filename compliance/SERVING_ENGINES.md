@@ -42,6 +42,48 @@ No per request engine timing: NULL with a reason.
 python scripts/test_exp_integrity.py --latest                    # warns on pending rows and missing cached tokens
 ```
 
+## Field vocabulary { #field-vocabulary }
+
+Every value a reader can meet in these fields, what it means, and whether it signals a defect.
+
+### finish_reason (llm_interactions, schema v149)
+| value | meaning | defect |
+|---|---|---|
+| stop | the model ended its answer itself (end of text token or stop sequence): a complete answer | no |
+| length | the answer was cut at max_tokens: incomplete | no (a budget limit; check max_tokens) |
+| tool_calls | the model stopped to call a tool | no |
+| NULL | the server sent no finish reason (rows before schema v149 also NULL) | no |
+
+### engine_timing_source (llm_interactions)
+| value | meaning |
+|---|---|
+| otel | queue, prefill and decode from the engine's OpenTelemetry request span (vLLM with tracing on) |
+| response | durations from the response itself (llama.cpp timings, Ollama durations); no start times, no queue |
+| pending | written before the trace span arrived; replaced after the run |
+| unavailable | no engine timing; the null reason says why |
+
+### engine_timing_null_reason (llm_interactions)
+| value | meaning | defect |
+|---|---|---|
+| tracing_off | the engine was served without trace export (ALEMS_TRACE=0); expected | no |
+| no_trace_span | tracing was on (or provenance unknown) but no span arrived for this request | yes: investigate the receiver and spool |
+| receiver_not_running | the trace receiver was not listening when the call was made | yes for tracing on runs |
+| durations_only_no_boundaries_no_queue | response timings carry durations only: no phase start times, no queue time (llama.cpp) | no |
+| preemption_not_exported | timing present; the engine does not export preemption counts | no |
+| remote_api_no_engine_timing | cloud or remote API: no engine timing exists | no |
+| sglang_0.5.20_trace_fields_not_verified, tensorrt_* | engine not verified for timing | no (engine limit) |
+
+### ttft_null_reason (llm_interactions)
+| value | meaning | defect |
+|---|---|---|
+| stream_failed_fallback | streaming failed; the call fell back to a non streamed request | investigate if frequent |
+| zero_tokens | the reply carried no tokens | no |
+| call_failed | the call failed before a first token | depends on the error |
+| tool_call_path_not_streamed | BFCL calls are sent without streaming by design | no |
+
+### verifier_evidence.how and v_tool_failure_cause.cause
+See the Verified Outcomes method document (research/verified-outcomes.md).
+
 ## Rules
 1. Never start vLLM for a measurement run with `ALEMS_TRACE=0` unless the run is an overhead comparison.
 2. Never edit the spool files; they are the raw source for the join.

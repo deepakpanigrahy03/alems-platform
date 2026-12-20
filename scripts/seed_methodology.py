@@ -414,6 +414,20 @@ def _load_measured_methods() -> List[Dict]:
             "parameters":    {"cache_s": 1.0},
         },
         {
+            "id":            "verified_outcome_v1",
+            "name":          "Verified Outcomes",
+            "provenance":    "DERIVED",
+            "layer":         "application",
+            "confidence":    0.9,
+            "description":   (
+                "Deterministic verification of every goal attempt (code_exec, code_or_formula, bfcl_state, "
+                "fixture_check, grounded_check) into completed, verified_correct, infra_failure and "
+                "verifier_failure; expected values recomputed on frozen inputs; no model judge."
+            ),
+            "formula_latex": r"E_{vc} = \sum E_{goal} / \sum verified\_correct",
+            "parameters":    {"tolerance": 0.01, "tool_json_limit_bytes": 4096},
+        },
+        {
             "id":            "engine_phase_timing_v1",
             "name":          "Engine Phase Timing",
             "provenance":    "MEASURED",

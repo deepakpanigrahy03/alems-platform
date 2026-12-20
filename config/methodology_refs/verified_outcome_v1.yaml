@@ -1,0 +1,20 @@
+method_id: verified_outcome_v1
+name: Verified Outcomes
+provenance: DERIVED
+layer: application
+formula: "verified_correct = V_task(answer, files, frozen_inputs); E_vc = sum(E_goal) / sum(verified_correct)"
+outcome_rules:
+  - "completed = 0 implies verified_correct = 0"
+  - "verified_correct is NULL only when infra_failure or verifier_failure is 1"
+verifiers:
+  code_exec: {confidence: 0.95, isolation: [unshare_net, proxy_off_socket_block], rlimit_cpu_s: 10, rlimit_as_mb: 256}
+  code_or_formula: {confidence: 0.95}
+  bfcl_state: {confidence: 0.98, checker: upstream BFCL multi turn}
+  fixture_check: {confidence: 0.90, tolerance: 0.01, expected_values: recomputed on frozen inputs}
+  grounded_check: {confidence: 0.60, tolerance: 0.01, measures: grounding, not quality}
+parameters:
+  tool_json_limit_bytes: 4096
+  modes: [strict, lenient]
+  linear_tool_tasks: not_applicable
+references:
+  - "BFCL v4 multi turn base, upstream checker"
