@@ -42,3 +42,11 @@ def test_unreliable_below_coverage_floor():
         from core.validation import thermal_account as ta
         assert ta.unreliable(SimpleNamespace(coverage=0.34)) == "unreliable (coverage 34%)"
         assert ta.unreliable(SimpleNamespace(coverage=0.95)) is None
+
+def test_session_unreliable_uses_lowest_goal_coverage():
+        """A session with any goal under 0.9 coverage shows no total; the label carries the lowest goal coverage."""
+        from types import SimpleNamespace as S
+        from core.validation import thermal_account as ta
+        acc = S(windows=[S(kind="goal", coverage=0.95), S(kind="goal", coverage=0.06), S(kind="attempt", coverage=0.01)])
+        assert ta.session_unreliable(acc) == "unreliable (coverage 6%)"
+        assert ta.session_unreliable(S(windows=[S(kind="goal", coverage=0.95)])) is None
