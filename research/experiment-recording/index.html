@@ -1,0 +1,4839 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Agentic LLM Energy Measurement System">
+      
+      
+        <meta name="author" content="A-LEMS Research">
+      
+      
+        <link rel="canonical" href="https://deepakpanigrahy03.github.io/alems-platform/research/experiment-recording/">
+      
+      
+        <link rel="prev" href="../energy-readers/">
+      
+      
+        <link rel="next" href="../safety-guard/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Experiment Recording - A-LEMS Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#continuous-experiment-recording" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="A-LEMS Documentation" class="md-header__button md-logo" aria-label="A-LEMS Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            A-LEMS Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Experiment Recording
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/deepakpanigrahy03/alems-platform" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../concepts/platform-detection/" class="md-tabs__link">
+          
+  
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../developer/architecture/" class="md-tabs__link">
+          
+  
+  
+  Developer
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../measurement-methodology/" class="md-tabs__link">
+          
+  
+  
+  Research
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/platform-matrix/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../guides/researcher-journey/" class="md-tabs__link">
+          
+  
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../contributing/adding-documentation/" class="md-tabs__link">
+          
+  
+  
+  Contributing
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="A-LEMS Documentation" class="md-nav__button md-logo" aria-label="A-LEMS Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    A-LEMS Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/deepakpanigrahy03/alems-platform" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/api-keys/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Keys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quick-start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/console-output-and-logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Console output and logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/sandbox-layout-and-paths/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sandbox layout and paths
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/09-controlled-experiments-sequencer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Controlled Experiments (Sequencer)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/scheduled-profiles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scheduled Profiles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../user-guide/run-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Files, Kinds and Campaigns
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/sandbox-and-engine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sandbox and Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Concepts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/platform-detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Platform Detection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/measurement-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurement Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/energy-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Energy Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/config-system/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/data-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Developer
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/database-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Database Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/schema-namespaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Schema Namespaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/schema-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Schema Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/store-repair/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Store Repair
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/energy-chain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Energy Chain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/adding-a-platform/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding a Platform
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/adding-a-reader/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding a Reader
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/adding-a-provider/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding a Provider
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/thermal-exposure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thermal Exposure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/adding-a-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding a Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/adding-a-task/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding a Task
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/adding-a-tool-provider/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding a Tool Provider
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/model-factory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Factory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/config-hierarchy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration Hierarchy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/kperf-pmu/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kperf PMU
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/retry-study/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retry Study Design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/harness-extension-points/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Harness Extension Points
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/recovery-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recovery Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/engineering-standards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engineering Standards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/developer-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer Tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/extension-system/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extenstion System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/plugin-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/serving-engine-adapters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serving Engine Adapters
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/sequencer-and-step-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sequencer and Step Kinds
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/campaign-supervisor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Campaign Supervisor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/campaign-runner/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Campaign Runner
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/nvtx-span-markers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    NVTX Span Markers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/kernel-traffic-pass/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kernel Traffic Pass (Nsight Compute)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/quality-scoring-system/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quality Scoring System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../developer/logging-and-debugging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging and Debugging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Research
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Research
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../measurement-methodology/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurement Methodology
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../orchestration-tax/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orchestration Tax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mathematical-derivations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mathematical Derivations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../energy-attribution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Energy Attribution
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../attribution-model-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Attribution Model Contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../span-vocabulary-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Span Vocabulary (Agent)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../firmware-fingerprint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Firmware Fingerprint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../attribution-model-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Attribution Model Contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../phase-attribution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phase Attribution
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../span-vocabulary-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Span Vocabulary (Agent)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../energy-readers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Energy Readers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Experiment Recording
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Experiment Recording
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overview
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#experiment-recording-time-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Experiment Recording Time Line
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#recording-spans" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recording Spans
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#platform-coverage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Platform Coverage
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#idle-reference-and-recording-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Idle Reference and Recording Checks
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Idle Reference and Recording Checks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#idle-window-median" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Idle Window Median
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#idle-power-from-energy-counters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Idle Power From Energy Counters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pre-idle-window-acceptance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pre Idle Window Acceptance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cooling-complete" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cooling Complete
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#idle-drift" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Idle Drift
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sensor-resolution-observed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sensor Resolution Observed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#board-temperature-conversion" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Board Temperature Conversion
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#thermal-response-signals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Thermal Response Signals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Schema
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Schema">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#idle-reference-and-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Idle reference and checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#recording-spans_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recording spans
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#method-provenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Method Provenance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#query-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Query Reference
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Query Reference">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#recording-spans_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recording spans
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#idle-reference-and-checks_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Idle reference and checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verification
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#known-limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Known Limitations
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../safety-guard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Safety Guard
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../session-plans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Session Plans
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../thermal-accounting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thermal Accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../thermal-subsystem/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thermal Subsystem
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-conformance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Conformance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../system-measurement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System Measurement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../derived-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Derived Metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../normalization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Normalization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../measurement-boundary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurement Boundary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../provenance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../run-quality/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run Quality
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../experiment-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Experiment Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../goal-execution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Goal Execution
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../energy-accounting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Energy Accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../goal-success/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Goal Success
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../task-energy-standard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task Energy Standard
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../invariants/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Invariant Catalog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../output-quality/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Output Quality
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-failure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tool Failure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../failure-injection-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Failure Injection Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-instrumentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tool Instrumentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retry-methodology/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retry Methodology
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../failure-taxonomy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Failure Taxonomy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../network-wait-energy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Network Wait Energy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gpu-energy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GPU Energy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../power-rail-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Power Rail Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../unified-energy-schema/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Unified Energy Schema
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cpu-idle-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CPU Idle States
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cooling-subsystem/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cooling Subsystem
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-pmu-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ARM PMU Metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../outlier-detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Outlier Detection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../llm-wait-energy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LLM Wait Energy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../publications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Publications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/platform-matrix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Platform Matrix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/provider-registry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Provider Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/task-registry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Task Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/energy-laws/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Energy Laws
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/thermal-laws/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thermal Laws
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/db-path-resolution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DB Path Resolution
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/provider-debugging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Provider Debugging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/data-dictionary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Dictionary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/orchestration-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Orchestration API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/error-codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Error Codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/researcher-journey/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Researcher Journey
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/administrator-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Administrator Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/contributor-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contributing
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing/adding-documentation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding Documentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<hr />
+<p><strong>Method ID:</strong> experiment_recording_v1
+<strong>Schema version:</strong> core 123; extension thermal_exposure e003
+<strong>Platforms verified:</strong> NVIDIA Grace GB10 (aarch64)
+<strong>Status:</strong> REVIEW
+<strong>Last updated:</strong> 2026-11-20</p>
+<hr />
+<h1 id="continuous-experiment-recording">Continuous Experiment Recording<a class="headerlink" href="#continuous-experiment-recording" title="Permanent link">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
+<p>Per-run samplers start when a run's measurement starts and stop when it stops, so the machine
+is not observed between runs: set-up, the gaps between repetitions and the cool-down after the
+last run are lost, and a run cannot be compared with the temperature it started from.</p>
+<p>Continuous experiment recording is an opt-in mode that records an experiment from a short
+pre-window before its first run to the end of its last run, with an optional cool-down.
+Inside a run nothing changes: the run's own samplers write to the core sample tables under the
+run's <code>run_id</code>. Outside runs the recorder writes to extension tables keyed to one recording.
+The recorder is fully paused during a run (no reads, no writes), so every sample is stored once
+and no existing view, query or report sees anything new.</p>
+<p>Opt in with <code>--record-continuous</code> on <code>run_experiment.py</code>, or with a <code>recording:</code> section in an
+experiment config (<code>enabled</code>, <code>pre_window_s</code>, <code>cooldown_max_s</code>, and optionally <code>cooldown</code>,
+<code>idle</code>, <code>checks</code> and <code>server</code>; see Idle Reference and Recording Checks).</p>
+<h2 id="experiment-recording-time-line">Experiment Recording Time Line<a class="headerlink" href="#experiment-recording-time-line" title="Permanent link">&para;</a></h2>
+<p>At recording start the wall clock and the monotonic clock are read together. Every sample time is</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>t<span class="nb">_{</span><span class="k">\mathrm</span><span class="nb">{</span>sample<span class="nb">}}</span> = t<span class="nb">_{</span><span class="k">\mathrm</span><span class="nb">{</span>wall,open<span class="nb">}}</span> + (m<span class="nb">_{</span><span class="k">\mathrm</span><span class="nb">{</span>now<span class="nb">}}</span> - m<span class="nb">_{</span><span class="k">\mathrm</span><span class="nb">{</span>open<span class="nb">}}</span>)
+</code></pre></div>
+<p>where m is the monotonic clock, which never steps. The stored time line therefore cannot jump
+when the system clock is corrected. A clock anchor (wall and monotonic time read together) is
+written at open, every 10 s while recording, and at close. The anchors measure the mapping error
+(wall clock minus the session time line) and detect wall-clock steps; they never change sample
+times. Clock basis stored in <code>te_session.clock_basis</code>: <code>wall_at_open_plus_monotonic_v1</code>.</p>
+<p>Each sample is stamped with the session time at the start of the read. A read that finishes after
+a run has begun is discarded, so a sample can never be stored both by the recorder and by the run.</p>
+<h2 id="recording-spans">Recording Spans<a class="headerlink" href="#recording-spans" title="Permanent link">&para;</a></h2>
+<p>A recording is cut into labelled time intervals called spans. A span has a kind, a start, an end, a parent and typed attributes, and it is stored in the existing span tables under the vocabulary <code>thermal_session</code> (version 1). Analysis code selects samples by span instead of rebuilding the boundaries from run times.</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Parent</th>
+<th>Covers</th>
+<th>Written by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>session</code></td>
+<td>none</td>
+<td>the whole recording</td>
+<td>recorder</td>
+</tr>
+<tr>
+<td><code>idle_window</code> (purpose <code>pre</code>)</td>
+<td>session</td>
+<td>open to the first run start</td>
+<td>recorder</td>
+</tr>
+<tr>
+<td><code>workload</code></td>
+<td>session</td>
+<td>first run start to last run end</td>
+<td>recorder</td>
+</tr>
+<tr>
+<td><code>run_slot</code></td>
+<td>workload</td>
+<td>one run (recorder pause to resume)</td>
+<td>recorder</td>
+</tr>
+<tr>
+<td><code>gap</code></td>
+<td>workload</td>
+<td>an unplanned wait between two runs</td>
+<td>recorder</td>
+</tr>
+<tr>
+<td><code>cooling_tail</code></td>
+<td>session</td>
+<td>last run end to the close of the recording</td>
+<td>recorder</td>
+</tr>
+<tr>
+<td><code>warmup</code>, <code>idle_window</code> (purpose <code>post</code>)</td>
+<td>session</td>
+<td>planned warm-up and post idle period</td>
+<td>session runner</td>
+</tr>
+<tr>
+<td><code>goal_slot</code>, <code>pause</code>, <code>calibration_step</code></td>
+<td>workload</td>
+<td>goal attempts, planned pauses, load steps</td>
+<td>session runner</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Boundaries.</strong> Every boundary is an instant the recorder already records on its time line: the open, the pause at each run start, the resume at each run end, and the close. The top-level spans cover the session end to start with no gap and no overlap, and run slots and gaps cover the workload the same way. A recording with no run has only the pre-window. When no cool-down was requested, the time between the last run and the close is still a <code>cooling_tail</code>, with <code>status = not_requested</code>.</p>
+<p><strong>Link to runs.</strong> A run receives its <code>run_id</code> only when it is saved, after its measurement has stopped. The recorder therefore links each run slot at the close of the recording to the one <code>runs</code> row whose <code>start_time_ns</code> lies within 5 ms of the slot start (<code>run_match = matched</code>). With no such row or with more than one, <code>run_id</code> is absent and <code>run_match</code> is <code>none</code> or <code>ambiguous</code>.</p>
+<p><strong>Writing and crashes.</strong> Spans are written by the same writer and the same flush as the between-runs samples, never during a run. If the process dies, the next recording start marks the old recording <code>aborted</code> and, in the same transaction, closes its open spans with status <code>error</code> (end = last stored sample, unless the end was already known).</p>
+<p><strong>Vocabulary contract.</strong> The vocabulary declares each kind's allowed parents, its attributes, their types and allowed values, and which attributes are required. A span with an unknown kind, a wrong parent, a wrong attribute type, an undeclared attribute or a missing required attribute is refused before it is stored.</p>
+<h2 id="platform-coverage">Platform Coverage<a class="headerlink" href="#platform-coverage" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Architecture</th>
+<th>Source</th>
+<th>Canonical Role</th>
+<th>Confidence</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NVIDIA Grace GB10</td>
+<td>aarch64</td>
+<td>sysfs thermal zones (named from firmware labels), converted board temperature channels, cooling devices, SPBM power rails, DCGM GPU temperature, thermal-response signals (NVML, firmware)</td>
+<td>between-runs context</td>
+<td>0.95</td>
+<td>VERIFIED</td>
+</tr>
+<tr>
+<td>Intel i7-1165G7</td>
+<td>x86_64</td>
+<td>sysfs thermal zones, cooling devices (no power rails)</td>
+<td>between-runs context</td>
+<td>0.95</td>
+<td>PENDING</td>
+</tr>
+<tr>
+<td>AMD Ryzen</td>
+<td>x86_64</td>
+<td>sysfs thermal zones, cooling devices, NVML GPU temperature</td>
+<td>between-runs context</td>
+<td>0.95</td>
+<td>PENDING</td>
+</tr>
+<tr>
+<td>Apple M1 Pro</td>
+<td>arm64</td>
+<td>none yet</td>
+<td>-</td>
+<td>TBD</td>
+<td>PLANNED</td>
+</tr>
+</tbody>
+</table>
+<p>Confidence 0.95: sample times come from the monotonic clock, so they are exact relative to each
+other; the absolute alignment to the wall clock is measured by the anchors (0.001 ms on GB10 over
+527 s) and stays within the 5 ms target unless the clock steps. The values themselves carry the
+confidence of the readers that produce them (for example 1 C resolution for GPU temperature).
+To reach 1.0 the readers would need hardware timestamps for each value; sysfs and DCGM do not
+provide them.</p>
+<h2 id="idle-reference-and-recording-checks">Idle Reference and Recording Checks<a class="headerlink" href="#idle-reference-and-recording-checks" title="Permanent link">&para;</a></h2>
+<p>Each recording can measure its own idle reference and record the checks that decide whether it can be used for a clean comparison. Three questions are kept apart, because passing one never proves another: is the reference state stable and reproducible, did the machine return to it after the workload, and was there known interference.</p>
+<p>Settings come from the experiment config's <code>recording:</code> section (all values provisional until calibration; the values used are stored with each recording in <code>te_session.checks_config_sha256</code> and in each check row):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">recording</span><span class="p">:</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nt">cooldown_max_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">600</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="nt">cooldown</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">tolerance_c</span><span class="p">:</span><span class="w"> </span><span class="nv">2.0</span><span class="p p-Indicator">,</span><span class="nt"> mad_k</span><span class="p">:</span><span class="w"> </span><span class="nv">3.0</span><span class="p p-Indicator">,</span><span class="nt"> hold_s</span><span class="p">:</span><span class="w"> </span><span class="nv">60</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="nt">idle</span><span class="p">:</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span><span class="nt">measure</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">            </span><span class="c1"># false (default): no idle wait; store idle baseline referenced</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">    </span><span class="nt">pre_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">600</span><span class="w">               </span><span class="c1"># extended in extend_step_s steps up to pre_max_s until stable</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="nt">pre_max_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1800</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">    </span><span class="nt">post_s</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">600</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">    </span><span class="nt">decision_sensor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">soc_zone_0</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">    </span><span class="nt">guard_sensors</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">gpu_temp</span><span class="p p-Indicator">]</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">  </span><span class="nt">checks</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">min_coverage</span><span class="p">:</span><span class="w"> </span><span class="nv">0.98</span><span class="p p-Indicator">,</span><span class="nt"> slope_limit_c_per_min</span><span class="p">:</span><span class="w"> </span><span class="nv">0.1</span><span class="p p-Indicator">,</span><span class="nt"> drift_tolerance_c</span><span class="p">:</span><span class="w"> </span><span class="nv">0.5</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="w">  </span><span class="nt">server</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="nv">server_loaded</span><span class="p p-Indicator">,</span><span class="nt"> process_names</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[]}</span>
+</code></pre></div>
+<p>Example: <code>config/experiment_configs/examples/example_record_idle_measured.yaml</code>.</p>
+<p>With <code>idle.measure: false</code> nothing waits beyond <code>pre_window_s</code>; the recording stores <code>idle_reference = store_baseline</code> and the id of the store idle baseline (<code>idle_baselines</code>, read only, never changed). The exposure analysis does not use such recordings unless explicitly told to. The wait for a measured idle window happens once per recording, shared by all its runs.</p>
+<p>Sensor and channel names come from the machine profile tables <code>te_sensor</code> and <code>te_channel</code>, so the same rules serve every platform. A sensor, channel, process list or room probe that does not exist gives <code>unknown</code>, never <code>pass</code> and never 0.</p>
+<h3 id="idle-window-median">Idle Window Median<a class="headerlink" href="#idle-window-median" title="Permanent link">&para;</a></h3>
+<p>For every sensor and power channel, the median and the median absolute deviation (MAD, the typical distance of samples from the median) of VALID samples inside the <code>idle_window</code> span (purpose <code>pre</code>, and <code>post</code> when written) are stored in <code>te_idle_window</code>. The median is used because short background bursts pull a mean upward. GPU temperature keeps its whole-degree resolution; its median moves in 1 C steps.</p>
+<h3 id="idle-power-from-energy-counters">Idle Power From Energy Counters<a class="headerlink" href="#idle-power-from-energy-counters" title="Permanent link">&para;</a></h3>
+<p>On machines whose main power channel is a cumulative energy counter (for example RAPL on x86), the recorder reads the counters only inside idle windows, never in gaps, cool-down or runs, into <code>te_energy_samples</code>. Power per interval is the energy difference divided by the time difference. A negative difference is a counter wraparound: corrected when the counter range is known, otherwise the interval is dropped. Machines with power rails (NVIDIA Grace GB10) use the rails and never read the counters.</p>
+<h3 id="pre-idle-window-acceptance">Pre Idle Window Acceptance<a class="headerlink" href="#pre-idle-window-acceptance" title="Permanent link">&para;</a></h3>
+<p>With <code>idle.measure: true</code> the first run waits until the pre idle window is accepted, or until <code>pre_max_s</code>. Acceptance needs, for the decision sensor, the guard sensors and the main channel: VALID coverage of at least <code>min_coverage</code> over the window and over the final interval (<code>final_s</code>), no gap longer than two sample intervals in the final interval, and at least 90 % of the expected samples. Over the final interval the upper 95 % bound of the absolute temperature slope (least squares) must be below <code>slope_limit_c_per_min</code>, and the main channel's MAD divided by its median must be below <code>power_rel_mad_limit</code>. The slope bound is never smaller than the sensor resolution divided by the interval, so a whole-degree sensor cannot prove stability with a flat trace. The power test is <code>unknown</code> when the median power is near zero. If the window is still not accepted at <code>pre_max_s</code>, the recording continues with <code>idle_equilibrium = 0</code>.</p>
+<h3 id="cooling-complete">Cooling Complete<a class="headerlink" href="#cooling-complete" title="Permanent link">&para;</a></h3>
+<p>After the last run (when <code>cooldown_max_s</code> &gt; 0) the residual of each decision and guard sensor is its temperature minus its pre-window median. Cooling is complete when every residual stays inside its band, in absolute value (an undershoot does not pass), for <code>hold_s</code> without a sampling gap longer than two intervals, within <code>cooldown_max_s</code>. The band is the largest of the engineering tolerance, <code>mad_k</code> times the pre-window MAD, and the sensor resolution. A gap or a residual outside the band restarts the hold. A timeout is never counted as cooled. The previous recording's cooling outcome is kept separately: a new recording that starts within <code>cooldown_max_s</code> of a recording that did not cool down is marked <code>carryover_contaminated</code>, and a stable pre window does not clear that mark.</p>
+<h3 id="idle-drift">Idle Drift<a class="headerlink" href="#idle-drift" title="Permanent link">&para;</a></h3>
+<p>Drift is the post-window median minus the pre-window median, per sensor and channel. Above the drift tolerance (degrees for temperature, a share of the pre median for power) the recording is a drift session (<code>drift_session = 1</code>), kept and analysed separately. The idle value is never interpolated. Without a post window drift is <code>unknown</code>.</p>
+<p><strong>Other GPU users.</strong> Between runs the recorder reads the GPU process list every few seconds (read only; no process is ever signalled). An external process with GPU utilisation above zero at a checkpoint fails <code>gpu_external_activity</code>; one holding a GPU context only warns <code>gpu_external_process</code>. Inside runs nothing is observable, so <code>gpu_interference_inside_runs</code> is always <code>unknown</code>. A clean result means no external activity at checkpoints, never that the runs were isolated.</p>
+<h3 id="sensor-resolution-observed">Sensor Resolution Observed<a class="headerlink" href="#sensor-resolution-observed" title="Permanent link">&para;</a></h3>
+<p>A temperature interface's format is not the sensor's granularity: Linux sysfs reports millidegrees for every zone, yet NVIDIA Grace GB10 ACPI zones change in 0.1 C steps, Intel x86 package and core sensors in 1 C steps, and the GB10 board-power driver's temperature channels, once converted from tenths of a kelvin, in 0.1 C steps (they are the ACPI zones; see Board Temperature Conversion). The rules that use resolution (stability slope floor, cooling band) therefore take it from observation, not from a typed value. At install, <code>scripts/detect_thermal.py</code> reads every sensor for 60 s and records the smallest non-zero step seen at least twice (<code>measured</code>); a sensor that changed too little gets <code>insufficient_transitions</code> and no step. When the machine profile loads, <code>te_sensor.nominal_resolution_c</code> is the observed step when measured, otherwise the interface resolution (<code>interface_only</code>); a profile that types a disagreeing value is rejected. Each recording re-checks the decision and guard sensors (<code>sensor_resolution_&lt;name&gt;</code>): a finer step than the catalog, or a catalog that changed since the profile loaded, is a warning.</p>
+<p><strong>Declared idle state.</strong> <code>server.state</code> declares whether a model server is loaded or stopped while idle (with a server loaded the GPU can stay in its highest power state, near 57 C on NVIDIA Grace GB10). It is checked at the checkpoints against the configured server process names (<code>idle_state_verification</code>: fail if the server is absent or its process id changed). Idle references are compared only between recordings with the same declared state.</p>
+<h3 id="board-temperature-conversion">Board Temperature Conversion<a class="headerlink" href="#board-temperature-conversion" title="Permanent link">&para;</a></h3>
+<p>On NVIDIA Grace GB10 the board-power hwmon driver (<code>spbm</code>, from the third-party <code>spark_hwmon</code> driver) exposes eight temperature channels named after firmware registers: <code>tj_max</code>, <code>cpu_e_clu0</code>, <code>cpu_p_clu0</code>, <code>cpu_e_clu1</code>, <code>cpu_p_clu1</code>, <code>gpu</code>, <code>soc</code> and <code>dla</code>. The firmware reports tenths of a kelvin and the driver presents them as degrees Celsius, so the raw channels read about 33 C on a chip at 60 C and move a tenth as much as the chip. A-LEMS converts each reading: C = shown value × 10 − 273.2. A converted value below 1 C is an empty slot (<code>dla</code>, the unused deep-learning accelerator) and is stored as missing, never as a temperature.</p>
+<p>Evidence: over 1,200 seconds of idle sampling at 1 Hz, each converted channel equalled one ACPI thermal zone on every sample, with a difference of exactly 0.05 C (the firmware's 273.2 offset). This names the zones: zone0 is the package maximum, zones 1 and 3 the efficiency CPU clusters, zones 2 and 4 the performance CPU clusters, zone5 the GPU and zone6 the rest of the SoC. The converted channels are recorded beside the zones as a second read path of the same sensors. The labels name a functional domain; the exact physical position of each sensor inside it is not documented.</p>
+<h3 id="thermal-response-signals">Thermal Response Signals<a class="headerlink" href="#thermal-response-signals" title="Permanent link">&para;</a></h3>
+<p>Signals record how the machine reacts to heat and power; they are not temperatures. Each platform reader describes its signals (<code>describe_signals</code>): source and field, raw unit, kind (level, category, counter, bitmask or setting), decoder, interpretation (validated, empirical, unverified or invalidated) and whether analysis may use it (<code>analysis_enabled</code>). <code>scripts/detect_thermal.py</code> stores this signal catalog and its hash (<code>signals_sha256</code>) in <code>config/hw_config.json</code>, and each recording keeps an immutable copy (<code>te_signal_catalog</code>).</p>
+<p>Values are read on the thermal sampling tick, after the temperatures, and stored raw: inside runs in <code>thermal_samples.signals_json</code> as <code>{signal id: {value, status}}</code>, between runs in <code>te_signal_samples</code> with one typed value column (integers outside the signed 64-bit range are kept exactly as text). The status says only whether the read worked; the meaning of a value is in the catalog. Missing is null with its status, never 0.</p>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Signals</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NVIDIA GPU (any working driver)</td>
+<td>clock-event reason bitmask (several reasons can be active at once; unknown bits are kept in the raw value), cumulative time per reason in nanoseconds, temperature margin to the slowdown point, driver and NVML versions, GPU UUID</td>
+</tr>
+<tr>
+<td>NVIDIA Grace GB10 firmware</td>
+<td><code>tj_max_c</code> (package maximum in whole C, empirical), <code>pl_level</code> (active power limit, empirical, power context only), <code>prochot</code> (invalidated: reads 1 at idle) and the ACPI fan value (unverified); the last two are stored and excluded from analysis</td>
+</tr>
+<tr>
+<td>Intel x86</td>
+<td>TCC offset (throttle point lowered by this many C, empirical), <code>intel_powerclamp</code> (forced idle percent; −1 means disabled)</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>thermal pressure level (needs <code>sudo -n powermetrics</code>; without it the status is UNAVAILABLE, a permission limit, not a missing capability)</td>
+</tr>
+</tbody>
+</table>
+<p>Cumulative counters are differenced only within one counter epoch: a decrease (driver reload, reset or wrap) starts a new epoch, so a difference is never negative, and a run that spans a discontinuity reports a partial total. Throttle reasons overlap, so their times are never added together as "time throttled". Driver and NVML versions are read once per measurement.</p>
+<h2 id="schema">Schema<a class="headerlink" href="#schema" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Table / column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>te_session</code></td>
+<td>one row per recording; <code>run_id</code> is NULL (no row in <code>runs</code>); <code>exp_id</code> set at close from the runs inside the window</td>
+</tr>
+<tr>
+<td><code>te_session.pre_window_ns</code></td>
+<td>length of the pre-window</td>
+</tr>
+<tr>
+<td><code>te_session.workload_start_ns</code>, <code>workload_end_ns</code></td>
+<td>first run start, last run end (session time line)</td>
+</tr>
+<tr>
+<td><code>te_session.cooldown_status</code></td>
+<td><code>not_requested</code>, <code>completed</code>, <code>timed_out</code> or <code>aborted</code></td>
+</tr>
+<tr>
+<td><code>te_thermal_samples</code></td>
+<td>thermal zones between runs (mirrors <code>thermal_samples_v2</code>)</td>
+</tr>
+<tr>
+<td><code>te_cooling_samples</code></td>
+<td>cooling device state between runs (mirrors <code>cooling_samples</code>)</td>
+</tr>
+<tr>
+<td><code>te_gpu_temp_samples</code></td>
+<td>GPU temperature only, whole degrees (from <code>gpu_samples</code> sources)</td>
+</tr>
+<tr>
+<td><code>te_power_rail_samples</code></td>
+<td>power rails between runs, for the idle power reference</td>
+</tr>
+<tr>
+<td><code>te_ambient_samples</code></td>
+<td>room temperature; <code>run_id</code> NULL between runs; <code>UNAVAILABLE</code> until a probe is fitted</td>
+</tr>
+<tr>
+<td><code>te_clock_anchor</code></td>
+<td>wall and monotonic time pairs, NTP offset (<code>timedatectl</code>), stepped flag</td>
+</tr>
+<tr>
+<td><code>te_session_check</code></td>
+<td>per-source rate and gap checks, clock mapping error and step checks</td>
+</tr>
+<tr>
+<td><code>te_v_recording_thermal</code></td>
+<td>view: run samples plus between-runs samples of one recording, <code>owner</code> = <code>run</code> or <code>between</code></td>
+</tr>
+</tbody>
+</table>
+<p>Values that could not be read are NULL with a quality flag, never 0.</p>
+<h3 id="idle-reference-and-checks">Idle reference and checks<a class="headerlink" href="#idle-reference-and-checks" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Table / column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>te_idle_window</code></td>
+<td>per recording, phase (<code>pre</code>, <code>post</code>) and sensor or channel: median, MAD, unit, sample count, window, method id</td>
+</tr>
+<tr>
+<td><code>te_energy_samples</code></td>
+<td>raw cumulative energy counter values, read only inside idle windows (machines without power rails)</td>
+</tr>
+<tr>
+<td><code>te_session.idle_reference</code></td>
+<td><code>matched</code> (measured in this recording) or <code>store_baseline</code></td>
+</tr>
+<tr>
+<td><code>te_session.idle_baseline_id</code></td>
+<td>the <code>idle_baselines</code> row referenced when <code>store_baseline</code></td>
+</tr>
+<tr>
+<td><code>te_session.idle_equilibrium</code></td>
+<td>1 = pre idle window accepted, 0 = not accepted at the maximum length</td>
+</tr>
+<tr>
+<td><code>te_session.declared_idle_state</code>, <code>idle_state_verification</code></td>
+<td>server loaded or stopped while idle, and the evidence result</td>
+</tr>
+<tr>
+<td><code>te_session.carryover_contaminated</code>, <code>prev_session_id</code></td>
+<td>the previous recording on this node did not cool down</td>
+</tr>
+<tr>
+<td><code>te_session.decision_sensor</code></td>
+<td>sensor used by the cooling and drift rules</td>
+</tr>
+<tr>
+<td><code>te_session.cooling_complete</code>, <code>drift_session</code>, <code>ambient_status</code></td>
+<td>cooling outcome, drift session flag, room probe availability</td>
+</tr>
+<tr>
+<td><code>te_session.checks_config_sha256</code></td>
+<td>hash of the idle, cooling, check and server settings</td>
+</tr>
+<tr>
+<td><code>te_session_check.result</code></td>
+<td><code>pass</code>, <code>warn</code>, <code>fail</code> or <code>unknown</code> (a check that could not be made)</td>
+</tr>
+<tr>
+<td><code>te_sensor.interface_resolution_c</code>, <code>observed_step_c</code>, <code>resolution_status</code>, <code>catalog_sha256</code></td>
+<td>origin of <code>nominal_resolution_c</code>: interface format, step seen by the install probe (NULL if too few changes), <code>measured</code> / <code>interface_only</code> / <code>typed_unverified</code>, and the sensor catalog used</td>
+</tr>
+</tbody>
+</table>
+<h3 id="recording-spans_1">Recording spans<a class="headerlink" href="#recording-spans_1" title="Permanent link">&para;</a></h3>
+<p>No new table. Rows in existing tables:</p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Rows</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>spans</code></td>
+<td><code>vocabulary = 'thermal_session'</code>, <code>run_id</code> NULL, <code>trace_id</code> = <code>te_session.global_session_id</code></td>
+<td>one row per part of the recording; <code>start_ns</code>, <code>end_ns</code> on the recording time line</td>
+</tr>
+<tr>
+<td><code>span_attributes</code></td>
+<td>typed attributes per kind (<code>value_type</code> string, int, float, bool, json)</td>
+<td>for example <code>purpose</code>, <code>planned_s</code>, <code>actual_s</code>, <code>run_id</code>, <code>run_match</code>, <code>status</code></td>
+</tr>
+<tr>
+<td><code>span_placements</code></td>
+<td>one per span, <code>node</code> = logical node name, <code>device = 'system'</code></td>
+<td>which machine the span belongs to; never a hostname</td>
+</tr>
+<tr>
+<td><code>te_session_check</code></td>
+<td><code>spans_partition</code>, <code>spans_run_match</code></td>
+<td>structure check (fail on any gap, overlap or open span) and slot linking (warn if a slot has no unique run)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="method-provenance">Method Provenance<a class="headerlink" href="#method-provenance" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>method_id</td>
+<td><code>experiment_recording_v1</code></td>
+</tr>
+<tr>
+<td>provenance</td>
+<td>MEASURED (sample values); the time line is a documented timestamp rule</td>
+</tr>
+<tr>
+<td>layer</td>
+<td>silicon</td>
+</tr>
+<tr>
+<td>formula</td>
+<td>sample time = wall at open + monotonic elapsed (above)</td>
+</tr>
+<tr>
+<td>parameters</td>
+<td>pre-window 30 s, anchor interval 10 s, mapping limit 5 ms, cool-down tolerance 2 C for 60 s, cap configurable</td>
+</tr>
+</tbody>
+</table>
+<p>The 30 s, 2 C, 60 s and 5 ms values are engineering starting values, to be confirmed by
+calibration on each platform.</p>
+<p><strong><code>recording_spans_v1</code></strong> (MEASURED, confidence 0.95, layer silicon). Span boundaries are the recorder's own pause and resume instants on the recording time line, so they carry the time line's uncertainty. Confidence 0.95, not 1.0: the boundaries share the time line's mapping error (measured about 0.001 ms on NVIDIA Grace GB10, limit 5 ms) and a wall-clock step during a recording shifts run times relative to span times; slot linking can fail (reported, never guessed). It would reach 1.0 if runs were stamped from the same time line as the recorder. For sample selection the effect is below one thermal sample interval (50 ms at 20 Hz).</p>
+<p><strong><code>idle_window_median_v1</code></strong> (CALCULATED, confidence 0.9). Confidence 0.9, not 1.0: the window length is provisional until the thermal time constants are measured, so a window may still contain the end of a slow settling; GPU temperature is quantised to 1 C. It would reach 1.0 with a window proven longer than three slowest time constants and acceptance passed.</p>
+<p><strong><code>idle_power_from_counter_v1</code></strong> (CALCULATED, confidence 0.9). Not 1.0: a wraparound with an unknown counter range drops that interval, and counter update granularity adds noise at 10 Hz. Reaches 1.0 with the counter range known and reads aligned to counter updates.</p>
+<p><strong><code>idle_pre_acceptance_v1</code></strong>, <strong><code>cooling_complete_v1</code></strong> (CALCULATED, confidence 0.8). Not 1.0: every threshold is a provisional engineering value and the decision sensor is not yet chosen from calibration evidence. Reaches 1.0 only when the thresholds and the decision sensor are frozen from calibration data and shown repeatable across sessions.</p>
+<p><strong><code>idle_drift_v1</code></strong> (CALCULATED, confidence 0.85). Not 1.0: the drift tolerance is provisional and the post window exists only after a completed cool-down. The difference itself is exact.</p>
+<h2 id="query-reference">Query Reference<a class="headerlink" href="#query-reference" title="Permanent link">&para;</a></h2>
+<p><strong>Recordings and their state</strong> — answers: which experiments were recorded continuously, how
+long, and did cool-down complete? Applies to all platforms. One row per recording.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">session_id</span><span class="p">,</span><span class="w"> </span><span class="n">exp_id</span><span class="p">,</span><span class="w"> </span><span class="n">status</span><span class="p">,</span><span class="w"> </span><span class="n">cooldown_status</span><span class="p">,</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">       </span><span class="p">(</span><span class="n">end_ns</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">start_ns</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">1</span><span class="n">e9</span><span class="w">                     </span><span class="k">AS</span><span class="w"> </span><span class="n">seconds</span><span class="p">,</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">       </span><span class="p">(</span><span class="n">workload_start_ns</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">start_ns</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">1</span><span class="n">e9</span><span class="w">          </span><span class="k">AS</span><span class="w"> </span><span class="n">pre_window_s</span><span class="p">,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">       </span><span class="p">(</span><span class="n">workload_end_ns</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">workload_start_ns</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">1</span><span class="n">e9</span><span class="w">   </span><span class="k">AS</span><span class="w"> </span><span class="n">workload_s</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="k">FROM</span><span class="w"> </span><span class="n">te_session</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">session_id</span><span class="w"> </span><span class="k">DESC</span><span class="p">;</span>
+</code></pre></div>
+<p>Example output from the NVIDIA Grace GB10 platform: <code>2 | 5 | closed | not_requested | 526.9 | 30.2 | 484.3</code>.</p>
+<p><strong>No double recording</strong> — answers: did the recorder store anything inside a run? Must be 0 for
+every run. Replace 2 with a session id.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">run_id</span><span class="p">,</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">workflow_type</span><span class="p">,</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">       </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="k">COUNT</span><span class="p">(</span><span class="o">*</span><span class="p">)</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">te_thermal_samples</span><span class="w"> </span><span class="n">t</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">         </span><span class="k">WHERE</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">           </span><span class="k">AND</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">timestamp_ns</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">start_time_ns</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">timestamp_ns</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">end_time_ns</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">te_inside_run</span><span class="p">,</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">       </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="k">COUNT</span><span class="p">(</span><span class="o">*</span><span class="p">)</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">thermal_samples_v2</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">v</span><span class="p">.</span><span class="n">run_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">run_id</span><span class="p">)</span><span class="w">      </span><span class="k">AS</span><span class="w"> </span><span class="n">run_own_samples</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="k">FROM</span><span class="w"> </span><span class="n">runs</span><span class="w"> </span><span class="n">r</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="k">WHERE</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">start_time_ns</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="n">start_ns</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">te_session</span><span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">run_id</span><span class="p">;</span>
+</code></pre></div>
+<p><strong>Full thermal time line</strong> — answers: what was the temperature before, during and between the
+runs of a recording? Rows in time order, <code>owner</code> tells which source stored each sample.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="k">owner</span><span class="p">,</span><span class="w"> </span><span class="n">run_id</span><span class="p">,</span><span class="w"> </span><span class="n">zone_id</span><span class="p">,</span><span class="w"> </span><span class="n">timestamp_ns</span><span class="p">,</span><span class="w"> </span><span class="n">temp_celsius</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="k">FROM</span><span class="w"> </span><span class="n">te_v_recording_thermal</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="k">WHERE</span><span class="w"> </span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">quality_flag</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;VALID&#39;</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">timestamp_ns</span><span class="p">;</span>
+</code></pre></div>
+<p><strong>Recording health</strong> — answers: did the recorder keep its rates, avoid long gaps and keep its
+clock? Every row should be <code>pass</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">check_name</span><span class="p">,</span><span class="w"> </span><span class="k">result</span><span class="p">,</span><span class="w"> </span><span class="n">value</span><span class="p">,</span><span class="w"> </span><span class="n">threshold</span><span class="p">,</span><span class="w"> </span><span class="n">note</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="k">FROM</span><span class="w"> </span><span class="n">te_session_check</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="k">WHERE</span><span class="w"> </span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">check_name</span><span class="p">;</span>
+</code></pre></div>
+<h3 id="recording-spans_2">Recording spans<a class="headerlink" href="#recording-spans_2" title="Permanent link">&para;</a></h3>
+<p><strong>Parts of the latest recording.</strong> Answers: which parts did the recording have, and how long was each? Applies to all platforms with recording. Expected: one session, one pre-window, one workload, one run slot per run, gaps between runs, one cooling tail.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">kind</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">ROUND</span><span class="p">((</span><span class="n">s</span><span class="p">.</span><span class="n">end_ns</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">start_ns</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">1</span><span class="n">e9</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">seconds</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">status</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="k">FROM</span><span class="w"> </span><span class="n">spans</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="k">JOIN</span><span class="w"> </span><span class="n">te_session</span><span class="w"> </span><span class="n">t</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">trace_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">global_session_id</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="k">WHERE</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="k">MAX</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">te_session</span><span class="p">)</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span><span class="k">AND</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">vocabulary</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;thermal_session&#39;</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">start_ns</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">kind</span><span class="p">;</span>
+</code></pre></div></p>
+<p><strong>Mean temperature per part outside runs.</strong> Answers: how warm was each zone in the pre-window, in each gap and in the cooling tail? Uses only between-runs samples (run samples stay in the run tables). Expected: one row per part and zone, values in degrees C.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">kind</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="p">.</span><span class="n">zone_id</span><span class="p">,</span><span class="w"> </span><span class="n">ROUND</span><span class="p">(</span><span class="k">AVG</span><span class="p">(</span><span class="n">x</span><span class="p">.</span><span class="n">temp_celsius</span><span class="p">),</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">mean_c</span><span class="p">,</span><span class="w"> </span><span class="k">COUNT</span><span class="p">(</span><span class="o">*</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">n</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="k">FROM</span><span class="w"> </span><span class="n">spans</span><span class="w"> </span><span class="n">s</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="k">JOIN</span><span class="w"> </span><span class="n">te_session</span><span class="w"> </span><span class="n">t</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">trace_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">global_session_id</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="k">JOIN</span><span class="w"> </span><span class="n">te_thermal_samples</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">x</span><span class="p">.</span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">session_id</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">     </span><span class="k">AND</span><span class="w"> </span><span class="n">x</span><span class="p">.</span><span class="n">timestamp_ns</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">start_ns</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">x</span><span class="p">.</span><span class="n">timestamp_ns</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">end_ns</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="k">WHERE</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="k">MAX</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">te_session</span><span class="p">)</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">  </span><span class="k">AND</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">vocabulary</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;thermal_session&#39;</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">  </span><span class="k">AND</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">kind</span><span class="w"> </span><span class="k">IN</span><span class="w"> </span><span class="p">(</span><span class="s1">&#39;idle_window&#39;</span><span class="p">,</span><span class="w"> </span><span class="s1">&#39;gap&#39;</span><span class="p">,</span><span class="w"> </span><span class="s1">&#39;cooling_tail&#39;</span><span class="p">)</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">  </span><span class="k">AND</span><span class="w"> </span><span class="n">x</span><span class="p">.</span><span class="n">quality_flag</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;VALID&#39;</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="k">GROUP</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">span_id</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="p">.</span><span class="n">zone_id</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">start_ns</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="p">.</span><span class="n">zone_id</span><span class="p">;</span>
+</code></pre></div></p>
+<p><strong>Run slot to run.</strong> Answers: which <code>runs</code> row is each run slot? Expected: one row per slot, <code>run_match = matched</code>.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">name</span><span class="p">,</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">       </span><span class="k">MAX</span><span class="p">(</span><span class="k">CASE</span><span class="w"> </span><span class="k">WHEN</span><span class="w"> </span><span class="n">a</span><span class="p">.</span><span class="k">key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;run_match&#39;</span><span class="w"> </span><span class="k">THEN</span><span class="w"> </span><span class="n">a</span><span class="p">.</span><span class="n">value_text</span><span class="w"> </span><span class="k">END</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">run_match</span><span class="p">,</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">       </span><span class="k">MAX</span><span class="p">(</span><span class="k">CASE</span><span class="w"> </span><span class="k">WHEN</span><span class="w"> </span><span class="n">a</span><span class="p">.</span><span class="k">key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;run_id&#39;</span><span class="w"> </span><span class="k">THEN</span><span class="w"> </span><span class="n">a</span><span class="p">.</span><span class="n">value_text</span><span class="w"> </span><span class="k">END</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">run_id</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="k">FROM</span><span class="w"> </span><span class="n">spans</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="k">JOIN</span><span class="w"> </span><span class="n">te_session</span><span class="w"> </span><span class="n">t</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">trace_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">global_session_id</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="k">JOIN</span><span class="w"> </span><span class="n">span_attributes</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">a</span><span class="p">.</span><span class="n">span_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">span_id</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="k">WHERE</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="k">MAX</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">te_session</span><span class="p">)</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">  </span><span class="k">AND</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;run_slot&#39;</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="k">GROUP</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">span_id</span><span class="w"> </span><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">start_ns</span><span class="p">;</span>
+</code></pre></div></p>
+<h3 id="idle-reference-and-checks_1">Idle reference and checks<a class="headerlink" href="#idle-reference-and-checks_1" title="Permanent link">&para;</a></h3>
+<p><strong>Idle evidence of the latest recording</strong> — answers: was the idle reference measured, accepted, and was cooling reached? Applies to: all platforms with continuous recording. Expected: one row; <code>idle_reference</code> <code>matched</code> or <code>store_baseline</code>, flags 0, 1 or NULL.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">session_id</span><span class="p">,</span><span class="w"> </span><span class="n">idle_reference</span><span class="p">,</span><span class="w"> </span><span class="n">idle_baseline_id</span><span class="p">,</span><span class="w"> </span><span class="n">idle_equilibrium</span><span class="p">,</span><span class="w"> </span><span class="n">cooling_complete</span><span class="p">,</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">       </span><span class="n">drift_session</span><span class="p">,</span><span class="w"> </span><span class="n">carryover_contaminated</span><span class="p">,</span><span class="w"> </span><span class="n">decision_sensor</span><span class="p">,</span><span class="w"> </span><span class="n">declared_idle_state</span><span class="p">,</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">       </span><span class="n">idle_state_verification</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="k">FROM</span><span class="w"> </span><span class="n">te_session</span><span class="w"> </span><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">session_id</span><span class="w"> </span><span class="k">DESC</span><span class="w"> </span><span class="k">LIMIT</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+</code></pre></div></p>
+<p><strong>Idle medians of the latest recording</strong> — answers: idle temperature per sensor and idle power per channel. Expected: one row per sensor or channel and phase; temperatures in C (for example about 45 C for a SoC zone at idle), power in mW.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">phase</span><span class="p">,</span><span class="w"> </span><span class="k">COALESCE</span><span class="p">(</span><span class="n">sensor_name</span><span class="p">,</span><span class="w"> </span><span class="n">channel_name</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">unit</span><span class="p">,</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">       </span><span class="n">ROUND</span><span class="p">(</span><span class="n">median_value</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">median</span><span class="p">,</span><span class="w"> </span><span class="n">ROUND</span><span class="p">(</span><span class="n">mad_value</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">mad</span><span class="p">,</span><span class="w"> </span><span class="n">sample_count</span><span class="p">,</span><span class="w"> </span><span class="n">method_id</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="k">FROM</span><span class="w"> </span><span class="n">te_idle_window</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="k">WHERE</span><span class="w"> </span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="k">MAX</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">te_session</span><span class="p">)</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">phase</span><span class="p">;</span>
+</code></pre></div></p>
+<p><strong>Idle drift per sensor and channel</strong> — answers: did the idle level change during the recording? Expected: one row per series with both windows; small differences (tenths of a degree) at a stable idle.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="k">COALESCE</span><span class="p">(</span><span class="n">pre</span><span class="p">.</span><span class="n">sensor_name</span><span class="p">,</span><span class="w"> </span><span class="n">pre</span><span class="p">.</span><span class="n">channel_name</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">pre</span><span class="p">.</span><span class="n">unit</span><span class="p">,</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">       </span><span class="n">ROUND</span><span class="p">(</span><span class="n">pre</span><span class="p">.</span><span class="n">median_value</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">pre_median</span><span class="p">,</span><span class="w"> </span><span class="n">ROUND</span><span class="p">(</span><span class="n">post</span><span class="p">.</span><span class="n">median_value</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">post_median</span><span class="p">,</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">       </span><span class="n">ROUND</span><span class="p">(</span><span class="n">post</span><span class="p">.</span><span class="n">median_value</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">pre</span><span class="p">.</span><span class="n">median_value</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">drift</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="k">FROM</span><span class="w"> </span><span class="n">te_idle_window</span><span class="w"> </span><span class="n">pre</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="k">JOIN</span><span class="w"> </span><span class="n">te_idle_window</span><span class="w"> </span><span class="n">post</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">  </span><span class="k">ON</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pre</span><span class="p">.</span><span class="n">session_id</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">phase</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;post&#39;</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="k">COALESCE</span><span class="p">(</span><span class="n">post</span><span class="p">.</span><span class="n">sensor_name</span><span class="p">,</span><span class="w"> </span><span class="n">post</span><span class="p">.</span><span class="n">channel_name</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">COALESCE</span><span class="p">(</span><span class="n">pre</span><span class="p">.</span><span class="n">sensor_name</span><span class="p">,</span><span class="w"> </span><span class="n">pre</span><span class="p">.</span><span class="n">channel_name</span><span class="p">)</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="k">WHERE</span><span class="w"> </span><span class="n">pre</span><span class="p">.</span><span class="n">phase</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;pre&#39;</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">pre</span><span class="p">.</span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="k">MAX</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">te_session</span><span class="p">)</span>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">name</span><span class="p">;</span>
+</code></pre></div></p>
+<p><strong>Recording checks other than rate and gap</strong> — answers: why is a recording (not) clean? Expected: about 15 rows; <code>unknown</code> where a tool or sensor is unavailable.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">check_name</span><span class="p">,</span><span class="w"> </span><span class="k">result</span><span class="p">,</span><span class="w"> </span><span class="n">value</span><span class="p">,</span><span class="w"> </span><span class="n">threshold</span><span class="p">,</span><span class="w"> </span><span class="n">note</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="k">FROM</span><span class="w"> </span><span class="n">te_session_check</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="k">WHERE</span><span class="w"> </span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="k">MAX</span><span class="p">(</span><span class="n">session_id</span><span class="p">)</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">te_session</span><span class="p">)</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">  </span><span class="k">AND</span><span class="w"> </span><span class="n">check_name</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">LIKE</span><span class="w"> </span><span class="s1">&#39;rate_%&#39;</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">check_name</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">LIKE</span><span class="w"> </span><span class="s1">&#39;gap_%&#39;</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">check_name</span><span class="p">;</span>
+</code></pre></div></p>
+<p><strong>Recordings usable for a clean comparison</strong> — answers: which recordings have a matched, accepted reference, completed cooling, no drift, no carry-over and no failed check? Expected: zero or more rows.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">session_id</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">exp_id</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">declared_idle_state</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">decision_sensor</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="k">FROM</span><span class="w"> </span><span class="n">te_session</span><span class="w"> </span><span class="n">s</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="k">WHERE</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;closed&#39;</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">  </span><span class="k">AND</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">idle_reference</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;matched&#39;</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">idle_equilibrium</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">  </span><span class="k">AND</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">cooling_complete</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">drift_session</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="w">  </span><span class="k">AND</span><span class="w"> </span><span class="k">COALESCE</span><span class="p">(</span><span class="n">s</span><span class="p">.</span><span class="n">carryover_contaminated</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="w">  </span><span class="k">AND</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">EXISTS</span><span class="w"> </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">te_session_check</span><span class="w"> </span><span class="k">c</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="w">                  </span><span class="k">WHERE</span><span class="w"> </span><span class="k">c</span><span class="p">.</span><span class="n">session_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">session_id</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="k">c</span><span class="p">.</span><span class="k">result</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">&#39;fail&#39;</span><span class="p">)</span>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">session_id</span><span class="p">;</span>
+</code></pre></div></p>
+<p><strong>Sensor resolution and its origin</strong> — answers: what resolution do the rules use for each sensor, and where does it come from? Applies to: every platform with a loaded machine profile. Expected: on NVIDIA Grace GB10, ACPI zones 0.1 (interface 0.001, <code>measured</code>) and GPU temperature 1.0.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="k">SELECT</span><span class="w"> </span><span class="n">sensor_name</span><span class="p">,</span><span class="w"> </span><span class="n">nominal_resolution_c</span><span class="p">,</span><span class="w"> </span><span class="n">interface_resolution_c</span><span class="p">,</span><span class="w"> </span><span class="n">observed_step_c</span><span class="p">,</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">       </span><span class="n">resolution_status</span><span class="p">,</span><span class="w"> </span><span class="n">substr</span><span class="p">(</span><span class="n">catalog_sha256</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">12</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="k">catalog</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="k">FROM</span><span class="w"> </span><span class="n">te_sensor</span><span class="w"> </span><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">sensor_name</span><span class="p">;</span>
+</code></pre></div></p>
+<h2 id="verification">Verification<a class="headerlink" href="#verification" title="Permanent link">&para;</a></h2>
+<ol>
+<li><code>python scripts/tools/thermal_record.py --seconds 60</code> records one minute with no load and
+   prints rows per table and the checks; every check should be <code>pass</code>.</li>
+<li>Run a small experiment with <code>--record-continuous</code> (or the example config
+   <code>config/experiment_configs/examples/example_record_continuous.yaml</code>).</li>
+<li>Run the four queries above: one closed recording with an <code>exp_id</code>, <code>te_inside_run</code> = 0 for
+   every run, a time line with both owners, and all checks <code>pass</code>.</li>
+<li><code>python -m pytest -q tests/test_experiment_recorder.py</code> (no hardware needed).</li>
+</ol>
+<p>For spans, after a recorded experiment:
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>python<span class="w"> </span>scripts/test_exp_integrity.py<span class="w"> </span>--latest<span class="w">      </span><span class="c1"># span structure and placements</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>sqlite3<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$DB</span><span class="s2">&quot;</span><span class="w"> </span><span class="s2">&quot;SELECT check_name, result, value, note FROM te_session_check</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="s2">  WHERE session_id = (SELECT MAX(session_id) FROM te_session) AND check_name LIKE &#39;spans_%&#39;;&quot;</span>
+</code></pre></div>
+Expected: <code>spans_partition</code> pass; <code>spans_run_match</code> pass when every run was saved.</p>
+<p>For the idle reference and checks:
+1. <code>python -m pytest -q tests/test_idle_checks.py tests/test_idle_session.py</code> (no hardware needed).
+2. Run the example <code>config/experiment_configs/examples/example_record_idle_measured.yaml</code> (about 30 minutes, mostly idle).
+3. Run the idle queries above: <code>te_idle_window</code> has <code>pre</code> and <code>post</code> rows, <code>idle_reference = matched</code>, and every check is <code>pass</code> or an explained <code>unknown</code>.</p>
+<h2 id="known-limitations">Known Limitations<a class="headerlink" href="#known-limitations" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Short gaps at run boundaries</strong>: the recorder stops at a run's start boundary and resumes after the
+  run's measurement stops; the few milliseconds the engine needs to start and stop its own
+  samplers are covered by neither. Workaround: the gap checks report the longest gap.</li>
+<li><strong>A failed run leaves the recording paused</strong> until the next run ends, which appears as a gap,
+  never as wrong data. Workaround: none needed; the gap is reported.</li>
+<li><strong>Overlapping experiments on one machine</strong> each store their own copy of the same machine
+  readings, and the values reflect both workloads. Workaround: run one experiment per machine.</li>
+<li><strong>Energy counters only inside idle windows</strong>: between runs only power rails, temperatures and
+  cooling are recorded; cumulative energy counters are read only inside idle windows, for the idle
+  power reference on machines without rails. Workaround: none; energy is attributed to runs only.</li>
+<li><strong>GPU temperature is whole degrees</strong> (DCGM/NVML). Workaround: none — accept the resolution.</li>
+<li><strong>Two clock bases in one time line</strong>: run samples keep the platform's wall-clock timestamps;
+  between-runs samples use the recording's monotonic time line. They agree to within the
+  measured mapping error (0.001 ms on GB10) unless the wall clock steps during an experiment,
+  which the clock-step check reports. Workaround: treat a recording with a failed clock-step
+  check as unaligned at run boundaries.</li>
+<li><strong>No clock anchors during runs</strong>: anchors are written between runs only (every 10 s), so a
+  clock step inside a long run is detected at the next anchor after it.
+  Workaround: none needed; the step is still detected and reported.</li>
+<li><strong>Spans from the session runner not yet written</strong>: warm-up, post idle window, goal slots, planned pauses and calibration steps are defined in the vocabulary but written only once a session runner produces them.
+  Workaround: None — the recorder's spans cover pre-window, runs, gaps and the tail.</li>
+<li><strong>No link to agent goal spans</strong>: agent spans are stamped with a per-process counter, not the recording time line, so they cannot be aligned with recording spans.
+  Workaround: link through run slots and <code>run_id</code>.</li>
+<li><strong>Logical node name</strong>: recordings opened by the standard entry use the node name <code>local</code>.
+  Workaround: None until a configured node name is passed; it is never a hostname.</li>
+<li><strong>Recordings made before spans existed</strong> have no spans; the integrity checker reports a warning.
+  Workaround: use <code>te_session</code> boundary columns for those recordings.</li>
+<li><strong>Interference inside runs is not observable</strong>: the recorder is paused during runs, so other GPU users are seen only at checkpoints between runs (every 5 s and after each run).
+  Workaround: None — <code>gpu_interference_inside_runs</code> is always <code>unknown</code>; treat clean checkpoints as no evidence of activity, not as proof of isolation.</li>
+<li><strong>Provisional thresholds and decision sensor</strong>: idle length, acceptance limits, cooling band and drift tolerance are engineering starting values, and the decision sensor is configured, not yet chosen from calibration evidence.
+  Workaround: the values used are stored with each recording, so results can be re-judged when the values are frozen.</li>
+<li><strong>No GPU power between runs</strong>: GPU temperature is recorded between runs, GPU power is not; a machine profile whose main channel is GPU power has no matched idle power.
+  Workaround: None — idle power for that channel is stored as unavailable.</li>
+<li><strong>Store idle baseline is not a matched reference</strong>: with <code>idle.measure: false</code> the recording references <code>idle_baselines</code> (a mean over the store, no temperature, server state unknown).
+  Workaround: set <code>idle.measure: true</code> for thermal and clean-comparison work.</li>
+<li><strong>No energy counter on Apple Silicon between runs</strong>: idle power is <code>unknown</code> there.
+  Workaround: None until a counter reader exists.</li>
+<li><strong>Observed step is not accuracy</strong>: the install probe shows the practical granularity of the acquisition path during one idle minute; a sensor that barely changed gets no step, and a finer step may appear under load.
+  Workaround: the recording check warns when a recording shows a finer step; rerun <code>scripts/detect_thermal.py</code> and reload the profile.</li>
+<li><strong>Only Linux thermal zones and GPU temperature are recorded per sensor</strong>: Mac die sensors, Linux hwmon inputs (Intel coretemp cores, AMD k10temp, the GB10 board-power driver's 0.01 C sensors) are in the sensor catalog but not recorded.
+  Workaround: None yet; they are listed with <code>read_by: discovery_utility</code>.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "toc.integrate", "search.highlight"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>
