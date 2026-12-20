@@ -135,7 +135,7 @@ def timeline(d):
         x = sx(m[0])
         s.append("<line x1='%.1f' x2='%.1f' y1='%d' y2='%d' stroke='%s' stroke-width='1.5'><title>%s</title></line>"
                  "<text x='%.1f' y='%d' font-size='9' fill='%s'>%s</text>" % (
-                     x, x, y0, y0 + h, PURPLE, _e("heatguard %s %s" % (m[1], m[2] or "")), x + 2, y0 + h - 4, PURPLE, _e(m[1])))
+                     x, x, y0, y0 + h, PURPLE, _e("watchdog %s %s" % (m[1], m[2] or "")), x + 2, y0 + h - 4, PURPLE, _e(m[1])))
     s.append("</svg>")
     return "".join(s)
 
@@ -718,7 +718,7 @@ def render(d, theme="dark"):
     box = lambda h, why, body: "<div class='th-box'><h3>%s</h3><div class='th-why'>%s</div>%s</div>" % (h, why, body)
     if acc is not None:
         b.append(box("Session timeline", "Hottest chip zone (HeatSpan trace). Bands: goals green (success), red (failure), "
-                     "amber (unscored); pauses blue; idle grey. Dashed: stop and start levels, 85 C, loaded idle. Purple: heatguard marks.",
+                     "amber (unscored); pauses blue; idle grey. Dashed: stop and start levels, 85 C, loaded idle. Purple: watchdog marks.",
                      timeline(d)))
     b.append(box("Start and peak of every run", "Blue: hottest zone at the run's start; amber: its peak. The gap to the red "
                  "line is the headroom; a rising blue row is heat inherited from the run before.", dumbbell(d)))

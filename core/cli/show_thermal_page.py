@@ -20,7 +20,7 @@ def _runs(ids, results, rw, hg, plat=None):
         out.append({"run": run, "start": g("start_temperature", run, 0), "peak": g("peak_below_stop", run, 0),
                     "stop": None if stop is None else float(stop), "throttle_ns": g("no_gpu_throttle", run, 0),
                     "clock": g("gpu_clock_floor", run, 1), "margin": g("gpu_temperature_margin", run, 1),
-                    "levels": "heatguard %s" % wid if w and w.get("levels") else "%s profile" % p.get("name", "no")})
+                    "levels": "watchdog %s" % wid if w and w.get("levels") else "%s profile" % p.get("name", "no")})
     return out
 
 
@@ -47,13 +47,13 @@ def write_page(a, store, catalog, sid, acc, info, ids, results, rw, hg, tl, plat
     d = {"session": sid, "store": os.path.basename(os.path.dirname(os.path.abspath(str(store)))) or "store", "catalog": catalog.get("version"), "acc": acc, "info": info, "tl": tl,
          "results": results, "runs": runs, "marks": marks,
          "levels": {"stop_c": min(stops) if stops else None, "start_c": _first(plat, "start_cap_c")},
-         "header": public, "platforms": sorted({"%s: %s, matched by %s" % (p["label"], p["source"], p["how"])
+         "header": public, "platforms": sorted({"%s: platform profile, matched by %s" % (p["label"], p["how"])
                                                 for p in (plat or {}).values()}),
          "baseline_c": info.get("baseline_c"), "trace_t": info.get("trace_t", []), "trace_y": info.get("trace_y", []),
          "duration_s": info.get("duration_s", 0), "windows": info.get("windows", []), "samples": info.get("samples", []),
          "start_ns": info.get("start_ns"), "goal_links": getattr(a, "goal_links", False),
          "zone_labels": tp.zone_labels(next(iter((plat or {}).values()), {}).get("profile"), info.get("zones", [])),
-         "extra_notes": ["levels per run from its platform profile (heatguard), or from heatguard files when given; "
+         "extra_notes": ["levels per run from its platform profile, or from the external watchdog's files when given; "
                          "zone labels from the profile"]}
     out = a.html or os.path.join(os.path.dirname(str(store)), "artifacts", "thermal_session_%s.html" % sid)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
