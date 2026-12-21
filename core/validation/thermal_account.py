@@ -269,6 +269,8 @@ def windows(conn, session_id, run_ids):
     q = ("SELECT goal_id, attempt_id, run_id, attempt_number, is_winning, outcome, started_at_ns, finished_at_ns%s "
          "FROM v_goal_attempt WHERE run_id IN (%s) ORDER BY started_at_ns" % (extra + (", verified_correct" if has_vc else ""),
                                                                              ",".join("?" * len(run_ids))))
+    if not _has_table(conn, "v_goal_attempt"):    # stores before v152 have no view and nothing it would exclude
+        q = q.replace("FROM v_goal_attempt", "FROM goal_attempt")
     goals = {}
     out = []
     for r in conn.execute(q, run_ids).fetchall() if run_ids else []:

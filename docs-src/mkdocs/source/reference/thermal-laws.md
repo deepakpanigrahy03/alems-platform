@@ -70,9 +70,10 @@ The campaign is an explicit list of session ids; its date range and exp_ids are 
 
 | Machine | Era | Baseline C | Evidence |
 |---|---|---|---|
-| gb10 | cleaned, from 2026-11-30 11:15 UTC | 49.30 | E0 sessions 15 and 17 to 25 (exp_ids 637 to 675), n 10, IQR 48.45 to 51.15, 2026-12-02 22:45 to 2026-12-03 10:10 UTC, zone 1; session 16 excluded (aborted, no exp_id) |
+| gb10 | cleaned, old firmware, 2026-11-30 11:15 to 2026-12-15 20:45 UTC | 49.30 | E0 sessions 15 and 17 to 25 (exp_ids 637 to 675), n 10, IQR 48.45 to 51.15, 2026-12-02 22:45 to 2026-12-03 10:10 UTC, zone 1; session 16 excluded (aborted, no exp_id) |
+| gb10 | new firmware, from 2026-12-15 20:45 UTC | 43.60 | 25th percentile of the zone 1 pre window idle over all 110 new firmware sessions; the same statistic on the old firmware gives 49.80 (n 400), inside the E0 IQR |
 | gb10 | dusty, before 2026-11-30 11:15 UTC | none | never pooled with the cleaned era |
-| x86-intel | all | none | one calibration session only; candidate sensor for a future E0: coretemp Package id 0 |
+| x86-intel | all | 41.0 | E0 run 2026-12-21, exp_ids 1 to 10, n 10, IQR 40.75 to 41.0, coretemp Package id 0, window 150 s |
 | mac (M4) | all | none | one calibration session only; candidate sensor undecided (hottest PMU tdie or PMU maximum) |
 | generic (AMD and others) | all | none | no platform profile; no AMD store |
 
@@ -85,6 +86,7 @@ With no baseline, exposure is reported as `missing_baseline`; Z and V are still 
 - **Room drift.** The 61 later GB10 calibration sessions (Dec 12 to 17) rest at 41.8 to 57.5 C, following the room; a running or store wide value would track the weather, so the reference is one fixed campaign.
 - **Idle windows that are not idle.** Early windows taken just after a load or with carried heat read 55.8 to 76.2 C.
 - **Double windows.** Many sessions hold a 162 s and a 732 s window; a store wide median weights them twice. The rule uses one pre window per session.
+- **Rising windows.** A pre window whose temperature rises is not idle (heat is still being added) and is excluded with its slope stated; no other slope limit applies, since the GB10 E0 reference itself cools at 0.22 to 0.60 C per minute.
 - **Store wide median.** Over all 364 cleaned era windows the median is 50.8 C and over all calibration sessions 51.8 C; neither is the reference.
 
 Method details: [Thermal Accounting](../research/thermal-accounting.md).
