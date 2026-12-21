@@ -9,7 +9,7 @@
 # Ids are plain English names (spec_id keeps the spec's short id). Ids are permanent, never renumbered or reused; a retired law keeps its id with retired: true.
 # Time base: te_* timestamp_ns and run_boundary_reads mark_wall_ns are both wall clock ns (checked by the 46.19
 # installer dry run against the store).
-version: thermal_laws_v1.8
+version: thermal_laws_v1.9
 
 levels:
   stop_c:
@@ -50,6 +50,11 @@ levels:
 # window idle over all new firmware sessions. Check: the same statistic on the old firmware gives 49.80 C (n 400),
 # within 0.5 C of the E0 value and inside its IQR, so it reproduces the calibration without a new run.
 baselines:
+  # Rule (master, 2026-12-21), every machine and firmware state: baseline = 25th percentile of the paper store's pre
+  # window idle on the package sensor. GB10 old firmware keeps the approved E0 value 49.30 C, because its paper store
+  # 25th percentile (49.8 C, n 400) agrees within 0.5 C. The E0 runs of 2026-12-21 on x86 and M4 are not used: every
+  # cooldown hit its 600 s limit and the next session began within seconds, so their windows were still cooling (a
+  # protocol flaw, not the machines). A rising pre window is not idle and is excluded with its slope stated.
   - machine: gb10
     era: cleaned
     era_from_utc: "2026-11-30T11:15:00Z"
@@ -63,17 +68,17 @@ baselines:
     iqr_c: [48.45, 51.15]
     dates_utc: "2026-12-02 22:45 to 2026-12-03 10:10"
     excluded: "session 16: te_session status aborted (process ended without closing the recording), no exp_id"
-    source: "E0 campaign, rule v3, old firmware; Paper 3 values.tex REFERENCE profile"
+    check_paper_store_p25_c: 49.8
+    source: "E0 campaign, old firmware; agrees with its paper store 25th percentile (49.8 C, n 400) within 0.5 C"
   - machine: gb10
     era: new_firmware
     era_from_utc: "2026-12-15T20:45:00Z"
     value_c: 43.6
-    rule: firmware_pre_window_zone1_p25
+    rule: paper_store_pre_window_p25
     zone: "zone:1"
-    n: 110
     store: gb10-papers-1130c
-    check_old_firmware_p25_c: 49.8
-    source: "25th percentile of the zone 1 pre window idle, all new firmware sessions (master, 2026-12-21)"
+    n: 110
+    source: "25th percentile of the zone 1 pre window idle, all new firmware sessions (no fw_id column, keyed by time)"
   - machine: gb10
     era: dusty
     era_to_utc: "2026-11-30T11:15:00Z"
@@ -81,20 +86,27 @@ baselines:
     source: "before the cooler cleaning; never pooled with the cleaned era"
   - machine: x86-intel
     era: all
-    value_c: 41.0
-    rule: first_E0_pre_window_zone1_median
+    value_c: 38.0
+    rule: paper_store_pre_window_p25
     zone: "coretemp Package id 0 (within 1 C of the hottest zone)"
-    sessions: "exp_ids 1 to 10, sandbox e0-baseline-x86, 2026-12-21"
-    n: 10
-    iqr_c: [40.75, 41.0]
-    window_s: 150
-    excluded: "none (all slopes negative)"
-    source: "E0 run 2026-12-21, TinyLlama 1B on llama.cpp, channel cpu_package (master, 2026-12-21)"
+    store: paper3-x86
+    sessions: [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 13]
+    n: 11
+    median_c: 40.0
+    not_used: "E0 2026-12-21 (sandbox e0-baseline-x86), median 41.0 C: cooldowns hit 600 s, windows still cooling"
+    source: "paper3-x86 pre windows, 25th percentile (master, 2026-12-21)"
   - machine: mac
     era: all
-    value_c: null
-    candidate_sensor: "undecided: hottest PMU tdie or PMU maximum"
-    source: "E0 run 2026-12-21 (sandbox e0-baseline-m4): sessions 1, 5, 7 rising (+3.67, +0.17, +4.06 C/min); no cause in the store records (no run, request or attempt in the windows; no power signal on macOS); not set"
+    value_c: 39.41
+    rule: paper_store_pre_window_p25
+    zone: "hottest PMU tdie (the PMU die runs 62 to 65 C at load idle, the PMU2 die about 47 C)"
+    store: paper3-m4
+    sessions: [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12]
+    n: 11
+    median_c: 42.29
+    not_used: "E0 2026-12-21 (sandbox e0-baseline-m4), 25th percentile 44.66 C: cooldowns hit 600 s, windows still cooling; sessions 1, 5, 7 at 65.4, 71.5, 66.9 C with rising windows, cause outside what A-LEMS records on macOS"
+    platform_gap: "macOS process and power capture during idle windows (after the paper)"
+    source: "paper3-m4 pre windows, 25th percentile (master, 2026-12-21)"
   - machine: generic
     era: all
     value_c: null

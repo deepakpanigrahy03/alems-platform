@@ -68,13 +68,17 @@ The session's loaded idle temperature is shown beside it and never enters the in
 Rule (`first_E0_pre_window_zone1_median`): the machine's first calibration campaign (E0), the `pre` idle window of each of its sessions (model loaded, settled idle), the package maximum zone, median over sessions.
 The campaign is an explicit list of session ids; its date range and exp_ids are cross checks only.
 
+Rule: every machine and firmware state takes its baseline from the 25th percentile of its paper store's pre window idle on the package sensor.
+GB10 old firmware keeps the approved E0 calibration (49.30), because its paper store 25th percentile (49.8) agrees within 0.5.
+The E0 runs of 2026-12-21 on x86 and M4 are not used: each session began seconds after a cooldown that hit its 600 s limit, so the windows were still cooling.
+
 | Machine | Era | Baseline C | Evidence |
 |---|---|---|---|
-| gb10 | cleaned, old firmware, 2026-11-30 11:15 to 2026-12-15 20:45 UTC | 49.30 | E0 sessions 15 and 17 to 25 (exp_ids 637 to 675), n 10, IQR 48.45 to 51.15, 2026-12-02 22:45 to 2026-12-03 10:10 UTC, zone 1; session 16 excluded (aborted, no exp_id) |
-| gb10 | new firmware, from 2026-12-15 20:45 UTC | 43.60 | 25th percentile of the zone 1 pre window idle over all 110 new firmware sessions; the same statistic on the old firmware gives 49.80 (n 400), inside the E0 IQR |
+| gb10 | cleaned, old firmware, 2026-11-30 11:15 to 2026-12-15 20:45 UTC | 49.30 | E0 sessions 15 and 17 to 25 (exp_ids 637 to 675), n 10, IQR 48.45 to 51.15, zone 1; session 16 excluded (aborted, no exp_id); its paper store 25th percentile is 49.8 (n 400), within 0.5 |
+| gb10 | new firmware, from 2026-12-15 20:45 UTC | 43.60 | 25th percentile of the zone 1 pre window idle, 110 sessions |
 | gb10 | dusty, before 2026-11-30 11:15 UTC | none | never pooled with the cleaned era |
-| x86-intel | all | 41.0 | E0 run 2026-12-21, exp_ids 1 to 10, n 10, IQR 40.75 to 41.0, coretemp Package id 0, window 150 s |
-| mac (M4) | all | none | one calibration session only; candidate sensor undecided (hottest PMU tdie or PMU maximum) |
+| x86-intel | all | 38.00 | 25th percentile of 11 paper3-x86 pre windows, coretemp Package id 0 |
+| mac (M4) | all | 39.41 | 25th percentile of 11 paper3-m4 pre windows, hottest PMU tdie |
 | generic (AMD and others) | all | none | no platform profile; no AMD store |
 
 On GB10 zone 1 is the hottest zone in every E0 pre window (gap 0.00 C), so the baseline sensor and the exposure integrand sensor agree.
@@ -87,6 +91,7 @@ With no baseline, exposure is reported as `missing_baseline`; Z and V are still 
 - **Idle windows that are not idle.** Early windows taken just after a load or with carried heat read 55.8 to 76.2 C.
 - **Double windows.** Many sessions hold a 162 s and a 732 s window; a store wide median weights them twice. The rule uses one pre window per session.
 - **Rising windows.** A pre window whose temperature rises is not idle (heat is still being added) and is excluded with its slope stated; no other slope limit applies, since the GB10 E0 reference itself cools at 0.22 to 0.60 C per minute.
+- **macOS idle capture.** Three M4 E0 windows (65.4, 71.5, 66.9 C) rose with no run, request or attempt inside; macOS process and power capture during idle windows is a platform gap, after the paper.
 - **Store wide median.** Over all 364 cleaned era windows the median is 50.8 C and over all calibration sessions 51.8 C; neither is the reference.
 
 Method details: [Thermal Accounting](../research/thermal-accounting.md).
