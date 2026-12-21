@@ -94,7 +94,7 @@ baselines:
     era: all
     value_c: null
     candidate_sensor: "undecided: hottest PMU tdie or PMU maximum"
-    source: "E0 run 2026-12-21 (sandbox e0-baseline-m4): sessions 1, 5, 7 rising (+3.67, +0.17, +4.06 C/min); value set only once their cause is found"
+    source: "E0 run 2026-12-21 (sandbox e0-baseline-m4): sessions 1, 5, 7 rising (+3.67, +0.17, +4.06 C/min); no cause in the store records (no run, request or attempt in the windows; no power signal on macOS); not set"
   - machine: generic
     era: all
     value_c: null
