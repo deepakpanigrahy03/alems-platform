@@ -218,18 +218,30 @@ case "$PLATFORM" in
         # 46.23: DCGM must match the driver's CUDA major and see the GPU; present is not enough
         _alems_cuda_major=$(nvidia-smi 2>/dev/null | sed -n 's/.*CUDA Version: *\([0-9][0-9]*\)\..*/\1/p' | head -n 1)
         _alems_cuda_major="${_alems_cuda_major:-13}"
-        check_tool "dcgmi"      "required" "${PKG_INSTALL} datacenter-gpu-manager-4-cuda${_alems_cuda_major} && sudo systemctl enable --now nvidia-dcgm"
+        # 46.23b: with --no-sudo a DCGM problem is a warning on the admin list (only an admin can
+        # fix it; SPBM still measures); a normal install stops on it as before
+        _alems_dcgm_req="required"
+        [ "${ALEMS_NO_SUDO:-0}" = "1" ] && _alems_dcgm_req="optional"
+        _alems_dcgm_fail() {
+            if [ "${ALEMS_NO_SUDO:-0}" = "1" ]; then
+                echo "      (--no-sudo: warning only, added to the admin list)"
+                echo "fix DCGM (see the install log line above), then: alems dev detect" >> "${ALEMS_ADMIN_TODO:-/dev/null}"
+            else
+                PREREQ_FAILED=1
+            fi
+        }
+        check_tool "dcgmi"      "${_alems_dcgm_req}" "${PKG_INSTALL} datacenter-gpu-manager-4-cuda${_alems_cuda_major} && sudo systemctl enable --now nvidia-dcgm"
         if command -v dcgmi &>/dev/null; then
             _alems_dcgm_major=$(dcgmi --version 2>/dev/null | sed -n 's/.*version: *\([0-9][0-9]*\)\..*/\1/p' | head -n 1)
             if [ -n "${_alems_dcgm_major}" ] && [ "${_alems_dcgm_major}" -lt 4 ] && [ "${_alems_cuda_major}" -ge 13 ]; then
                 echo "  ❌ DCGM ${_alems_dcgm_major}.x is too old for CUDA ${_alems_cuda_major} — REQUIRED. sudo apt remove -y datacenter-gpu-manager && ${PKG_INSTALL} datacenter-gpu-manager-4-cuda${_alems_cuda_major} && sudo systemctl restart nvidia-dcgm"
-                PREREQ_FAILED=1
+                _alems_dcgm_fail
             elif ! pgrep -x nv-hostengine >/dev/null 2>&1; then
                 echo "  ❌ DCGM host engine not running — REQUIRED. sudo systemctl restart nvidia-dcgm; reason: sudo tail -n 20 /var/log/nv-hostengine.log (GPU requires reset: reboot)"
-                PREREQ_FAILED=1
+                _alems_dcgm_fail
             elif dcgmi discovery -l 2>/dev/null | grep -q "<<<NULL>>>"; then
                 echo "  ❌ DCGM runs but cannot see the GPU — REQUIRED. reboot, then check: dcgmi discovery -l"
-                PREREQ_FAILED=1
+                _alems_dcgm_fail
             else
                 echo "  ✅ DCGM ${_alems_dcgm_major:-?}.x sees the GPU (CUDA ${_alems_cuda_major})"
             fi
