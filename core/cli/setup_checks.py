@@ -108,4 +108,24 @@ def all_checks() -> List[Check]:
     checks: List[Check] = [check_shell_function()]
     checks += check_data_root_agree()
     checks.append(check_detection_fresh())
+    checks += check_gpu_energy()
     return checks
+
+
+def check_gpu_energy() -> List[Check]:
+    """46.23: each GPU backend that is present gives a real energy reading, or says why not."""
+    try:
+        from core.readers.gpu_probe import probe_machine
+        results = probe_machine()
+    except Exception as exc:
+        return [("WARN", "GPU energy probe failed: %s" % exc, "")]
+    if not results:
+        return [("OK", "no GPU energy backend on this machine", "")]
+    out = []
+    for r in results:
+        if r.energy_ok:
+            out.append(("OK", "GPU energy %s: real reading" % r.source, ""))
+        else:
+            out.append(("WARN", "GPU energy %s: %s" % (r.source, r.reason),
+                        r.fix or "see the reason; other meters (SPBM, RAPL) still measure"))
+    return out

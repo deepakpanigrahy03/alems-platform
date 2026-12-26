@@ -215,7 +215,25 @@ case "$PLATFORM" in
     nvidia_grace)
         check_tool "nvidia-smi" "required" "Install NVIDIA drivers"
         check_tool "perf"       "required" "${PKG_INSTALL} ${PKG_PERF}"
-        check_tool "dcgmi"      "required" "${PKG_INSTALL} datacenter-gpu-manager && sudo systemctl enable nvidia-dcgm && sudo systemctl start nvidia-dcgm"
+        # 46.23: DCGM must match the driver's CUDA major and see the GPU; present is not enough
+        _alems_cuda_major=$(nvidia-smi 2>/dev/null | sed -n 's/.*CUDA Version: *\([0-9][0-9]*\)\..*/\1/p' | head -n 1)
+        _alems_cuda_major="${_alems_cuda_major:-13}"
+        check_tool "dcgmi"      "required" "${PKG_INSTALL} datacenter-gpu-manager-4-cuda${_alems_cuda_major} && sudo systemctl enable --now nvidia-dcgm"
+        if command -v dcgmi &>/dev/null; then
+            _alems_dcgm_major=$(dcgmi --version 2>/dev/null | sed -n 's/.*version: *\([0-9][0-9]*\)\..*/\1/p' | head -n 1)
+            if [ -n "${_alems_dcgm_major}" ] && [ "${_alems_dcgm_major}" -lt 4 ] && [ "${_alems_cuda_major}" -ge 13 ]; then
+                echo "  ❌ DCGM ${_alems_dcgm_major}.x is too old for CUDA ${_alems_cuda_major} — REQUIRED. sudo apt remove -y datacenter-gpu-manager && ${PKG_INSTALL} datacenter-gpu-manager-4-cuda${_alems_cuda_major} && sudo systemctl restart nvidia-dcgm"
+                PREREQ_FAILED=1
+            elif ! pgrep -x nv-hostengine >/dev/null 2>&1; then
+                echo "  ❌ DCGM host engine not running — REQUIRED. sudo systemctl restart nvidia-dcgm; reason: sudo tail -n 20 /var/log/nv-hostengine.log (GPU requires reset: reboot)"
+                PREREQ_FAILED=1
+            elif dcgmi discovery -l 2>/dev/null | grep -q "<<<NULL>>>"; then
+                echo "  ❌ DCGM runs but cannot see the GPU — REQUIRED. reboot, then check: dcgmi discovery -l"
+                PREREQ_FAILED=1
+            else
+                echo "  ✅ DCGM ${_alems_dcgm_major:-?}.x sees the GPU (CUDA ${_alems_cuda_major})"
+            fi
+        fi
         # SPBM hwmon requires Secure Boot disabled to load unsigned kernel module
         SB_STATE=$(mokutil --sb-state 2>/dev/null || echo "unknown")
         if echo "$SB_STATE" | grep -q "enabled"; then

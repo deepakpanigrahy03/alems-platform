@@ -923,6 +923,9 @@ class ROCmBackend:
         # type: () -> List[Dict[str, Any]]
         return []
 
+_NO_READING_WARNED = set()  # 46.23: sources already warned in this process
+
+
 class GPUCollector:
     """
     GPU energy sampler. Runs in background thread at 10 Hz.
@@ -1132,8 +1135,22 @@ class GPUCollector:
             time.sleep(READY_POLL_S)
         self._ready_wait_ms = (time.monotonic() - t0) * 1000.0
         if self._ready_status != "ready":
-            logger.warning("GPUCollector: no valid %s reading within %.1f s; "
-                           "coverage will be NULL", self.source, READY_TIMEOUT_S)
+            # 46.23: once per process and source, with the diagnosed reason; later runs log debug
+            global _NO_READING_WARNED
+            if self.source not in _NO_READING_WARNED:
+                _NO_READING_WARNED.add(self.source)
+                reason, fix = "", ""
+                try:
+                    from core.readers.gpu_probe import DIAGNOSERS
+                    d = DIAGNOSERS.get(str(self.source).lower())
+                    reason, fix = d() if d else ("", "")
+                except Exception:
+                    pass
+                logger.warning("GPUCollector: no valid %s reading within %.1f s; coverage will be NULL"
+                               "%s%s (shown once)", self.source, READY_TIMEOUT_S,
+                               (": " + reason) if reason else "", ("; fix: " + fix) if fix else "")
+            else:
+                logger.debug("GPUCollector: no valid %s reading (repeat)", self.source)
 
     def _final_sample(self):
         # type: () -> None
