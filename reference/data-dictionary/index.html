@@ -1765,34 +1765,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../developer/campaign-runner/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Campaign Runner
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../developer/nvtx-span-markers/" class="md-nav__link">
         
   
@@ -2280,6 +2252,62 @@
     
   
     Experiment Recording
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../research/engine-phase-timing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine Phase Timing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../research/verified-outcomes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verified Outcomes
   
 
     
@@ -5578,8 +5606,8 @@
 
 
 <h1 id="data-dictionary">Data Dictionary<a class="headerlink" href="#data-dictionary" title="Permanent link">&para;</a></h1>
-<p>Auto-generated from the live database schema on 2026-12-20. Run <code>bash scripts/build-docs.sh</code> to regenerate after any schema migration.</p>
-<p><strong>147 tables · 44 views · 2093 columns</strong></p>
+<p>Auto-generated from the live database schema on 2026-12-26. Run <code>bash scripts/build-docs.sh</code> to regenerate after any schema migration.</p>
+<p><strong>147 tables · 45 views · 2094 columns</strong></p>
 <p>Column provenance is sourced from <code>core/utils/provenance.py</code> (<code>COLUMN_PROVENANCE</code>) and <code>measurement_method_registry</code>. Columns without a provenance entry are marked as unregistered.</p>
 <hr />
 <h2 id="tables">Tables<a class="headerlink" href="#tables" title="Permanent link">&para;</a></h2>
@@ -5919,7 +5947,7 @@
 </tr>
 <tr>
 <td><a href="#measurement_method_registry"><code>measurement_method_registry</code></a></td>
-<td>133</td>
+<td>135</td>
 <td>Master registry of all measurement methods with formula and provenance</td>
 </tr>
 <tr>
@@ -5929,7 +5957,7 @@
 </tr>
 <tr>
 <td><a href="#method_references"><code>method_references</code></a></td>
-<td>187</td>
+<td>191</td>
 <td>Literature citations per measurement method</td>
 </tr>
 <tr>
@@ -5939,12 +5967,12 @@
 </tr>
 <tr>
 <td><a href="#metric_display_registry"><code>metric_display_registry</code></a></td>
-<td>229</td>
+<td>292</td>
 <td>Display configuration for all metrics in GUI and reports</td>
 </tr>
 <tr>
 <td><a href="#migration_history"><code>migration_history</code></a></td>
-<td>120</td>
+<td>122</td>
 <td>Applied migration versions with checksums</td>
 </tr>
 <tr>
@@ -6398,6 +6426,10 @@
 </tr>
 <tr>
 <td><code>v_fraction_verification</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>v_goal_attempt</code></td>
 <td></td>
 </tr>
 <tr>
@@ -12282,6 +12314,13 @@
 <td></td>
 <td></td>
 </tr>
+<tr>
+<td>35</td>
+<td><code>abort_reason</code></td>
+<td>TEXT (nullable)</td>
+<td></td>
+<td></td>
+</tr>
 </tbody>
 </table>
 <h3 id="goal_execution"><code>goal_execution</code><a class="headerlink" href="#goal_execution" title="Permanent link">&para;</a></h3>
@@ -14363,7 +14402,7 @@
 </tbody>
 </table>
 <h3 id="measurement_method_registry"><code>measurement_method_registry</code><a class="headerlink" href="#measurement_method_registry" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 133 — Master registry of all measurement methods with formula and provenance</p>
+<p><strong>Rows:</strong> 135 — Master registry of all measurement methods with formula and provenance</p>
 <table>
 <thead>
 <tr>
@@ -14680,7 +14719,7 @@
 </tbody>
 </table>
 <h3 id="method_references"><code>method_references</code><a class="headerlink" href="#method_references" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 187 — Literature citations per measurement method</p>
+<p><strong>Rows:</strong> 191 — Literature citations per measurement method</p>
 <table>
 <thead>
 <tr>
@@ -14822,7 +14861,7 @@
 </tbody>
 </table>
 <h3 id="metric_display_registry"><code>metric_display_registry</code><a class="headerlink" href="#metric_display_registry" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 229 — Display configuration for all metrics in GUI and reports</p>
+<p><strong>Rows:</strong> 292 — Display configuration for all metrics in GUI and reports</p>
 <table>
 <thead>
 <tr>
@@ -15047,7 +15086,7 @@
 </tbody>
 </table>
 <h3 id="migration_history"><code>migration_history</code><a class="headerlink" href="#migration_history" title="Permanent link">&para;</a></h3>
-<p><strong>Rows:</strong> 120 — Applied migration versions with checksums</p>
+<p><strong>Rows:</strong> 122 — Applied migration versions with checksums</p>
 <table>
 <thead>
 <tr>
@@ -23377,7 +23416,7 @@
 </tbody>
 </table>
 <hr />
-<p><em>Generated 2026-12-20 04:57 from schema version recorded in <code>migration_history</code>.</em></p>
+<p><em>Generated 2026-12-26 17:37 from schema version recorded in <code>migration_history</code>.</em></p>
 
 
 

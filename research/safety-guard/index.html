@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://deepakpanigrahy03.github.io/alems-platform/research/safety-guard/">
       
       
-        <link rel="prev" href="../experiment-recording/">
+        <link rel="prev" href="../verified-outcomes/">
       
       
         <link rel="next" href="../session-plans/">
@@ -1765,34 +1765,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../developer/campaign-runner/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Campaign Runner
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../developer/nvtx-span-markers/" class="md-nav__link">
         
   
@@ -2285,6 +2257,62 @@
     
   
     Experiment Recording
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../engine-phase-timing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine Phase Timing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../verified-outcomes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verified Outcomes
   
 
     
@@ -4272,14 +4300,14 @@ measures it instead of using a fixed number, so sessions of one engine start
 from the same thermal state.</p>
 <ol>
 <li>Settle for <code>settle_s</code> (default 300 s) with the server loaded and no requests.</li>
-<li>Read the hottest sensor through heatguard (<code>api.hottest_now()</code>) every
+<li>Read the hottest sensor through the external thermal watchdog every
    <code>interval_s</code> (default 5 s) for <code>measure_s</code> (default 600 s). Readings older
    than 5 s are treated as missing.</li>
 <li>Loaded idle = median of the fresh readings; the spread (max − min) and the
    number of readings are recorded. Calibration fails, and the campaign is paused
    for review, when more readings are missing than present.</li>
 <li>Gate = min(loaded idle + <code>margin_c</code>, <code>start_cap_c</code>), where <code>start_cap_c</code> is
-   heatguard's loosest allowed start for the platform. A manual gate is also
+   the platform profile's start cap. A manual gate is also
    capped by <code>start_cap_c</code>.</li>
 </ol>
 <p>The calibration result (<code>gate_calibrated</code>) and the decided gate (<code>gate_decided</code>,

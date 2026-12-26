@@ -1765,34 +1765,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../../developer/campaign-runner/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Campaign Runner
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../../developer/nvtx-span-markers/" class="md-nav__link">
         
   
@@ -2280,6 +2252,62 @@
     
   
     Experiment Recording
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../research/engine-phase-timing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Engine Phase Timing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../research/verified-outcomes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verified Outcomes
   
 
     
@@ -3987,7 +4015,7 @@
 Trust laws (groups H, T, E) say whether a run's temperature record and its thermal conditions can be trusted; each is one read only SQL returning left and right values, and a NULL on either side means not checked, never a failure.
 Accounting laws (A1 to A9) come from HeatSpan with every account and say whether the heat cost adds up.
 Ids are permanent plain English names; <code>spec_id</code> keeps the short id.
-Levels (stop and start temperature, clock floor) come from the run's heatguard platform profile, or from heatguard files when given.</p>
+Levels (stop and start temperature, clock floor) come from the run's platform profile, or from the external thermal watchdog's files when given.</p>
 <h2 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>alems validate thermal [--run N | --goal N | --session N | --since T | --last N] [--detail] [--no-accounting] [--store PATH]
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>alems show thermal --goal N [--html [PATH]] [--theme dark|white] [--store PATH]
@@ -4183,6 +4211,9 @@ Every page and output names the store by its sandbox folder only, never by a pat
 The session's loaded idle temperature is shown beside it and never enters the integral.</p>
 <p>Rule (<code>first_E0_pre_window_zone1_median</code>): the machine's first calibration campaign (E0), the <code>pre</code> idle window of each of its sessions (model loaded, settled idle), the package maximum zone, median over sessions.
 The campaign is an explicit list of session ids; its date range and exp_ids are cross checks only.</p>
+<p>Rule: every machine and firmware state takes its baseline from the 25th percentile of its paper store's pre window idle on the package sensor.
+GB10 old firmware keeps the approved E0 calibration (49.30), because its paper store 25th percentile (49.8) agrees within 0.5.
+The E0 runs of 2026-12-21 on x86 and M4 are not used: each session began seconds after a cooldown that hit its 600 s limit, so the windows were still cooling.</p>
 <table>
 <thead>
 <tr>
@@ -4195,9 +4226,15 @@ The campaign is an explicit list of session ids; its date range and exp_ids are 
 <tbody>
 <tr>
 <td>gb10</td>
-<td>cleaned, from 2026-11-30 11:15 UTC</td>
+<td>cleaned, old firmware, 2026-11-30 11:15 to 2026-12-15 20:45 UTC</td>
 <td>49.30</td>
-<td>E0 sessions 15 and 17 to 25 (exp_ids 637 to 675), n 10, IQR 48.45 to 51.15, 2026-12-02 22:45 to 2026-12-03 10:10 UTC, zone 1; session 16 excluded (aborted, no exp_id)</td>
+<td>E0 sessions 15 and 17 to 25 (exp_ids 637 to 675), n 10, IQR 48.45 to 51.15, zone 1; session 16 excluded (aborted, no exp_id); its paper store 25th percentile is 49.8 (n 400), within 0.5</td>
+</tr>
+<tr>
+<td>gb10</td>
+<td>new firmware, from 2026-12-15 20:45 UTC</td>
+<td>43.60</td>
+<td>25th percentile of the zone 1 pre window idle, 110 sessions</td>
 </tr>
 <tr>
 <td>gb10</td>
@@ -4208,20 +4245,20 @@ The campaign is an explicit list of session ids; its date range and exp_ids are 
 <tr>
 <td>x86-intel</td>
 <td>all</td>
-<td>none</td>
-<td>one calibration session only; candidate sensor for a future E0: coretemp Package id 0</td>
+<td>38.00</td>
+<td>25th percentile of 11 paper3-x86 pre windows, coretemp Package id 0</td>
 </tr>
 <tr>
 <td>mac (M4)</td>
 <td>all</td>
-<td>none</td>
-<td>one calibration session only; candidate sensor undecided (hottest PMU tdie or PMU maximum)</td>
+<td>39.41</td>
+<td>25th percentile of 11 paper3-m4 pre windows, hottest PMU tdie</td>
 </tr>
 <tr>
 <td>generic (AMD and others)</td>
 <td>all</td>
 <td>none</td>
-<td>no heatguard profile; no AMD store</td>
+<td>no platform profile; no AMD store</td>
 </tr>
 </tbody>
 </table>
@@ -4232,6 +4269,8 @@ The campaign is an explicit list of session ids; its date range and exp_ids are 
 <li><strong>Room drift.</strong> The 61 later GB10 calibration sessions (Dec 12 to 17) rest at 41.8 to 57.5 C, following the room; a running or store wide value would track the weather, so the reference is one fixed campaign.</li>
 <li><strong>Idle windows that are not idle.</strong> Early windows taken just after a load or with carried heat read 55.8 to 76.2 C.</li>
 <li><strong>Double windows.</strong> Many sessions hold a 162 s and a 732 s window; a store wide median weights them twice. The rule uses one pre window per session.</li>
+<li><strong>Rising windows.</strong> A pre window whose temperature rises is not idle (heat is still being added) and is excluded with its slope stated; no other slope limit applies, since the GB10 E0 reference itself cools at 0.22 to 0.60 C per minute.</li>
+<li><strong>macOS idle capture.</strong> Three M4 E0 windows (65.4, 71.5, 66.9 C) rose with no run, request or attempt inside; macOS process and power capture during idle windows is a platform gap, after the paper.</li>
 <li><strong>Store wide median.</strong> Over all 364 cleaned era windows the median is 50.8 C and over all calibration sessions 51.8 C; neither is the reference.</li>
 </ul>
 <p>Method details: <a href="../../research/thermal-accounting/">Thermal Accounting</a>.</p>
