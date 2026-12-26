@@ -165,13 +165,28 @@ def upsert_gpu_config(db_path, gpu_infos):
         logger.info("gpu_config now has %d row(s)", count)
     finally:
         conn.close()
+def _with_probe(backend):
+    """46.23: energy_supported from a real reading (gpu_probe), never from "connected"."""
+    from core.readers.gpu_probe import probe
+    infos = backend.get_gpu_info()
+    res = probe(backend)
+    for info in infos:
+        info['energy_supported'] = 1 if res.energy_ok else 0
+    if res.energy_ok:
+        logger.info("GPU energy probe %s: OK (%s)", res.source, res.reason)
+    else:
+        logger.warning("GPU energy probe %s: no energy: %s%s", res.source, res.reason,
+                       ("; fix: " + res.fix) if res.fix else "")
+    return infos
+
+
 def detect_nvidia_nvml():
     """Detect NVIDIA GPUs via pynvml (nvidia-ml-py). Returns gpu_info list."""
     try:
         from core.readers.gpu_collector import NVMLBackend
         backend = NVMLBackend()
         if backend.is_available():
-            return backend.get_gpu_info()
+            return _with_probe(backend)
     except Exception as e:
         logger.debug("NVML detection failed: %s", e)
     return []
@@ -183,7 +198,7 @@ def detect_nvidia_dcgm():
         from core.readers.gpu_collector import DCGMBackend
         backend = DCGMBackend()
         if backend.is_available():
-            return backend.get_gpu_info()
+            return _with_probe(backend)
     except Exception as e:
         # B24: on a DCGM host this hides missing GPU energy; report it
         logger.warning("DCGM detection failed: %s", e)
@@ -196,7 +211,7 @@ def detect_apple_iokit():
         from core.readers.gpu_collector import IOKitBackend
         backend = IOKitBackend()
         if backend.is_available():
-            return backend.get_gpu_info()
+            return _with_probe(backend)
     except Exception as e:
         logger.debug("IOKit detection failed: %s", e)
     return []
