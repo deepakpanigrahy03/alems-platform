@@ -296,9 +296,28 @@ SQLiteAdapter({'path': '${DB_PATH}'}).create_tables()
                 echo ""
                 ;;
 
+            detect)
+                # 46.22: rerun the installer's detection steps (4, 4c, 4d, 10, 10b, 11c). No sudo.
+                # Run after new hardware or drivers (for example a new hwmon module).
+                DPY="${ALEMS_ROOT}/venv/bin/python"
+                [ -x "$DPY" ] || { echo "  ERROR: no venv in ${ALEMS_ROOT}; run alems dev install first"; exit 1; }
+                ( cd "${ALEMS_ROOT}" && export PYTHONPATH="${ALEMS_ROOT}" \
+                  && echo "  [1/6] hardware detection" && "$DPY" scripts/detect_hardware.py \
+                  && echo "  [2/6] hardware verification" && "$DPY" scripts/verify_hardware.py \
+                  && echo "  [3/6] thermal sensors (about 60 s)" \
+                  && { "$DPY" scripts/detect_thermal.py || echo "  WARNING: thermal sensor discovery failed"; } \
+                  && echo "  [4/6] environment" && "$DPY" scripts/detect_environment.py \
+                  && echo "  [5/6] load hardware and configs to store" \
+                  && "$DPY" scripts/load_hardware_env.py && "$DPY" scripts/load_configs_to_db.py \
+                  && echo "  [6/6] GPU config" && "$DPY" scripts/detect_gpu.py \
+                  && "$DPY" -c "import json; d=json.load(open('config/hw_config.json')); print('  energy_measurement:', d.get('energy_measurement'), ' platform:', d.get('platform_class'))" \
+                ) || { echo "  ERROR: detection failed; see the message above"; exit 1; }
+                echo "  Detection done. Sandboxes made before this keep their old record; recreate them."
+                ;;
+
             install)
                 echo "  Running full install..."
-                bash scripts/install.sh
+                bash scripts/install.sh "$@"
                 ;;
 
             migrate)

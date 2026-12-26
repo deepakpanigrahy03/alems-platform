@@ -59,6 +59,35 @@ if [ "$(id -u)" = "0" ]; then
     exit 1
 fi
 
+# 46.22: --no-sudo (or ALEMS_NO_SUDO=1) runs every user step and skips every
+# root step. Skipped commands are listed at the end for an admin (HPRC, shared
+# machines). install.sh runs under set -e, so the stub returns 0; only "sudo ln"
+# returns 1, so the ~/.local/bin fallback link in step 12b runs instead.
+for _alems_arg in "$@"; do
+    [ "$_alems_arg" = "--no-sudo" ] && ALEMS_NO_SUDO=1
+done
+if [ "${ALEMS_NO_SUDO:-0}" = "1" ]; then
+    ALEMS_ADMIN_TODO="$(mktemp -t alems_admin_todo.XXXXXX)"
+    export ALEMS_NO_SUDO ALEMS_ADMIN_TODO
+    sudo() {
+        echo "  SKIP (no sudo): sudo $*"
+        echo "sudo $*" >> "${ALEMS_ADMIN_TODO}"
+        [ "${1:-}" = "ln" ] && return 1
+        return 0
+    }
+    export -f sudo
+    _alems_admin_report() {
+        if [ -s "${ALEMS_ADMIN_TODO}" ]; then
+            echo ""
+            echo "Root steps were skipped (--no-sudo). An admin can run these later:"
+            sort -u "${ALEMS_ADMIN_TODO}" | sed 's/^/  /'
+        fi
+        rm -f "${ALEMS_ADMIN_TODO}"
+    }
+    trap _alems_admin_report EXIT
+    echo "  Mode: --no-sudo (root steps are skipped and listed at the end)"
+fi
+
 # Pass 0: fast detection to get platform_class before venv/deps are set up.
 # Uses --stdout so no file is written yet; full detection runs in Step 4.
 echo "[0/12] Platform identification..."

@@ -583,7 +583,10 @@ class SQLiteAdapter(DatabaseInterface):
         self.conn.executescript(CREATE_RUN_ENERGY_PARTS)     # core: energy per part and window (energy_parts_v1)
         # INV-D1 enforced by the store (v117). Last, because it needs every
         # sample, interaction and event table and its key columns to exist.
-        self.conn.executescript(CREATE_NATURAL_KEY_INDEXES)     
+        # 46.22: old duplicate keys go to quarantine_duplicates so the indexes can build.
+        from core.database.nk_dedupe import quarantine_nk_duplicates
+        quarantine_nk_duplicates(self.conn)
+        self.conn.executescript(CREATE_NATURAL_KEY_INDEXES)
 
 
         # Commit explicitly (DDL should be committed)
