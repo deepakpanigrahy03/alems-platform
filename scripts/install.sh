@@ -602,29 +602,9 @@ sudo ln -sf "${PROJECT_ROOT}/scripts/alems" /usr/local/bin/alems 2>/dev/null || 
     mkdir -p "${HOME}/.local/bin" && \
     ln -sf "${PROJECT_ROOT}/scripts/alems" "${HOME}/.local/bin/alems" 2>/dev/null || true
 echo "  alems CLI ready. Use 'alems dev pull' instead of 'git pull'"
-# Add alems shell function to ~/.bashrc once — works for any number of checkouts
-# The function walks up from current directory to find the project root
-SHELL_RC="${HOME}/.bashrc"
-[ "$(uname -s)" = "Darwin" ] && SHELL_RC="${HOME}/.zshrc"
-if ! grep -q "function alems" "${SHELL_RC}" 2>/dev/null; then
-    cat >> "${SHELL_RC}" << 'RCEOF'
-# A-LEMS CLI — auto-discovers project root from current directory
-function alems() {
-    local scripts="$(pwd)/scripts/alems"
-    local dir="$(pwd)"
-    while [ "$dir" != "/" ] && [ ! -f "$scripts" ]; do
-        dir="$(dirname "$dir")"
-        scripts="$dir/scripts/alems"
-    done
-    if [ -f "$scripts" ]; then
-        bash "$scripts" "$@"
-    else
-        echo "Not inside an A-LEMS project"
-    fi
-}
-RCEOF
-    echo "  ${SHELL_RC} updated with alems shell function"
-fi
+# 46.23: no shell function. ~/.local/bin/alems links to scripts/alems, which finds
+# its engine from its own real path, so alems works from any folder and sandbox.
+bash "${PROJECT_ROOT}/scripts/tools/shell_fix.sh" || echo "  WARNING: shell setup failed; run: alems dev shell-fix"
 
 # ── Verification ─────────────────────────────────────────────────────
 echo ""

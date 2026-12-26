@@ -32,7 +32,9 @@ while [ $# -gt 0 ]; do
 done
 
 # ── Resolve project root and activate venv ───────────────────────────
-ALEMS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/.."
+# 46.23: follow links (~/.local/bin/alems), so the engine is found from any folder.
+_alems_self="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "${BASH_SOURCE[0]}")"
+ALEMS_ROOT="$(cd "$(dirname "${_alems_self}")/.." && pwd)"
 export ALEMS_CALLER_DIR="$(pwd)"
 # Always re-derive store from cwd. Never inherit from shell env.
 unset ALEMS_STORE ALEMS_SANDBOX ALEMS_PROJECT
@@ -294,6 +296,11 @@ SQLiteAdapter({'path': '${DB_PATH}'}).create_tables()
                     fi
                 done
                 echo ""
+                ;;
+
+            shell-fix)
+                # 46.23: remove the old ~/.bashrc alems function, link ~/.local/bin/alems.
+                bash "${ALEMS_ROOT}/scripts/tools/shell_fix.sh"
                 ;;
 
             detect)
