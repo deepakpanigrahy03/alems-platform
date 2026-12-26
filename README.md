@@ -77,13 +77,22 @@ IndicF5 voice clone, Faster Whisper STT.
 ```bash
 git clone https://github.com/deepakpanigrahy03/alems-platform.git
 cd alems-platform
-bash scripts/install.sh
-source ~/.bashrc
+bash scripts/install.sh            # or: bash scripts/install.sh --no-sudo
 alems dev status
 ```
 
 The installer detects your platform automatically and asks two questions:
 environment (dev or prod) and data root path.
+
+- **No root?** `bash scripts/install.sh --no-sudo` runs every user step and skips
+  every root step. The skipped commands are printed at the end for an admin
+  (shared machines, HPRC clusters).
+- **`alems` works from any folder**, inside the engine or any sandbox: the installer
+  links `~/.local/bin/alems` to `scripts/alems`. No shell function is needed.
+- **New hardware or driver** (for example a new hwmon module): run `alems dev detect`,
+  then recreate sandboxes made before it.
+- **Check a machine:** `alems dev sync` ends with the doctor; every problem it finds
+  comes with a one line fix.
 
 ---
 

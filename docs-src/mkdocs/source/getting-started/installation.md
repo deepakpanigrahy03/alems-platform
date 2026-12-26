@@ -152,6 +152,59 @@ experiment run automatically. Modeled platforms skip this step.
 
 ---
 
+## Install Without Root (`--no-sudo`)
+
+```bash
+bash scripts/install.sh --no-sudo      # or: ALEMS_NO_SUDO=1 bash scripts/install.sh
+alems dev install --no-sudo            # same, through the CLI
+```
+
+Every user step runs: venv, Python packages, `alems-sdk`, the engine, plugins, the
+store, migrations and detection. Every step that needs root is skipped and recorded.
+The installer ends with the list an admin can run later, for example the
+`/usr/local/bin/alems` link, permission rules or the DCGM service.
+
+On NVIDIA Grace (GB10) a DCGM problem stops a normal install. With `--no-sudo` it is
+a warning and goes on the admin list, because only an admin can fix it; GPU energy
+then comes from SPBM until DCGM is fixed.
+
+## GPU Telemetry Checks (NVIDIA Grace)
+
+The prerequisite step checks more than "is `dcgmi` installed":
+
+| Check | Fails when | Fix shown |
+|---|---|---|
+| DCGM version | DCGM older than 4 with CUDA 13 or newer | install `datacenter-gpu-manager-4-cuda<CUDA major>` |
+| host engine | `nv-hostengine` not running | `sudo systemctl restart nvidia-dcgm`, and where its log is |
+| GPU visible | `dcgmi discovery -l` shows `<<<NULL>>>` | reboot (the GPU needs a reset) |
+
+Detection (`alems dev detect`, install step 11c) records GPU energy as supported only
+after a real energy reading. A backend that connects but reads nothing is recorded
+as "no energy", with the reason.
+
+## The `alems` Command
+
+`~/.local/bin/alems` links to `scripts/alems`, which finds its engine from its own
+real path and the sandbox by walking up to `alems-sandbox.yaml`. Older installs added
+an `alems()` function to `~/.bashrc`; it hid the real command and failed inside
+sandboxes ("Not inside an A-LEMS project"). The installer removes it (with a backup),
+and the doctor warns if one is left:
+
+```bash
+bash scripts/tools/shell_fix.sh   # then open a new terminal
+```
+
+## After New Hardware or Drivers
+
+```bash
+alems dev detect
+```
+
+Reruns the installer's detection steps without root: hardware, verification, thermal
+sensors (about 60 s), environment, loading into the store, GPU. It ends with
+`energy_measurement` (`direct` or `modeled`). Sandboxes made before it keep their old
+record; recreate them.
+
 ## Supported Platforms
 
 | Platform | Hardware | Energy | Compute |

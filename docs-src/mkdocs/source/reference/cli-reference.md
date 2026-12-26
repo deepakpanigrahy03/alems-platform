@@ -60,6 +60,32 @@ alems dev install
 
 ---
 
+### alems dev install --no-sudo
+
+Runs the installer without root; root steps are skipped and listed for an admin at
+the end. See Installation.
+
+### alems dev detect
+
+```bash
+alems dev detect
+```
+
+Reruns hardware detection, verification, thermal sensor discovery, environment, store
+loading and GPU detection, without root. Ends with `energy_measurement`. Use after new
+hardware, a new driver or a new hwmon module, then recreate older sandboxes.
+
+### Doctor checks (alems dev sync, alems sandbox doctor)
+
+Besides venv, data root, store, migrations and plugins, the doctor checks:
+
+| Check | WARN when |
+|---|---|
+| shell function | an old `alems()` function is in `~/.bashrc` or `~/.zshrc` |
+| data root agreement | `.alems-env` and `~/.alemsrc` name different data roots, or a path has a double slash |
+| detection fresh | `hw_config.json` says modeled while a direct reader (SPBM, RAPL) exists |
+| GPU energy | a GPU backend is present but gives no real energy reading (reason and fix shown) |
+
 ## Experiment Commands
 
 ### alems run

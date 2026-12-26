@@ -131,6 +131,38 @@ mokutil --sb-state
 
 ---
 
+## Setup and GPU Problems
+
+### "Not inside an A-LEMS project" inside a sandbox
+
+An old `alems()` shell function in `~/.bashrc` hides the real command. Run
+`bash scripts/tools/shell_fix.sh` from the engine, then open a new terminal. The
+doctor reports this as "old alems shell function".
+
+### Sandbox says energy is modeled on a machine with SPBM or RAPL
+
+Detection ran before the energy reader existed (for example before a hwmon module
+was loaded). Run `alems dev detect`, check it ends with `energy_measurement: direct`,
+then recreate the sandbox.
+
+### "no valid dcgm reading ... coverage will be NULL"
+
+DCGM gives no GPU energy. The warning appears once per process and names the reason:
+
+| Reason | Fix |
+|---|---|
+| GPU requires reset (NVML error 16) | reboot; an integrated GPU cannot be reset alone |
+| DCGM host engine not running | `sudo systemctl restart nvidia-dcgm`; reason in `/var/log/nv-hostengine.log` |
+| DCGM 3.x too old for CUDA 13 | `sudo apt remove -y datacenter-gpu-manager`, install `datacenter-gpu-manager-4-cuda13`, restart the service |
+
+After a fix: `dcgmi discovery -l` shows the GPU name, and
+`dcgmi dmon -e 155,156 -c 3` shows real watts and a rising energy counter.
+
+### Data root differs between `.alems-env` and `~/.alemsrc`
+
+The shell uses `~/.alemsrc`. Set the same `ALEMS_DATA_ROOT` in both, with single
+slashes in paths. The doctor reports both cases.
+
 ## Database Problems
 
 ### Database locked
@@ -169,6 +201,17 @@ mount | grep alems
 ```
 
 ---
+
+### Sync reports duplicate rows moved to quarantine
+
+An old store held rows written twice before the natural key indexes existed. Sync
+keeps the first row of each key, moves every extra copy into
+`quarantine_duplicates` (table, key and the full row as JSON) and builds the index.
+Nothing is lost:
+
+```bash
+sqlite3 -header <store> "SELECT table_name, key_json, moved_at_ns FROM quarantine_duplicates;"
+```
 
 ## Provider Problems
 
