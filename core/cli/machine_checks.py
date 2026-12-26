@@ -167,6 +167,9 @@ def run_all(store: Optional[str] = None, sandbox: Optional[Path] = None,
     checks += check_migrations(store and str(store))
     checks += [check_plugins(), check_engine_env()]
     checks += check_config_drift(sandbox)
+    # 46.22c: setup checks (old shell function, data root agreement, stale detection)
+    from core.cli import setup_checks
+    checks += setup_checks.all_checks()
     for level, message, fix in checks:
         print("%-5s %s" % (level + ":", message))
         if fix and level != "OK":
