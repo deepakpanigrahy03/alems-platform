@@ -298,11 +298,6 @@ SQLiteAdapter({'path': '${DB_PATH}'}).create_tables()
                 echo ""
                 ;;
 
-            shell-fix)
-                # 46.23: remove the old ~/.bashrc alems function, link ~/.local/bin/alems.
-                bash "${ALEMS_ROOT}/scripts/tools/shell_fix.sh"
-                ;;
-
             detect)
                 # 46.22: rerun the installer's detection steps (4, 4c, 4d, 10, 10b, 11c). No sudo.
                 # Run after new hardware or drivers (for example a new hwmon module).

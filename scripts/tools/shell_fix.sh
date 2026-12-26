@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# alems dev shell-fix (46.23)
+# shell_fix.sh (46.22b; run by install.sh, named by alems doctor)
 # A-LEMS needs no shell function. scripts/alems finds its engine from its own
 # real path, so one link on PATH makes alems work from any folder or sandbox.
 #   1. removes the old "function alems()" block from ~/.bashrc and ~/.zshrc (backup first)
