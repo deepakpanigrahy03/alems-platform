@@ -253,7 +253,7 @@ def score(ax, rule, text, bench=None):
     return p, how
 
 
-def apply_rows(con, rows, criterion, assessed_by, reassess):
+def apply_rows(con, rows, criterion, assessed_by, reassess, on_quality=None):
     """Write the scored pass of each planned row to its winning attempt and assess the goal; one commit."""
     from core.attribution.success_assessment import assess_success
     for r in rows:
@@ -270,5 +270,7 @@ def apply_rows(con, rows, criterion, assessed_by, reassess):
                          o["verifier_version"], o["verifier_evidence"], r["attempt_id"]))
             # the judgment row goes through the output_quality extension, like live and back scoring
             from core.attribution.verifiers import persist_quality
-            persist_quality(con, r)
+            qid = persist_quality(con, r)
+            if on_quality and qid:              # 46.24: added row recorded for undo
+                on_quality(qid, r["attempt_id"])
     con.commit()
