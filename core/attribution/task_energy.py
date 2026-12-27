@@ -142,13 +142,14 @@ def _copy_to_attempts(conn, goal_id):
     """Each attempt of the goal takes its run's task energy (final values, after attribution and parts)."""
     # Copying from runs, never from the in memory result, is what keeps attempts in step with recomputes
     # (law G5); an attempt whose run is not stored keeps its old values rather than becoming NULL.
+    # 46.18d: an UPDATE on goal_attempt can only name goal_attempt; reads use v_goal_attempt.
     conn.execute(
         """UPDATE goal_attempt SET
-             task_energy_uj  = (SELECT r.pkg_energy_uj     FROM runs r WHERE r.run_id = v_goal_attempt.run_id),
-             task_dynamic_uj = (SELECT r.dynamic_energy_uj FROM runs r WHERE r.run_id = v_goal_attempt.run_id),
-             wall_energy_uj  = (SELECT r.wall_energy_uj    FROM runs r WHERE r.run_id = v_goal_attempt.run_id),
-             wall_dynamic_uj = (SELECT r.wall_dynamic_uj   FROM runs r WHERE r.run_id = v_goal_attempt.run_id)
-           WHERE goal_id = ? AND run_id > 0 AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = v_goal_attempt.run_id)""",
+             task_energy_uj  = (SELECT r.pkg_energy_uj     FROM runs r WHERE r.run_id = goal_attempt.run_id),
+             task_dynamic_uj = (SELECT r.dynamic_energy_uj FROM runs r WHERE r.run_id = goal_attempt.run_id),
+             wall_energy_uj  = (SELECT r.wall_energy_uj    FROM runs r WHERE r.run_id = goal_attempt.run_id),
+             wall_dynamic_uj = (SELECT r.wall_dynamic_uj   FROM runs r WHERE r.run_id = goal_attempt.run_id)
+           WHERE goal_id = ? AND run_id > 0 AND EXISTS (SELECT 1 FROM runs r WHERE r.run_id = goal_attempt.run_id)""",
         (goal_id,))
 
 
