@@ -207,7 +207,7 @@ def verify(con, g: Dict[str, Any], rule: Dict[str, Any], fixtures_path: Optional
     calls = _calls(con, run_id)
     frozen = frozen_version(fixtures_path)
     fvs = sorted({c["fv"] for c in calls if c["fv"]})
-    if frozen is None or not calls or fvs != [frozen]:
+    if frozen is None or (calls and fvs != [frozen]):   # 46.28: C, no calls is judged by the rule
         return outcome(completed, None, vfail=1, how="pre_snapshot", fixture_versions=fvs, frozen=frozen)
     r = con.execute(SQL_LAST, (run_id,)).fetchone()
     answer = r[0] if r else ""

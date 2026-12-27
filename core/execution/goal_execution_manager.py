@@ -145,6 +145,8 @@ def _execute_goal_impl(
     task_name   = task.get("name", task_id)
     task_meta   = task.get("meta", {}) or {}
     task_prompt = task.get("prompt", "")
+    from core.execution.task_question import ensure_question   # 46.28: B
+    task = ensure_question(task)
     is_cloud    = not executor.config.get("is_local", False)
 
     # One goal_execution row covers all retry attempts on this workflow side.
@@ -756,6 +758,7 @@ def execute_goal(
             writer=writer, quality_enabled=quality_enabled, _state=state,
         )
     except BaseException:
+        logger.exception("execute_goal: goal=%s raised", state.get("goal_id"))   # 46.28: A
         pending = [m for m in state["measured"]
                    if m["run_id"] is None and not m.get("failed")]
         if pending and state["conn"] is not None:
@@ -769,10 +772,16 @@ def execute_goal(
         # failed with the attempts already measured; never mask the original error.
         if state["conn"] is not None and state["goal_id"] is not None:
             try:
-                goal_tracker.finish_goal(
-                    conn=state["conn"], goal_id=state["goal_id"], success=False,
-                    winning_run_id=None, total_attempts=len(state["measured"]),
-                )
+                _st = state["conn"].execute(
+                    "SELECT status FROM goal_execution WHERE goal_id = ?", (state["goal_id"],)).fetchone()
+                if _st is None or _st[0] == "running":   # 46.28: A, a finished goal is never closed again
+                    goal_tracker.finish_goal(
+                        conn=state["conn"], goal_id=state["goal_id"], success=False,
+                        winning_run_id=None, total_attempts=len(state["measured"]),
+                    )
+                else:
+                    logger.error("execute_goal: goal=%s already %s; its outcome is kept",
+                                 state["goal_id"], _st[0])
             except Exception as gerr:
                 logger.error("execute_goal: closing goal on exception path failed: %s", gerr)
         raise
