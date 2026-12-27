@@ -46,6 +46,8 @@ def _args(argv):
     p.add_argument("--backup", help="row backup file (default: rescore_backup_<time>.db next to the store)")
     p.add_argument("--backup-full", help="also copy the whole store first (slow on a big store; never while runs write)")
     p.add_argument("--undo", help="row backup file of an earlier --apply: put those rows back (dry run unless --apply)")
+    p.add_argument("--goal-from", type=int, help="first goal_id to rescore (default: all)")
+    p.add_argument("--goal-to", type=int, help="last goal_id to rescore, included (default: all)")
     p.add_argument("--judge", choices=["primary", "second"], help="judge model verdicts for goals without a rule")
     p.add_argument("--judge-config", help="judge config (default config/rescore_judge.yaml)")
     p.add_argument("--sample", type=float, default=0.10, help="second judge: fraction per task category")
@@ -92,11 +94,14 @@ def _score_goal(con, g, rules, ax, bench):
     return p, how, text
 
 
-def _plan(con, rules, ax, bench, criterion, reassess):
+def _plan(con, rules, ax, bench, criterion, reassess, goal_from=None, goal_to=None):
     """Per goal: the scored pass and the success value before and after (nothing written)."""
     from core.attribution.success_assessment import criterion_value
     rows = []
     for g in (dict(zip([d[0] for d in cur.description], r)) for cur in [con.execute(SQL_GOALS)] for r in cur):
+        if (goal_from is not None and g["goal_id"] < goal_from) or \
+                (goal_to is not None and g["goal_id"] > goal_to):   # 46.26 goal range
+            continue
         p, how, text = _score_goal(con, g, rules, ax, bench)
         keep = g["pass_fail"] is not None and not reassess
         pf = g["pass_fail"] if keep or p is None else p
@@ -142,7 +147,9 @@ def handle_rescore(argv):
     ax, ver = rs.load_scorer(str(ENGINE_ROOT))
     bench = rs.Benchmarks(a.benchmark_cache) if a.benchmark_cache else None
     con = sqlite3.connect("file:%s?mode=ro" % store, uri=True)
-    rows = _plan(con, rules, ax, bench, criterion, a.reassess)
+    rows = _plan(con, rules, ax, bench, criterion, a.reassess, a.goal_from, a.goal_to)
+    if a.goal_from is not None or a.goal_to is not None:
+        print("goal range %s to %s: %d goals" % (a.goal_from, a.goal_to, len(rows)))
     print("store %s" % store)
     _report(rows, criterion, ver)
     if a.audit:
