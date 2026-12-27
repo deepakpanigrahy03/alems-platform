@@ -18,7 +18,12 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 # Local cache dir — avoids re-download across experiment nights
-BENCHMARK_CACHE_DIR = "data/benchmarks"
+# 46.28b: absolute, so goals run from a sandbox find the cache. The relative path made the loader
+# fail offline there: linear t1 goals crashed, agentic t1 goals ran with "Task: None".
+import os as _os
+from pathlib import Path as _Path
+BENCHMARK_CACHE_DIR = (_os.environ.get("ALEMS_BENCHMARK_CACHE")
+                       or str(_Path(__file__).resolve().parents[2] / "data" / "benchmarks"))
 
 # Registry of supported datasets — extend here, never in callers
 SUPPORTED_BENCHMARKS = {
