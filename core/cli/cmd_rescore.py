@@ -29,7 +29,8 @@ ENGINE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RULES = ENGINE_ROOT / "config" / "rescore_rules.json"
 SQL_GOALS = ("SELECT e.goal_id, e.task_id, e.workflow_type, e.winning_run_id, e.success_assessed, "
              "e.success_criterion, a.attempt_id, a.pass_fail, "
-             "(SELECT COUNT(DISTINCT g2.goal_id) FROM v_goal_attempt g2 WHERE g2.run_id = e.winning_run_id) shared "
+             "(SELECT COUNT(DISTINCT g2.goal_id) FROM v_goal_attempt g2 WHERE g2.run_id = e.winning_run_id) shared, "
+             "(SELECT COUNT(*) FROM goal_attempt x JOIN runs rr ON rr.run_id = x.run_id WHERE x.goal_id = e.goal_id) n_runs "
              "FROM goal_execution e LEFT JOIN v_goal_attempt a ON a.goal_id = e.goal_id AND a.is_winning = 1 "
              "ORDER BY e.goal_id")
 
@@ -66,8 +67,18 @@ def _store(path):
     return str(resolve_store())
 
 
+# 46.27: goals that cannot be judged get no verdict, never success 0 (Deepak, 2026-12-27)
+NO_VERDICT = ("no_run", "no_question", "candidate_crash")
+SQL_NO_QUESTION = ("SELECT 1 FROM goal_attempt x JOIN llm_interactions li ON li.run_id = x.run_id "
+                   "WHERE x.goal_id = ? AND li.prompt LIKE '%Task: None%' LIMIT 1")
+
+
 def _score_goal(con, g, rules, ax, bench):
     """(pass 1, 0 or None, how, answer text) of one goal from its winning run."""
+    if not g.get("n_runs"):                        # 46.27: nothing was measured
+        return None, "no_run", None
+    if con.execute(SQL_NO_QUESTION, (g["goal_id"],)).fetchone():   # 46.27: question never sent
+        return None, "no_question", None
     from core.attribution import rescore as rs
     # 46.18b: verifier rule types produce the four outcome fields, kept on the goal for apply
     _rule = rs.rule_for(g["task_id"] or "", rules)
@@ -106,6 +117,9 @@ def _plan(con, rules, ax, bench, criterion, reassess, goal_from=None, goal_to=No
         keep = g["pass_fail"] is not None and not reassess
         pf = g["pass_fail"] if keep or p is None else p
         after = criterion_value(criterion, g["winning_run_id"] is not None, pf, None if pf is None else float(pf))
+        if (how or "").split(":")[0] in NO_VERDICT:  # 46.27: no verdict, nothing written
+            p, after = None, None
+            g["_outcome"], g["no_verdict"] = None, True
         before = g["success_assessed"] if g["success_criterion"] == criterion else None
         rows.append(dict(g, new_pass=p, how=how, text=text, write_pass=(p is not None and not keep),
                          before=before, after=after if (before is None or reassess) else before))

@@ -14,6 +14,8 @@ def main():
       winning_run_id INTEGER, success_assessed INTEGER, success_criterion TEXT);
     CREATE TABLE v_goal_attempt (goal_id INTEGER, attempt_id INTEGER, run_id INTEGER,
       pass_fail INTEGER, is_winning INTEGER);
+    CREATE TABLE goal_attempt (attempt_id INTEGER, goal_id INTEGER, run_id INTEGER);
+    CREATE TABLE runs (run_id INTEGER PRIMARY KEY);
     """)
     for g in range(1, 11):
         con.execute("INSERT INTO goal_execution VALUES (?, 't', 'linear', ?, NULL, NULL)", (g, 100 + g))
