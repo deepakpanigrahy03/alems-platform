@@ -257,6 +257,8 @@ def apply_rows(con, rows, criterion, assessed_by, reassess, on_quality=None):
     """Write the scored pass of each planned row to its winning attempt and assess the goal; one commit."""
     from core.attribution.success_assessment import assess_success
     for r in rows:
+        if r.get("no_verdict"):                 # 46.27: no verdict stored
+            continue
         if r["write_pass"] and r["attempt_id"] is not None:
             con.execute("UPDATE goal_attempt SET pass_fail = ?, normalized_score = ? WHERE attempt_id = ?",
                         (r["new_pass"], float(r["new_pass"]), r["attempt_id"]))
