@@ -92,7 +92,27 @@ def samples(conn, session_id, run_ids=()):
     rows = conn.execute("SELECT timestamp_ns, temp_celsius, catalog_id, coalesce(quality_flag, 'VALID') = 'VALID' "
                         "FROM te_sensor_samples WHERE session_id = ? AND catalog_id IN (%s) ORDER BY timestamp_ns"
                         % ",".join("?" * len(ids)), (session_id,) + tuple(ids)).fetchall()
+    inrun = _run_die(conn, ids, run_ids)
+    if inrun:      # the session recorder hands over to the run recorder during model runs (B25)
+        merged = sorted(rows + inrun, key=lambda r: r[0])
+        return merged, "die sensors (te_sensor_samples %d + in run %d, %d probes from the sensor catalog)" % (
+            len(rows), len(inrun), len(ids))
     return rows, "die sensors (te_sensor_samples, %d probes from the sensor catalog)" % len(ids)
+
+
+def _run_die(conn, ids, run_ids):
+    """In run die readings of the session's runs: thermal_samples.sensors_json through te_v_sensor_timeline.
+
+    A run row without a quality word counts as VALID when it has a value (the rule of analysis/series.py)."""
+    if not ids or not run_ids:
+        return []
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'te_v_sensor_timeline'").fetchone() is None:
+        return []
+    return conn.execute(
+        "SELECT timestamp_ns, temp_celsius, catalog_id, coalesce(quality_flag, CASE WHEN temp_celsius IS NOT NULL "
+        "THEN 'VALID' END) = 'VALID' FROM te_v_sensor_timeline WHERE source_phase = 'run' AND run_id IN (%s) "
+        "AND catalog_id IN (%s) ORDER BY timestamp_ns" % (",".join("?" * len(run_ids)), ",".join("?" * len(ids))),
+        tuple(run_ids) + tuple(ids)).fetchall()
 
 
 COVERAGE_FLOOR = 0.9      # HeatSpan law A7: below it a window's thermal values are unreliable
