@@ -29,7 +29,21 @@ def session_of_run(conn, run_id):
     """Thermal session whose workload window holds the run's t0, or None."""
     r = conn.execute("SELECT s.session_id FROM te_session s WHERE (SELECT min(mark_wall_ns) FROM run_boundary_reads "
                      "WHERE run_id = ? AND mark = 't0') BETWEEN s.workload_start_ns AND s.workload_end_ns", (run_id,)).fetchone()
-    return r[0] if r else None
+    if r:
+        return r[0]
+    # aborted sessions have no stored workload window: the latest aborted session started before t0 that bounds it (B26)
+    t0 = conn.execute("SELECT min(mark_wall_ns) FROM run_boundary_reads WHERE run_id = ? AND mark = 't0'", (run_id,)).fetchone()[0]
+    if t0 is None:
+        return None
+    a = conn.execute("SELECT session_id FROM te_session WHERE end_ns IS NULL AND start_ns <= ? ORDER BY start_ns DESC LIMIT 1",
+                     (t0,)).fetchone()
+    if not a:
+        return None
+    try:
+        b = session_bounds(conn, a[0])
+    except ValueError:
+        return None
+    return a[0] if b[2] is not None and b[2] <= t0 <= b[1] else None
 
 
 def session_of_goal(conn, goal_id):
@@ -49,12 +63,36 @@ def baseline_c(conn, session_id):
     return None, "no loaded idle temperature stored for this session (te_idle_window has no temperature channel)"
 
 
-def _session(conn, session_id):
+def session_bounds(conn, session_id):
+    """(start_ns, end_ns, workload_start_ns, workload_end_ns, bounded) of a thermal session.
+
+    A closed session returns its stored values. An aborted session (no end, no workload window) is bounded by its own
+    recording: end = the earlier of the next session's start and its last recorded sample; workload = its first run
+    start (t0 inside that span) to the end. Nothing is written; bounded is True for such a session (B26)."""
     r = conn.execute("SELECT start_ns, end_ns, workload_start_ns, workload_end_ns FROM te_session WHERE session_id = ?",
                      (session_id,)).fetchone()
-    if not r or r[0] is None or r[1] is None:
-        raise ValueError("thermal session %s has no start or end (open session?)" % session_id)
-    return r
+    if not r or r[0] is None:
+        raise ValueError("thermal session %s has no start" % session_id)
+    if r[1] is not None:
+        return tuple(r) + (False,)
+    s0 = r[0]
+    nxt = conn.execute("SELECT min(start_ns) FROM te_session WHERE start_ns > ?", (s0,)).fetchone()[0]
+    last = None
+    for tab in ("te_thermal_samples", "te_sensor_samples"):
+        if _has_table(conn, tab):
+            x = conn.execute("SELECT max(timestamp_ns) FROM %s WHERE session_id = ?" % tab, (session_id,)).fetchone()[0]
+            last = x if last is None or (x is not None and x > last) else last
+    ends = [x for x in (nxt, last) if x is not None]
+    if not ends:
+        raise ValueError("thermal session %s is aborted and has no recorded sample to bound it" % session_id)
+    s1 = min(ends)
+    w0 = conn.execute("SELECT min(mark_wall_ns) FROM run_boundary_reads WHERE mark = 't0' AND mark_wall_ns BETWEEN ? AND ?",
+                      (s0, s1)).fetchone()[0] if _has_table(conn, "run_boundary_reads") else None
+    return (s0, s1, w0 if w0 is not None else r[2], s1 if w0 is not None else r[3], True)
+
+
+def _session(conn, session_id):
+    return session_bounds(conn, session_id)[:4]
 
 
 DIE_SENSORS_SQL = (
@@ -425,6 +463,8 @@ def account(conn, session_id, run_ids, view="goal"):
     energy = goal_energy(conn, [w.id.split(":", 1)[1] for w in ws if w.kind == "goal"])   # raw fields for the leaderboard
     run_span = run_spans(conn, run_ids, s0)        # model runs; goal minus runs = harness waits (guard rest_wait)
     notes.insert(0, "temperature source: " + source)
+    if session_bounds(conn, session_id)[4]:
+        notes.insert(0, "aborted session, bounded by its recording (end: next session start or last sample; workload from its first run)")
     session = (0.0, (s1 - s0) / 1e9)
     acc = heatspan.account(trace, ws, session=session, view=VIEWS[view])
     pairs = zv(trace, ws, session, VIEWS[view], base if base is not None else BASELINE_FREE_T1_C)

@@ -48,7 +48,18 @@ def runs_of_session(conn, session_id):
     """Run ids whose t0 lies in the workload window of this thermal session."""
     q = ("SELECT DISTINCT b.run_id FROM te_session s JOIN run_boundary_reads b ON b.mark = 't0' "
          "AND b.mark_wall_ns BETWEEN s.workload_start_ns AND s.workload_end_ns WHERE s.session_id = ? ORDER BY 1")
-    return [r[0] for r in conn.execute(q, (session_id,))]
+    ids = [r[0] for r in conn.execute(q, (session_id,))]
+    if ids:
+        return ids
+    from core.validation import thermal_account as ta    # aborted session: the window bounded by its recording (B26)
+    try:
+        _, _, w0, w1, bounded = ta.session_bounds(conn, session_id)
+    except ValueError:
+        return []
+    if not bounded or w0 is None:
+        return []
+    return [r[0] for r in conn.execute("SELECT DISTINCT run_id FROM run_boundary_reads WHERE mark = 't0' AND mark_wall_ns "
+                                       "BETWEEN ? AND ? ORDER BY 1", (w0, w1))]
 
 
 def runs_of_goal(conn, goal_id):
