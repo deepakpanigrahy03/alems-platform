@@ -440,7 +440,25 @@ SIGNATURE = (   # (label, getter, format); the 12 entry signature of the leaderb
 SPOKES = (   # radar spokes: (label, key); values from HeatSpan WindowValues, largest swing from HeatSpan rainflow
     ("start", "start_c"), ("peak", "peak_c"), ("rise", "rise_c"), ("heating rate", "heat_rate_c_s"),
     ("above 85", "above_85_s"), ("above 92", "above_92_s"), ("exposure TEG", "teg"), ("cycling TCG", "tcg"),
-    ("largest swing", "swing_c"), ("attempts", "attempts"), ("recovery fall", "recovery_fall_c"))
+    ("largest swing", "swing_c"), ("attempts", "attempts"), ("recovery fall", "recovery_fall_c"),
+    ("recovery exp.", "recovery_exp"))
+
+
+def _recovery_s():
+    """HeatSpan's recovery window in seconds, from its own parameter defaults (B27)."""
+    from heatspan import params as hp
+    return next(v.recovery_s for v in vars(hp).values() if isinstance(v, type) and isinstance(getattr(v, "recovery_s", None), (int, float)))
+
+
+def _recovery_exp(tr, end):
+    """Exposure over (end, end + recovery_s], from HeatSpan's account of one 'other' window; None when unobserved (B27)."""
+    import heatspan
+    t0, t1 = float(tr.t[0]), float(tr.t[-1])
+    hi = min(end + _recovery_s(), t1)
+    if hi <= end:
+        return None
+    acc = heatspan.account(tr, [heatspan.Window("rec", float(end), float(hi), "other")], session=(t0, t1), view=("other",))
+    return next((w.exposure for w in acc.windows if w.id == "rec"), None)
 
 
 def _spoke_values(v, w, tr):
@@ -450,7 +468,8 @@ def _spoke_values(v, w, tr):
     return {"start_c": v.start_c, "peak_c": v.peak_c, "rise_c": v.rise_c, "heat_rate_c_s": v.heat_rate_c_s,
             "above_85_s": v.above_s.get("85"), "above_92_s": v.above_s.get("92"), "teg": v.exposure,
             "tcg": v.cycling_isolated, "swing_c": max((c.range_c for c in cyc), default=None),
-            "attempts": (w.attrs or {}).get("attempts"), "recovery_fall_c": v.recovery_fall_c}
+            "attempts": (w.attrs or {}).get("attempts"), "recovery_fall_c": v.recovery_fall_c,
+            "recovery_exp": _recovery_exp(tr, w.end)}
 
 
 def population(acc, info, session):
