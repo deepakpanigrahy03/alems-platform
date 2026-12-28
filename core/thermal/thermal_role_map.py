@@ -103,6 +103,9 @@ def resolve_thermal_role(zone_type: str) -> str:
 # aggregate_run_stats uses this to select the right zones for package_temp_celsius.
 CPU_THERMAL_ROLES_PRIORITY = ("CPU_PACKAGE", "SOC", "CPU_DIE")
 
+# Roles that are never a chip temperature, on any platform. thermal_laws.yaml lists the same roles in its SQL.
+NOT_CHIP_ROLES = ("WIFI", "STORAGE", "BOARD", "AMBIENT")
+
 # Roles excluded from paper-reported temperatures (unreliable or non-CPU).
 EXCLUDED_FROM_ANALYSIS = {"DPTF_AGGREGATE", "DPTF_SENSOR", "WIFI", "AMBIENT",
                            "BOARD", "DIODE", "OTHER"}
