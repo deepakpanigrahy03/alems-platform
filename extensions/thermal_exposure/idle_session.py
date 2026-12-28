@@ -122,6 +122,10 @@ class IdleSession:
     def prepare(self) -> None:
         """Resolve names, previous recording and energy mapping. Never raises."""
         try:
+            self._snapshot_catalog()     # first and on its own: the accounting cannot work without it
+        except Exception as exc:
+            logger.warning("sensor catalog not saved for this recording: %s", exc)
+        try:
             self._resolve_names()
             self._find_previous()
             self._map_energy()
@@ -131,7 +135,6 @@ class IdleSession:
                 self.baseline_id = self._latest_baseline()
             self._own = gu.own_pids(self.server.get("process_names") or [],
                                     self.server.get("pids") or [])
-            self._snapshot_catalog()
         except Exception as exc:
             logger.warning("idle session prepare failed (checks will be unknown): %s", exc)
         self.rec._spawn(self._gpu_loop, None, "rec-gpu-users")
@@ -236,9 +239,21 @@ class IdleSession:
                            "ORDER BY timestamp DESC LIMIT 1")
         return str(rows[0]["baseline_id"]) if rows else None
 
+    def _live_catalog_row(self) -> Optional[tuple]:
+        """The platform reader's own sensor list as a catalog row, when the install file has none."""
+        from datetime import datetime, timezone
+        live = getattr(self.rec, "live_catalog", None)      # set by the platform; none in unit tests
+        got = live() if callable(live) else None
+        if not got:
+            return None
+        sha, version, descs = got
+        logger.warning("hw_config.json has no sensor list; saving the live reader's own list (%d entries). For step "
+                       "sizes and update rates run: python scripts/detect_thermal.py", len(descs))
+        return (sha, version, json.dumps(descs, sort_keys=True), datetime.now(timezone.utc).isoformat())
+
     def _snapshot_catalog(self) -> None:
         """Keep an immutable copy of the catalog this recording reads against."""
-        row = _catalog_snapshot_row()
+        row = _catalog_snapshot_row() or self._live_catalog_row()
         if row is not None:
             self.rec._write_rows("INSERT OR IGNORE INTO te_sensor_catalog (catalog_sha256, "
                                  "schema_version, catalog_json, first_seen_utc) VALUES (?, ?, ?, ?)",
