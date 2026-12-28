@@ -96,9 +96,9 @@ def _session(conn, session_id):
 
 
 DIE_SENSORS_SQL = (
-    # die probes named by the recorder's own sensor catalog (kind sensor, scope die); no sensor names in code
+    # die probes named by the recorder's own sensor catalog (kind sensor, scope die, or package on AMD k10temp)
     "SELECT DISTINCT json_extract(e.value, '$.id') FROM te_sensor_catalog c, json_each(c.catalog_json) e "
-    "WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') = 'die'")
+    "WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') IN ('die', 'package')")
 
 
 def die_sensors(conn):

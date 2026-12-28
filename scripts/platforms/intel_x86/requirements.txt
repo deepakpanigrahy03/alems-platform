@@ -1,4 +1,4 @@
 # No platform-specific pip deps beyond core requirements.txt
 # heatguard thermal watchdog (A-LEMS safety guard source) and its platform profile, PyPI 1.0.0
 heatguard==1.0.0
-heatguard-x86==1.0.0
+heatguard-x86==1.1.0

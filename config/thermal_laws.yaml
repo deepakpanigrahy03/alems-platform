@@ -9,7 +9,7 @@
 # Ids are plain English names (spec_id keeps the spec's short id). Ids are permanent, never renumbered or reused; a retired law keeps its id with retired: true.
 # Time base: te_* timestamp_ns and run_boundary_reads mark_wall_ns are both wall clock ns (checked by the 46.19
 # installer dry run against the store).
-version: thermal_laws_v1.9
+version: thermal_laws_v1.10
 
 levels:
   stop_c:
@@ -107,10 +107,14 @@ baselines:
     not_used: "E0 2026-12-21 (sandbox e0-baseline-m4), 25th percentile 44.66 C: cooldowns hit 600 s, windows still cooling; sessions 1, 5, 7 at 65.4, 71.5, 66.9 C with rising windows, cause outside what A-LEMS records on macOS"
     platform_gap: "macOS process and power capture during idle windows (after the paper)"
     source: "paper3-m4 pre windows, 25th percentile (master, 2026-12-21)"
+  - machine: x86-amd
+    era: all
+    value_c: null
+    source: "not measured yet: 25th percentile of the paper store pre window idle, after the runs"
   - machine: generic
     era: all
     value_c: null
-    source: "no heatguard profile (AMD and others); no AMD store on the GN100"
+    source: "no heatguard profile for this machine"
 
 prefix: |
   rs AS MATERIALIZED (
@@ -289,15 +293,15 @@ laws:
                (SELECT max(x.temp_celsius) FROM te_sensor_samples x            -- no thermal zones: die probes
                  WHERE x.session_id = rss.session_id AND coalesce(x.quality_flag, 'VALID') = 'VALID'
                    AND x.catalog_id IN (SELECT DISTINCT json_extract(e.value, '$.id') FROM te_sensor_catalog c, json_each(c.catalog_json) e
-                                  WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') = 'die')
+                                  WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') IN ('die', 'package'))
                    AND x.timestamp_ns BETWEEN (SELECT max(d.timestamp_ns) FROM te_sensor_samples d WHERE d.session_id = rss.session_id
                      AND d.timestamp_ns < rss.t0 AND d.timestamp_ns >= rss.t0 - :start_age_ns
                      AND d.catalog_id IN (SELECT DISTINCT json_extract(e.value, '$.id') FROM te_sensor_catalog c, json_each(c.catalog_json) e
-                                  WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') = 'die')) - :start_span_ns
+                                  WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') IN ('die', 'package'))) - :start_span_ns
                                           AND (SELECT max(d.timestamp_ns) FROM te_sensor_samples d WHERE d.session_id = rss.session_id
                      AND d.timestamp_ns < rss.t0 AND d.timestamp_ns >= rss.t0 - :start_age_ns
                      AND d.catalog_id IN (SELECT DISTINCT json_extract(e.value, '$.id') FROM te_sensor_catalog c, json_each(c.catalog_json) e
-                                  WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') = 'die')))), :start_c
+                                  WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') IN ('die', 'package'))))), :start_c
       FROM rss
   - id: peak_below_stop
     spec_id: T3
@@ -317,7 +321,7 @@ laws:
                  WHERE x.session_id = rss.session_id AND coalesce(x.quality_flag, 'VALID') = 'VALID'
                    AND x.timestamp_ns >= rss.t0 AND x.timestamp_ns < rss.t1
                    AND x.catalog_id IN (SELECT DISTINCT json_extract(e.value, '$.id') FROM te_sensor_catalog c, json_each(c.catalog_json) e
-                                WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') = 'die'))), :stop_c
+                                WHERE json_extract(e.value, '$.kind') = 'sensor' AND json_extract(e.value, '$.scope') IN ('die', 'package')))), :stop_c
       FROM rss
   - id: components_within_limits
     spec_id: T3b
