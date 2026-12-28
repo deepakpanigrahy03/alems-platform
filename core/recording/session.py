@@ -74,6 +74,15 @@ def _gpu() -> Optional[Any]:
     return col if col.backend.is_available() else None
 
 
+def live_catalog() -> Optional[Tuple[str, int, List[Dict]]]:
+    """(sha256, schema version, descriptors) the platform thermal reader gives now, or None when it has none."""
+    from alems_sdk.thermal_catalog import DESCRIPTOR_SCHEMA_VERSION, catalog_sha256
+    from core.readers.factory import ReaderFactory
+    cfg = json.loads(_HW_CONFIG.read_text()) if _HW_CONFIG.exists() else {}
+    descs = ReaderFactory.get_thermal_reader(cfg).describe_sensors()
+    return (catalog_sha256(descs), DESCRIPTOR_SCHEMA_VERSION, descs) if descs else None
+
+
 def _catalog_sensors(readers: Dict) -> Optional[Callable[[], List[Dict]]]:
     """
     The platform thermal reader's catalog sensors as rows, or None.
@@ -82,12 +91,13 @@ def _catalog_sensors(readers: Dict) -> Optional[Callable[[], List[Dict]]]:
     they are left out here and stored once; on Apple Silicon and for sensors
     such as x86 coretemp this is the only between-runs path.
     """
-    from alems_sdk.thermal_catalog import expected_ids, sensor_quality
+    from alems_sdk.thermal_catalog import catalog_sha256, expected_ids, sensor_quality
     try:
         from core.readers.factory import ReaderFactory     # built exactly as _energy() does
         cfg = json.loads(_HW_CONFIG.read_text()) if _HW_CONFIG.exists() else {}
         reader = ReaderFactory.get_thermal_reader(cfg)
-        expected = expected_ids(reader.describe_sensors(), reader.get_name())
+        descs = reader.describe_sensors()
+        expected = expected_ids(descs, reader.get_name())
     except Exception as exc:
         logger.info("recording: no catalog sensors (%s)", exc)
         return None
@@ -95,7 +105,8 @@ def _catalog_sensors(readers: Dict) -> Optional[Callable[[], List[Dict]]]:
         expected = [i for i in expected if not i.startswith("thermal_zone:")]
     if not expected:
         return None
-    sha = (cfg.get("thermal_sensors") or {}).get("catalog_sha256")
+    # the installed list when there is one, else the live list that live_catalog() has the recorder save
+    sha = (cfg.get("thermal_sensors") or {}).get("catalog_sha256") or catalog_sha256(descs)
 
     def _read() -> List[Dict]:
         vals, qual = sensor_quality(reader.read_sensors() or {}, expected)
@@ -277,6 +288,7 @@ def open_recording(pre_window_s: float = 30.0, cooldown_max_s: float = 0.0,
               rates_hz=rates, machine_profile=machine_profile,
               pre_window_s=pre_window_s, cooldown=cooldown or None, settings=settings,
               **(recorder_kwargs or {}))
+    rec.live_catalog = live_catalog       # used only when hw_config.json has no sensor list
     rec.open()
     hook.set_active(rec)
 

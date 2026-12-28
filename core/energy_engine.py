@@ -508,13 +508,15 @@ class EnergyEngine:
         reader describes as read by itself. None (no catalog columns) when the
         reader cannot describe its sensors; the legacy readings are unaffected.
         """
-        from alems_sdk.thermal_catalog import expected_ids
+        from alems_sdk.thermal_catalog import catalog_sha256, expected_ids
         try:
             # the factory reader (ARMThermalReader on GB10, IOKit on macOS) knows every
             # catalog sensor; self.sensor serves only the legacy readings
             self._catalog_reader = self._platform_reader()
             descs = self._catalog_reader.describe_sensors()
             self._catalog_expected = expected_ids(descs, self._catalog_reader.get_name()) or None
+            if self._catalog_expected and not self._catalog_sha:      # no installed list: name the live one
+                self._catalog_sha = catalog_sha256(descs)
             logger.info("sensor catalog for this run: %s, %d expected",
                         type(self._catalog_reader).__name__, len(self._catalog_expected or []))
         except Exception as exc:                 # describing must never stop sampling
