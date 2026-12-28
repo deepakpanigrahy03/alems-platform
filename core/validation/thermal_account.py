@@ -33,8 +33,9 @@ def session_of_run(conn, run_id):
 
 
 def session_of_goal(conn, goal_id):
-    r = conn.execute("SELECT run_id FROM v_goal_attempt WHERE goal_id = ? AND run_id IS NOT NULL ORDER BY attempt_number "
-                     "LIMIT 1", (goal_id,)).fetchone()
+    view = "v_goal_attempt" if _has_table(conn, "v_goal_attempt") else "goal_attempt"   # stores before v152
+    r = conn.execute("SELECT run_id FROM %s WHERE goal_id = ? AND run_id IS NOT NULL ORDER BY attempt_number "
+                     "LIMIT 1" % view, (goal_id,)).fetchone()
     return session_of_run(conn, r[0]) if r else None
 
 
@@ -118,6 +119,9 @@ def _run_die(conn, ids, run_ids):
 COVERAGE_FLOOR = 0.9      # HeatSpan law A7: below it a window's thermal values are unreliable
 THERMAL_KEYS = ("start_c", "peak_c", "rise_c", "heat_rate_c_s", "time_to_peak_s", "above_85_s", "above_92_s", "teg",
                 "teg_pos", "tcg_isolated", "tcg_allocated", "z", "v_s", "recovery_fall_c", "prev_peak_c")
+# below the coverage floor (master, 2026-12-28): single readings stay numbers; exposure and cycling stay numbers with
+# reliable = 0 (shown muted, never in a total or a ranking); everything a gap can distort becomes the label
+KEPT_BELOW_FLOOR = ("start_c", "peak_c", "above_85_s", "above_92_s", "prev_peak_c", "teg", "tcg_isolated", "tcg_allocated")
 
 
 def unreliable(v):
@@ -513,10 +517,14 @@ def goal_rows(acc, info, session_id):
             "loaded_idle_c": info.get("loaded_idle_c"), "heatspan": acc.version, "params_hash": acc.params_hash,
             "yaml_hash": yaml_hash})
         bad = unreliable(v)
+
         if bad:
-                for k in THERMAL_KEYS:
-                        if k != "prev_peak_c":
-                                out[-1][k] = bad
+
+            for k in THERMAL_KEYS:
+
+                if k not in KEPT_BELOW_FLOOR:
+
+                    out[-1][k] = bad
         prev = g
     return out
 

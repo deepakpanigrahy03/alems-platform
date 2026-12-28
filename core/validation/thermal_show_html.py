@@ -341,8 +341,10 @@ def _cells(w):
     """The seven thermal cells of a session table row; one unreliable label and blanks under the coverage floor."""
     from core.validation.thermal_account import unreliable
     bad = unreliable(w)
-    if bad:
-        return (_e(bad), "", "", "", "", "", "")
+    if bad:      # below the floor: single readings as numbers; exposure and cycling muted, never in a total
+        m = lambda s: "<span style='opacity:.45' title='%s, not in any total'>%s</span>" % (_e(bad), s)
+        return (_n(w.start_c), _n(w.peak_c), _e(bad), m(_n(w.exposure, "%.2f")), m("%.3f" % (w.cycling_isolated or 0)),
+                m("%.3f" % (w.cycling_allocated or 0)), "%.1f" % w.above_s.get("85", 0))
     return (_n(w.start_c), _n(w.peak_c), _n(w.rise_c), _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated,
             "%.3f" % w.cycling_allocated, "%.1f" % w.above_s.get("85", 0))
 
@@ -563,10 +565,20 @@ def render_goal(d, header, theme="dark"):
     v, g = d["v"], d["g"]
     title = "Thermal view of goal %s" % d["goal"]
     from core.validation.thermal_account import unreliable, COVERAGE_FLOOR
-    if unreliable(v):
+    if unreliable(v):    # master 2026-12-28: single readings shown; exposure and cycling muted with the coverage
+        bad = unreliable(v)
+        row = lambda k, x, mute=False: "<tr><td style='padding:4px 14px 4px 0'>%s</td><td style='padding:4px 0;%s'>%s</td></tr>" % (
+            _e(k), "opacity:.45" if mute else "font-weight:600", _e(x))
+        tbl = "<table>%s</table>" % "".join([
+            row("start C", _n(v.start_c)), row("peak C", _n(v.peak_c)),
+            row("above 85 / 92 C s", "%s / %s" % (_n(v.above_s.get("85")), _n(v.above_s.get("92")))),
+            row("TEG eq s (not in any total)", _n(v.exposure, "%.2f"), True),
+            row("TCG eq cycles (not in any total)", "%.3f" % (v.cycling_isolated or 0), True)])
         return _shell(title, "<h1>%s</h1><p style='opacity:.7;font-size:12px'>%s</p>%s%s" % (
-            _e(title), _e(header), _goal_head(d), _box("Thermal values", "", "<p><b>%s</b>: below the %.0f %% coverage "
-            "floor, so no thermal value of this goal is shown as a number.</p>" % (_e(unreliable(v)), 100 * COVERAGE_FLOOR))), theme)
+            _e(title), _e(header), _goal_head(d), _box("Thermal values", "", "<p><b>%s</b>: below the %.0f %% coverage floor. "
+            "Start, peak and time above the levels are single valid readings and are shown. Exposure and cycling are shown "
+            "muted and are left out of every total and ranking. Rise, heating rate and recovery are not shown.</p>%s"
+            % (_e(bad), 100 * COVERAGE_FLOOR, tbl))), theme)
     b = ["<h1>%s</h1>" % _e(title), "<p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s</p>" % _e(header),
          _goal_head(d)] + ([("<p style='color:#ef4b55'><b>stop_breached</b>: run %s reached its stop level</p>"
                             % ", ".join(map(str, d["breached"])))] if d.get("breached") else [])

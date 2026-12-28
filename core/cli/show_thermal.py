@@ -216,7 +216,10 @@ def _by_goal(acc, info, goal=None):
         name = ta_label(w, attrs.get(w.id, {}))
         bad = tacc.unreliable(w)
         if bad:
-            t.add_row(name if w.kind == "goal" else "  " + name, out, bad, *[""] * 8, w.reason)
+            t.add_row(name if w.kind == "goal" else "  " + name, out, _n(w.start_c), _n(w.peak_c), "",
+                      "[dim]%s[/dim]" % _n(w.exposure, "%.2f"), "[dim]%.3f[/dim]" % (w.cycling_isolated or 0),
+                      "[dim]%.3f[/dim]" % (w.cycling_allocated or 0), "%.1f" % w.above_s.get("85", 0.0),
+                      "%.1f" % w.above_s.get("92", 0.0), _n(w.coverage, "%.2f"), bad)
             continue
         t.add_row(name if w.kind == "goal" else "  " + name, out, _n(w.start_c), _n(w.peak_c), _n(w.rise_c),
                   _n(w.exposure, "%.2f"), "%.3f" % w.cycling_isolated, "%.3f" % w.cycling_allocated,
