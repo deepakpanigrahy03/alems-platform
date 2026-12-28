@@ -494,8 +494,8 @@ def _board(a):
     bpath = os.path.join(a.out, "board.json")
     old = json.load(open(bpath)) if os.path.exists(bpath) else {}
     stored = old.get("session_rows") if isinstance(old.get("session_rows"), dict) else {}
-    sids = [r[0] for r in conn.execute("SELECT session_id FROM te_session WHERE workload_start_ns IS NOT NULL AND end_ns "
-                                       "IS NOT NULL AND session_id BETWEEN ? AND ? ORDER BY session_id", (lo, hi))]
+    sids = [r[0] for r in conn.execute("SELECT session_id FROM te_session WHERE start_ns IS NOT NULL AND (end_ns IS NOT NULL "
+                                       "OR status = 'aborted') AND session_id BETWEEN ? AND ? ORDER BY session_id", (lo, hi))]
     stamp, header = None, old.get("header", "")
     for sid in sids:
         if not tl.runs_of_session(conn, sid):        # gap sessions between batches have no runs: no page
