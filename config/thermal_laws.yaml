@@ -9,7 +9,7 @@
 # Ids are plain English names (spec_id keeps the spec's short id). Ids are permanent, never renumbered or reused; a retired law keeps its id with retired: true.
 # Time base: te_* timestamp_ns and run_boundary_reads mark_wall_ns are both wall clock ns (checked by the 46.19
 # installer dry run against the store).
-version: thermal_laws_v1.10
+version: thermal_laws_v1.11
 
 levels:
   stop_c:
@@ -286,6 +286,7 @@ laws:
              coalesce(
                (SELECT max(t.temp_celsius) FROM te_thermal_samples t
                  WHERE t.session_id = rss.session_id AND coalesce(t.quality_flag, 'VALID') = 'VALID'
+                   AND t.zone_id NOT IN (SELECT zone_id FROM thermal_zones WHERE canonical_role IN ('WIFI', 'STORAGE', 'BOARD', 'AMBIENT'))
                    AND t.timestamp_ns BETWEEN (SELECT max(z.timestamp_ns) FROM te_thermal_samples z WHERE z.session_id = rss.session_id
                      AND z.timestamp_ns < rss.t0 AND z.timestamp_ns >= rss.t0 - :start_age_ns) - :start_span_ns
                                           AND (SELECT max(z.timestamp_ns) FROM te_thermal_samples z WHERE z.session_id = rss.session_id
@@ -316,7 +317,8 @@ laws:
       SELECT rss.run_id,
              coalesce(
                (SELECT max(v.temp_celsius) FROM thermal_samples_v2 v
-                 WHERE v.run_id = rss.run_id AND coalesce(v.quality_flag, 'VALID') = 'VALID'),
+                 WHERE v.run_id = rss.run_id AND coalesce(v.quality_flag, 'VALID') = 'VALID'
+                   AND v.zone_id NOT IN (SELECT zone_id FROM thermal_zones WHERE canonical_role IN ('WIFI', 'STORAGE', 'BOARD', 'AMBIENT'))),
                (SELECT max(x.temp_celsius) FROM te_sensor_samples x            -- no in-run zones: die probes
                  WHERE x.session_id = rss.session_id AND coalesce(x.quality_flag, 'VALID') = 'VALID'
                    AND x.timestamp_ns >= rss.t0 AND x.timestamp_ns < rss.t1

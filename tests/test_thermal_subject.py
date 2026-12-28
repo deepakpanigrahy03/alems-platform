@@ -28,7 +28,8 @@ def _store(tmp_path, zones=True):
                                    quality_flag, catalog_sha256);
     CREATE TABLE te_sensor_catalog(catalog_sha256, schema_version, catalog_json, first_seen_utc);
     CREATE TABLE te_signal_samples(session_id, signal_id, timestamp_ns, value_int);
-    CREATE TABLE thermal_samples_v2(run_id, temp_celsius, quality_flag);
+    CREATE TABLE thermal_samples_v2(run_id, zone_id, temp_celsius, quality_flag);
+    CREATE TABLE thermal_zones(zone_id, canonical_role);
     CREATE TABLE gpu_samples(run_id, sm_clock_mhz, util_gpu_pct);
     CREATE TABLE goal_attempt(goal_id, attempt_id, run_id, attempt_number, is_winning, outcome, started_at_ns,
                               finished_at_ns);

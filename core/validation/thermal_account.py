@@ -109,17 +109,28 @@ def die_sensors(conn):
         return []
 
 
+def _only_non_chip_zones(conn, session_id):
+    """True when every thermal zone of the session is known not to be a chip (for example only a Wi-Fi card)."""
+    from core.thermal.thermal_role_map import NOT_CHIP_ROLES
+    if not _has_table(conn, "thermal_zones"):
+        return False
+    roles = [r[0] for r in conn.execute(
+        "SELECT DISTINCT z.canonical_role FROM (SELECT DISTINCT zone_id FROM te_thermal_samples WHERE session_id = ?) s "
+        "LEFT JOIN thermal_zones z ON z.zone_id = s.zone_id", (session_id,))]
+    return bool(roles) and all(r in NOT_CHIP_ROLES for r in roles)
+
+
 def samples(conn, session_id, run_ids=()):
     """([(timestamp_ns, temp_celsius, zone or sensor id, valid)], source) of the session.
 
     Zones come from both recorders: the session recorder (te_thermal_samples) and the run recorder
     (thermal_samples_v2) of the session's runs, which covers the model run where older session recorders paused.
 
-    Thermal zones (te_thermal_samples) where the platform has them; otherwise the die probes in te_sensor_samples
+    Thermal zones (te_thermal_samples) where the platform has a zone that may be a chip; otherwise the die probes in te_sensor_samples
     (platforms without thermal zones, such as macOS, whose recorder writes IOKit die sensors there)."""
     rows = conn.execute("SELECT timestamp_ns, temp_celsius, zone_id, coalesce(quality_flag, 'VALID') = 'VALID' "
                         "FROM te_thermal_samples WHERE session_id = ? ORDER BY timestamp_ns", (session_id,)).fetchall()
-    if rows:
+    if rows and not _only_non_chip_zones(conn, session_id):
         v2 = _run_zones(conn, run_ids)
         if not v2:
                 return rows, "thermal zones (te_thermal_samples)"
