@@ -29,6 +29,16 @@ def main():
         raise AssertionError("must refuse")
     except ValueError as e:
         assert "not loaded" in str(e)
+    Loader.ok = True
+    t, prompt = tq.goal_inputs(t1)                               # 46.28c: what the harness gets
+    assert prompt == "What is gsm8k #7?" and t["prompt"] == prompt
+    import inspect
+    from core.execution import goal_execution_manager as gem
+    src = inspect.getsource(gem._execute_goal_impl)
+    assert "task, task_prompt = goal_inputs(task)" in src
+    assert 'task_prompt = task.get("prompt"' not in src         # no second, earlier read of the prompt
+    for call in ("prompt=task_prompt", "task=task_prompt"):
+        assert call in src, call                                 # both harness calls use that prompt
     print("test_task_question: ok")
 
 
