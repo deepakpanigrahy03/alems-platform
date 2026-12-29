@@ -144,9 +144,8 @@ def _execute_goal_impl(
     task_id     = task.get("id", "unknown")
     task_name   = task.get("name", task_id)
     task_meta   = task.get("meta", {}) or {}
-    task_prompt = task.get("prompt", "")
-    from core.execution.task_question import ensure_question   # 46.28: B
-    task = ensure_question(task)
+    from core.execution.task_question import goal_inputs   # 46.28c: question first, then the prompt sent
+    task, task_prompt = goal_inputs(task)
     is_cloud    = not executor.config.get("is_local", False)
 
     # One goal_execution row covers all retry attempts on this workflow side.

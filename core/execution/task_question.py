@@ -35,3 +35,13 @@ def ensure_question(task):
     out["expected_answer"] = s.get("expected_answer")
     out["difficulty"] = s.get("difficulty", "medium")
     return out
+
+
+def goal_inputs(task):
+    """(task, prompt) for the harness: the question loaded first, then the prompt taken from it (46.28c).
+
+    The goal path sends this prompt to run_linear and run_agentic; the no GPU check calls this same
+    function, so what it prints is what a goal sends.
+    """
+    task = ensure_question(task)
+    return task, task.get("prompt", "")
