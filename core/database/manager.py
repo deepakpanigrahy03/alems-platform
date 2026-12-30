@@ -208,7 +208,17 @@ class DatabaseManager:
     def insert_run_power_limits(self, run_id: int, limits_snapshot: dict) -> int:
         # 30% inline comment: inserts once-per-run firmware limit snapshot to run_power_limits
         from core.database.repositories.power_rails import insert_run_power_limits
-        return insert_run_power_limits(self.db.conn, run_id, limits_snapshot)            
+        return insert_run_power_limits(self.db.conn, run_id, limits_snapshot)
+
+    def insert_run_power_caps(self, run_id: int, caps: dict) -> int:
+        """Insert one run's configured limits and ceilings into run_power_caps (power*_cap, power*_max)."""
+        from core.database.repositories.power_rails import insert_run_power_caps
+        return insert_run_power_caps(self.db.conn, run_id, caps)
+
+    def insert_run_power_channel_readings(self, run_id: int, readings: dict) -> int:
+        """Insert one run's live power on each limit channel (power*_input) into run_power_channel_readings."""
+        from core.database.repositories.power_rails import insert_run_power_channel_readings
+        return insert_run_power_channel_readings(self.db.conn, run_id, readings)            
     def insert_interrupt_samples(
         self, run_id: int, samples: List[Dict[str, Any]]
     ) -> None:

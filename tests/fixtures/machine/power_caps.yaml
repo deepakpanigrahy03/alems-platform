@@ -1,0 +1,3 @@
+# Known configured power limits (mW) per host, read from power*_cap on 2026-12-30. Used only by
+# tests/test_power_caps_b30.py::test_known_caps_on_this_machine; other hosts skip the test.
+gn100-2b96: {pl1: 140000, pl2: 142000, syspl1: 231000, syspl2: 244000}

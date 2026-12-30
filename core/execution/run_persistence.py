@@ -750,7 +750,10 @@ class RunPersistenceService:
         if result.get("rail_result"):
             try:
                 db.insert_power_rail_samples(run_id, result["rail_result"].samples)
-                db.insert_run_power_limits(run_id, result["rail_result"].limits_snapshot)
+                # Limits come from power*_cap; channel readings have their own table. run_power_limits is no
+                # longer written: until 2026-12-30 it held channel readings under the name of limits.
+                db.insert_run_power_caps(run_id, result["rail_result"].caps_snapshot)
+                db.insert_run_power_channel_readings(run_id, result["rail_result"].channel_readings)
             except Exception as _e:
                 logger.warning("power_rail insert failed run_id=%d: %s", run_id, _e)
                 _capture(_e, "ALEMS-PERS-0102")

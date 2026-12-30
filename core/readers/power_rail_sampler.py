@@ -2,7 +2,9 @@
 core/readers/power_rail_sampler.py
 
 PowerRailSampler — reads all POWER rails from SPBM hwmon at configurable Hz.
-Reads power limits once at start (run_power_limits).
+Reads the limit channels once at start: limits from power*_cap and ceilings from power*_max (run_power_caps),
+and the live reading on each limit channel from power*_input (run_power_channel_readings). Before 2026-12-30
+the _input reading was stored as the limit in run_power_limits.
 Decoupled from SPBMSampler and energy_samples_v2 — independent timestamp stream.
 
 PAC-2 compliant: init failure falls back gracefully, never crashes energy_engine.
@@ -20,7 +22,8 @@ Data flow:
         -> returns PowerRailResult(samples, limits_snapshot)
     experiment_runner inserts:
         db.insert_power_rail_samples(run_id, result.samples)
-        db.insert_run_power_limits(run_id, result.limits_snapshot)
+        db.insert_run_power_caps(run_id, result.caps_snapshot)
+        db.insert_run_power_channel_readings(run_id, result.channel_readings)
 """
 
 from __future__ import annotations
@@ -77,7 +80,11 @@ class PowerRailResult:
     """Returned by PowerRailSampler.stop()."""
     samples:         List[PowerRailSample] = field(default_factory=list)
     limits_snapshot: Dict[int, float] = field(default_factory=dict)
-    # limits_snapshot: {limit_id -> value_mw}
+    # limits_snapshot: kept empty since 2026-12-30 (it held channel readings, not limits)
+    caps_snapshot:    Dict[int, tuple] = field(default_factory=dict)
+    # caps_snapshot: {limit_id -> (cap_mw, max_mw, source)}; None stays None (never 0)
+    channel_readings: Dict[int, tuple] = field(default_factory=dict)
+    # channel_readings: {limit_id -> (value_mw, read_at_ns)}: the live power on each limit channel
 
 
 def _read_uw(path: str) -> Optional[float]:
@@ -127,6 +134,8 @@ class PowerRailSampler:
 
         self._samples: List[PowerRailSample] = []
         self._limits_snapshot: Dict[int, float] = {}
+        self._caps_snapshot: Dict[int, tuple] = {}      # limit_id -> (cap_mw, max_mw, source)
+        self._channel_readings: Dict[int, tuple] = {}   # limit_id -> (value_mw, read_at_ns)
         self._thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
         self._lock = threading.Lock()
@@ -139,12 +148,41 @@ class PowerRailSampler:
         return Path(dc_path).exists()
 
     def _read_limits_once(self) -> None:
-        """Read all limit rails once. Called at start() before sampling begins."""
+        """
+        Read the limit channels once, at start() before sampling begins.
+
+        Each limit channel offers three files: power*_cap (the configured limit), power*_max (the hardware
+        ceiling) and power*_input (the live power on that channel, which changes from run to run). The cap and
+        ceiling are siblings of the _input path, which hwmon_resolver has already checked by channel label, so no
+        hwmon number is typed anywhere.
+        """
+        self._caps_snapshot.clear()
+        self._channel_readings.clear()
+        now_ns = time.time_ns()  # when the channel readings were taken; they are readings, not constants
         for limit_id, path in self._limit_paths.items():
-            val = _read_uw(path)
-            if val is not None:
-                self._limits_snapshot[limit_id] = val
-        logger.debug("PowerRailSampler: limits snapshot: %s", self._limits_snapshot)
+            reading = _read_uw(path)
+            if reading is not None:
+                self._channel_readings[limit_id] = (reading, now_ns)
+            self._read_cap_once(limit_id, path)
+        logger.debug("PowerRailSampler: caps %s, channel readings %s", self._caps_snapshot, self._channel_readings)
+
+    def _read_cap_once(self, limit_id: int, input_path: str) -> None:
+        """
+        Read power*_cap and power*_max next to one limit channel's _input file.
+
+        Args:
+            limit_id:   power_limits id of the channel.
+            input_path: the channel's power*_input path.
+        """
+        if not input_path.endswith("_input"):
+            logger.warning("PowerRailSampler: limit path %s is not an _input file; no cap read", input_path)
+            return
+        stem = input_path[: -len("_input")]
+        cap, ceiling = _read_uw(stem + "_cap"), _read_uw(stem + "_max")
+        if cap is None and ceiling is None:
+            logger.warning("PowerRailSampler: no _cap or _max next to %s", input_path)
+            return
+        self._caps_snapshot[limit_id] = (cap, ceiling, "sysfs " + Path(stem).name + "_cap, _max")
 
     def _sample_loop(self) -> None:
         prev_ts: Optional[int] = None
@@ -215,6 +253,8 @@ class PowerRailSampler:
             result = PowerRailResult(
                 samples=list(self._samples),
                 limits_snapshot=dict(self._limits_snapshot),
+                caps_snapshot=dict(self._caps_snapshot),
+                channel_readings=dict(self._channel_readings),
             )
         logger.debug(
             "PowerRailSampler: stopped. %d samples, %d limits",

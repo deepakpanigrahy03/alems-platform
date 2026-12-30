@@ -164,7 +164,8 @@ def write_power_limits(run_id: int, limits: dict, conn=None) -> None:
     captured once per run, not sampled continuously (see patch 6 / spec
     Section 3/6b for the telemetry-vs-configuration distinction).
  
-    Stored in run_power_limits, NOT energy_sample_domains — these are
+    Stored in run_power_caps (cap_mw) since 2026-12-30; run_power_limits held
+    channel readings, not limits. NOT energy_sample_domains — these are
     configuration values, not consumption telemetry.
  
     Args:
@@ -197,10 +198,13 @@ def write_power_limits(run_id: int, limits: dict, conn=None) -> None:
             if row is None:
                 logger.warning("write_power_limits: unknown limit_name=%s — skipping", limit_name)
                 continue
+            # The cap only; the sampler adds the ceiling (max_mw). The upsert fills missing values only.
             conn.execute(
-                """INSERT OR IGNORE INTO run_power_limits (run_id, limit_id, value_mw)
-                   VALUES (?, ?, ?)""",
-                (run_id, row[0], value_mw),
+                """INSERT INTO run_power_caps (run_id, limit_id, cap_mw, source) VALUES (?, ?, ?, ?)
+                   ON CONFLICT(run_id, limit_id) DO UPDATE SET
+                       cap_mw = COALESCE(run_power_caps.cap_mw, excluded.cap_mw),
+                       source = COALESCE(run_power_caps.source, excluded.source)""",
+                (run_id, row[0], value_mw, "sysfs power*_cap (SPBM ETL)"),
             )
         conn.commit()
         logger.info(

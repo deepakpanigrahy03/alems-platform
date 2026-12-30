@@ -31,7 +31,7 @@ after Gate F.
 | orchestration | ear_policy, ear_decision_log, ear_policy_rules, failure_taxonomy, orchestration_events, retry_policy, serving_runtime_snapshots, tool_selection_events | Orchestration and serving |
 | outlier_detection | outlier_detection_config, run_outliers | Statistical outlier detection |
 | output_quality | hallucination_events, output_quality, output_quality_judges, run_quality, v_quality_energy_frontier | LLM output quality scoring |
-| power_limits | power_limits, power_rail_samples, run_power_limits | Power cap and rail measurement |
+| power_limits | power_limits, power_rail_samples, run_power_limits, run_power_caps, run_power_channel_readings | Power cap and rail measurement |
 | task_categories | task_categories | Task classification |
 | telemetry | cache_state_snapshots, device_telemetry, state_reuse_events, state_reuse_taxonomy, v_state_reuse_impact | Cache and state reuse telemetry |
 

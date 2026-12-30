@@ -36,7 +36,9 @@ Three abstractions separate fundamentally different data types:
 Energy accumulators go to energy_sample_domains as ground truth delta
 measurements. Instantaneous power goes to power_rail_samples as a time series.
 Device state (temperature, utilization, clock) goes to device_telemetry.
-Power limits go to run_power_limits once per run as configuration metadata.
+Power limits go to run_power_caps once per run: the configured limit (power*_cap) and the hardware ceiling
+(power*_max). The live power on each limit channel (power*_input) goes to run_power_channel_readings.
+Until 2026-12-30 that reading was stored in run_power_limits as if it were the limit (see the note below).
 
 Power rail samples use their own timestamp and are decoupled from
 energy_samples_v2. This allows independent sampling frequencies per stream.
@@ -221,3 +223,19 @@ methodology registry entries power_rail_sampling_v1 and power_rail_etl_v1.
 | v58 | power_rail_samples time series table |
 | v59 | run_power_limits configuration table |
 | v60 | power_limit_events history table (future-proof) |
+
+
+### Correction of 2026-12-30: run_power_limits held readings, not limits
+
+The limit channels of the SPBM device each expose three files: `power*_cap` (the configured limit),
+`power*_max` (the hardware ceiling) and `power*_input` (the live power on that channel). The limit paths in the
+hardware configuration pointed at `power*_input`, so `run_power_limits.value_mw` holds a reading that changes from
+run to run (on the GB10, about 4,500 distinct values over 5,010 runs), not a limit.
+
+| Table | Holds | From |
+|---|---|---|
+| run_power_caps | cap_mw (configured limit), max_mw (hardware ceiling), source | 2026-12-30 |
+| run_power_channel_readings | value_mw (live power on the limit channel), read_at_ns | 2026-12-30 |
+| run_power_limits | value_mw = the same live reading; never a limit | until 2026-12-30, kept as recorded |
+
+Earlier runs have no recorded caps and are never filled with later values.
