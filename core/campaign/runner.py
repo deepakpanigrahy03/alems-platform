@@ -73,6 +73,7 @@ class CampaignRunner(object):
         # type: () -> str
         """Run every unfinished step. Returns the final state: done, stopped or paused_for_review."""
         self.reconcile()
+        self._redo_after_boot()       # 46.31: server and gate steps from before the last boot run again
         self._restore_calibration()   # a continued run skips its finished calibrate_gate step
         for step in self.cfg["steps"]:
             if step["step_id"] in self.done_steps:
@@ -511,9 +512,11 @@ def _restore_calibration(self):
     """Reload the last good calibration from this run's journal when its calibrate_gate step is already done."""
     if getattr(self, "calibrated_idle_c", None) is not None:
         return
+    from core.campaign import boot_check as _bc   # 46.31: never reuse a calibration from before the last boot
+    _boot = _bc.boot_time_s()
     last = None
     for rec in self.journal.read_all():
-        if rec.get("kind") == "gate_calibrated" and rec.get("ok"):
+        if rec.get("kind") == "gate_calibrated" and rec.get("ok") and not _bc.before_boot(rec, _boot):   # 46.31
             last = rec
     if last is None:
         return
@@ -526,4 +529,17 @@ def _restore_calibration(self):
 
 
 CampaignRunner._restore_calibration = _restore_calibration
+
+
+def _redo_after_boot(self):
+    """46.31: after a reboot a continued run verifies its server and measures its idle again."""
+    from core.campaign import boot_check as _bc
+    boot = _bc.boot_time_s()
+    for sid in _bc.steps_to_redo(self.journal.read_all(), self.cfg["steps"], self.done_steps, boot):
+        self.done_steps.discard(sid)
+        self.journal.append("step_redo_after_boot", step_id=sid, boot_s=boot)
+        self.log("step %s finished before the last boot; run again" % sid)
+
+
+CampaignRunner._redo_after_boot = _redo_after_boot
 CampaignRunner._gate_wait = _gate_wait

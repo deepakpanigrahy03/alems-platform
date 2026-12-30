@@ -45,6 +45,22 @@ class HttpServerProbe(object):
             return False, {"error": str(e)}
         return (code == 200 and (model is None or model in ids)), {"models": ids, "http": code}
 
+    def reachable(self):
+        # type: () -> Optional[bool]
+        """46.31: False when nothing listens (connection refused), True when the server answers, None if unknown."""
+        import urllib.error
+        try:
+            self._get("/v1/models")
+            return True
+        except urllib.error.HTTPError:
+            return True                      # something answers, even with an error code
+        except urllib.error.URLError as e:
+            return False if isinstance(e.reason, ConnectionRefusedError) else None
+        except ConnectionRefusedError:
+            return False
+        except Exception:
+            return None
+
     def running_requests(self):
         # type: () -> Optional[int]
         """Requests in flight from /metrics, or None when the engine does not publish them."""
@@ -88,6 +104,9 @@ class ServerLifecycle(ABC):
         while self.clock() < deadline:
             n = self.probe.running_requests()
             if n is None:
+                if getattr(self.probe, "reachable", lambda: None)() is False:      # 46.31
+                    return False, ("no server is running at the endpoint; start it before the campaign "
+                                   "(serve_llm.sh start), campaigns do not start servers")
                 return False, "engine does not publish requests in flight; cannot drain safely"
             if n == 0:
                 return True, "drained"
