@@ -105,13 +105,25 @@ def _score_goal(con, g, rules, ax, bench):
     return p, how, text
 
 
+def _manual_goals(con):
+    """Goals with a reviewed (manual) verdict, which rescore never touches (46.29)."""
+    cols = [r[1] for r in con.execute("PRAGMA table_info(goal_execution)")]
+    if "success_assessed_by" not in cols:
+        return set()
+    return {r[0] for r in con.execute(
+        "SELECT goal_id FROM goal_execution WHERE success_assessed_by LIKE 'manual:%'")}
+
+
 def _plan(con, rules, ax, bench, criterion, reassess, goal_from=None, goal_to=None):
     """Per goal: the scored pass and the success value before and after (nothing written)."""
+    manual = _manual_goals(con)                  # 46.29: reviewed verdicts are never rescored
     from core.attribution.success_assessment import criterion_value
     rows = []
     for g in (dict(zip([d[0] for d in cur.description], r)) for cur in [con.execute(SQL_GOALS)] for r in cur):
         if (goal_from is not None and g["goal_id"] < goal_from) or \
                 (goal_to is not None and g["goal_id"] > goal_to):   # 46.26 goal range
+            continue
+        if g["goal_id"] in manual:                   # 46.29
             continue
         p, how, text = _score_goal(con, g, rules, ax, bench)
         keep = g["pass_fail"] is not None and not reassess
