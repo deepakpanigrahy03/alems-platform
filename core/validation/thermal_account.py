@@ -4,7 +4,8 @@ core/validation/thermal_account.py: the HeatSpan adapter of the thermal subject 
 A-LEMS holds no thermal accounting math. This module only reads the store (read only), builds a heatspan Trace from
 te_thermal_samples (hottest valid zone per grid cell, heatspan.from_zones) and heatspan Windows from goal_attempt and
 the session's spans (goal, attempt, pause, idle, workload), calls heatspan.account and returns the Account as it is.
-Times are seconds since the thermal session's start_ns, for the trace and the windows alike (origin "none").
+Times are seconds since the thermal session's start_ns rounded down to a whole UTC second, for the trace and the
+windows alike (origin "none"), so HeatSpan's 1 s cells are whole UTC seconds [n, n+1) (46.19 B31).
 Baseline: the loaded idle temperature stored for the session; when the store has none, exposure is reported missing
 by HeatSpan (never defaulted). Calls and tools (call view) need the span mapping and are not windows yet.
 """
@@ -91,8 +92,19 @@ def session_bounds(conn, session_id):
     return (s0, s1, w0 if w0 is not None else r[2], s1 if w0 is not None else r[3], True)
 
 
+NS_PER_S = 1_000_000_000   # unit conversion only
+
+
 def _session(conn, session_id):
-    return session_bounds(conn, session_id)[:4]
+    """
+    (s0, s1, w0, w1) of one thermal session, with s0 rounded down to a whole UTC second.
+
+    s0 is the origin of every relative time in this module (trace, windows, run spans, export). heatspan.from_zones
+    starts its grid at the floor of the first time it receives, so a start with a fraction of a second shifted every
+    cell by that fraction; on a whole second the cells are [n, n+1) in UTC, independent of when recording started.
+    """
+    s0, s1, w0, w1 = session_bounds(conn, session_id)[:4]
+    return (s0 // NS_PER_S) * NS_PER_S, s1, w0, w1
 
 
 DIE_SENSORS_SQL = (
