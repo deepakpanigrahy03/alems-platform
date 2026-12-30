@@ -207,7 +207,7 @@ def _extract(text: str, names) -> Optional[tuple]:
     if not good:
         return (None, None, "truncated") if raw else None
     pick = None
-    for i in range(len(good) - 1, -1, -1):
+    for i in range(len(good)):                 # 46.30: first block defining the asked function
         funcs = _top_funcs(good[i])
         hit = next((n for n in names if n in funcs), None)
         if hit:

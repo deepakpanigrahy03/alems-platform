@@ -120,7 +120,9 @@ def score_mcq(text, expected):
 def score_unit_tests(text, row, timeout=10):
     """HumanEval: last code block plus the dataset test in an isolated subprocess with a time limit."""
     blocks = CODE_RE.findall(text)
-    code = blocks[-1] if blocks else (text[text.find("def "):] if "def " in text else "")
+    code = first_defining_block(blocks, row["entry_point"])          # 46.30
+    if code is None:
+        code = blocks[-1] if blocks else (text[text.find("def "):] if "def " in text else "")
     if not code.strip():
         return 0, "no_code"
     prog = "%s\n%s\n\n%s\n\ncheck(%s)\n" % (row["prompt"], code, row["test"], row["entry_point"])
@@ -136,6 +138,53 @@ def score_unit_tests(text, row, timeout=10):
         return 1, "tests_pass"
     last = (r.stderr.decode(errors="replace").strip().splitlines() or ["error"])[-1]
     return 0, "tests_fail:" + last.split(":")[0][:40]
+
+
+FINAL_RE = re.compile(r"final\s+answer", re.I)
+
+
+def first_defining_block(blocks, name):
+    """46.30: the first code block that parses and defines function `name` at top level, else None."""
+    import ast
+    import textwrap
+    for b in blocks:
+        code = textwrap.dedent(b)
+        try:
+            tree = ast.parse(code)
+        except SyntaxError:
+            continue
+        if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name for n in tree.body):
+            return code
+    return None
+
+
+def _content_line(ln):
+    """A line that states something: not empty, not a heading, rule or label ending with a colon."""
+    s = ln.strip()
+    if not s or s.startswith("#") or set(s) <= set("-*_= ") or s.rstrip("* ").endswith(":"):
+        return False
+    return re.search(r"[^\W\d_]", s) is not None
+
+
+def stated_answer(text):
+    """46.30: the text after the last 'final answer' (or the next content line), else the first content line."""
+    if not text:
+        return text
+    lines = text.splitlines()
+    hits = [i for i, ln in enumerate(lines) if FINAL_RE.search(ln)]
+    if hits:
+        i = hits[-1]
+        rest = FINAL_RE.split(lines[i])[-1]
+        if re.search(r"[^\W\d_]", rest):
+            return rest
+        for ln in lines[i + 1:]:
+            if _content_line(ln):
+                return ln
+        return rest
+    for ln in lines:
+        if _content_line(ln):
+            return ln
+    return text
 
 
 def _plain(text):
@@ -195,6 +244,8 @@ def score_prompt_reqs(text, rule):
 
 def _score_contains(ax, t, rule, text):
     """contains, contains_all, contains_any."""
+    if rule.get("answer_scope") == "stated":    # 46.30: match the stated answer, not any mention
+        text = stated_answer(text)
     if t == "contains":
         ok, how = ax.contains_answer(text, rule["expected"], rule.get("answer_set"))
         return int(ok), how

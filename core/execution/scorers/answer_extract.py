@@ -29,7 +29,7 @@ import unicodedata
 from fractions import Fraction
 from typing import Optional, Sequence, Tuple
 
-SCORER_LOGIC_VERSION = "v3"
+SCORER_LOGIC_VERSION = "v4"   # 46.30
 
 _ARTICLES = {"a", "an", "the"}
 _NUM_TOKEN = r"[-+]?\d+\s*/\s*\d+|[-+]?\$?\d[\d,]*(?:\.\d+)?%?|[-+]?\$?\.\d+%?"
@@ -103,19 +103,33 @@ def _is_percent(text: str, tok: str, end: int) -> bool:
         re.match(r"\s*(?:%|percent|per cent)", text[end:end + 12], re.I))
 
 
+# 46.30: stated answer forms seen in the p3t1 block (\boxed{3}, "Final Answer:** **3 bolts", "3 bolts in total")
+_BOXED_PAT = r"\\boxed\{[^0-9+\-.]{0,8}(" + _NUM_TOKEN + ")"
+_ANSWER_PAT = (r"answer\s*(?:is|:|=)[\s*_:]*(?:approximately\s+|about\s+)?[\s*_]*(" + _NUM_TOKEN + ")")
+_TOTAL_PAT = r"(" + _NUM_TOKEN + r")\s*(?:[^\W\d]+\s+){0,3}in\s+total\b"
+
+
 def extract_final_number(output: Optional[str]) -> Tuple[Optional[float], str, bool]:
-    """Final answer number. Priority: GSM8K '#### n', 'answer is/: n',
-    then the LAST number in the text. Returns (value, rule, stated_as_percent)."""
+    """Final answer number. Priority: GSM8K '#### n', '\\boxed{n}', 'answer is/: n' (bold marks and
+    line breaks allowed between), 'n <up to 3 words> in total' in the last paragraph, then the LAST
+    number in the text (46.30). Returns (value, rule, stated_as_percent)."""
     if not output:
         return None, "empty", False
     text = unicodedata.normalize("NFKC", str(output))
     for pat, rule in ((r"####\s*(" + _NUM_TOKEN + ")", "gsm8k_marker"),
-                      (r"answer\s*(?:is|:|=)\s*(?:approximately\s+|about\s+)?(" + _NUM_TOKEN + ")",
-                       "answer_phrase")):
-        ms = list(re.finditer(pat, text, re.I))
+                      (_BOXED_PAT, "boxed"),
+                      (_ANSWER_PAT, "answer_phrase")):
+        ms = [m for m in re.finditer(pat, text, re.I) if parse_number(m.group(1)) is not None]
         if ms:
             m = ms[-1]
             return parse_number(m.group(1)), rule, _is_percent(text, m.group(1), m.end(1))
+    paras = [x for x in re.split(r"\n\s*\n", text) if x.strip()]
+    if paras:
+        last = paras[-1].replace("**", "")
+        ms = [m for m in re.finditer(_TOTAL_PAT, last, re.I) if parse_number(m.group(1)) is not None]
+        if ms:
+            m = ms[-1]
+            return parse_number(m.group(1)), "total_phrase", _is_percent(last, m.group(1), m.end(1))
     ms = [m for m in _NUM_RE.finditer(text) if parse_number(m.group(0)) is not None]
     if ms:
         m = ms[-1]
