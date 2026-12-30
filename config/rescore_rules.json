@@ -373,12 +373,15 @@
   },
   "triviaqa_t1_001": {
     "type": "contains_any",
+    "answer_scope": "stated",
     "expected": [
-      "David Seville"
+      "David Seville",
+      "Ross Bagdasarian"
     ]
   },
   "triviaqa_t1_002": {
     "type": "contains_any",
+    "answer_scope": "stated",
     "expected": [
       "Sunset Blvd",
       "West Sunset Boulevard",
