@@ -29,11 +29,11 @@ def test_zv_reproduces_exposure_at_third_baseline():
 
 
 def test_yaml_baselines_by_machine_and_era():
-        """The yaml holds GB10 cleaned 49.3 C and a null dusty era, split at 2026-11-30 11:15 UTC."""
+        """The yaml holds GB10 cleaned 49.8 C (B28) and a null dusty era, split at 2026-11-30 11:15 UTC."""
         from core.validation import thermal_account as ta
         cfg, digest = ta._laws_yaml()
         rows = {(b["machine"], b["era"]): b for b in cfg["baselines"]}
-        assert rows[("gb10", "cleaned")]["value_c"] == 49.3
+        assert rows[("gb10", "cleaned")]["value_c"] == 49.8
         assert rows[("gb10", "dusty")]["value_c"] is None
         assert ta._utc_ns("2026-11-30T11:15:00Z") == 1796037300 * 10 ** 9
         assert len(digest) == 12

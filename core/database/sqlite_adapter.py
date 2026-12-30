@@ -56,6 +56,7 @@ from .schema import (CREATE_STAGE_GRAPH, CREATE_STAGE_EVENT, CREATE_SANDBOX_IDEN
                      CREATE_PLATFORM_DOMAIN_RELATIONSHIPS, CREATE_V_ENERGY_VIEW,
                      CREATE_POWER_RAILS, CREATE_POWER_LIMITS,
                      CREATE_POWER_RAIL_SAMPLES, CREATE_RUN_POWER_LIMITS,
+                     CREATE_RUN_POWER_CAPS, CREATE_RUN_POWER_CHANNEL_READINGS,
                      CREATE_POWER_LIMIT_EVENTS,                     
                      CREATE_ENVIRONMENT_CONFIG, CREATE_FIRMWARE_CONFIG, CREATE_EVENTS_INDEXES, CREATE_FAILURE_TAXONOMY, CREATE_RECOVERY_TAXONOMY,
                      CREATE_EXPERIMENTS, CREATE_EXPERIMENT_TYPE_TRIGGERS,CREATE_HARDWARE_CONFIG, CREATE_FAILURE_INJECTION_LOG,
@@ -503,6 +504,8 @@ class SQLiteAdapter(DatabaseInterface):
         self.conn.executescript(CREATE_POWER_LIMITS)
         self.conn.executescript(CREATE_POWER_RAIL_SAMPLES)
         self.conn.executescript(CREATE_RUN_POWER_LIMITS)
+        self.conn.executescript(CREATE_RUN_POWER_CAPS)
+        self.conn.executescript(CREATE_RUN_POWER_CHANNEL_READINGS)
         self.conn.executescript(CREATE_POWER_LIMIT_EVENTS)        
         self.conn.executescript(CREATE_GPU_CONFIG)
         self.conn.executescript(CREATE_INTERRUPT_SAMPLES)

@@ -27,6 +27,16 @@ levels:
   margin_min_c:
     value: 5.0
     source: "PROPOSED, in no profile: to be confirmed by Deepak"
+  handover_gap_ms:
+    from_heatspan: gap_split_s
+    scale: 1000
+    source: "HeatSpan's gap limit (maxGapS, the value that splits the reference trace), in ms; read from the library, never typed. A recorder gap fails only beyond max(its threshold, this) (46.19 B29, decided by master Dec 30)"
+  sut_process_names:
+    value: "VLLM::EngineCor,vllm,sglang,llama-server,llama_server"
+    source: "compute processes of the system under test: the model server and its engine subprocesses (process names as the GPU reports them, comma separated); the benchmark harness's python process counts as the system under test in runs whose experiment provider is benchmark (46.19 B29, master Dec 30)"
+  graphics_flag_mem_mb:
+    value: 1024.0
+    source: "confirmed by master Dec 30: a desktop graphics process on the GPU is reported as present, and flagged only when its recorded GPU memory exceeds this (campaign maxima: firefox 891, Xorg 512, code 507, brave 202 MB)"
   pre_ns:
     value: 5000000000
     source: "look back before the run for counters and the GPU margin (5 s)"
@@ -50,17 +60,20 @@ levels:
 # window idle over all new firmware sessions. Check: the same statistic on the old firmware gives 49.80 C (n 400),
 # within 0.5 C of the E0 value and inside its IQR, so it reproduces the calibration without a new run.
 baselines:
-  # Rule (master, 2026-12-21), every machine and firmware state: baseline = 25th percentile of the paper store's pre
-  # window idle on the package sensor. GB10 old firmware keeps the approved E0 value 49.30 C, because its paper store
-  # 25th percentile (49.8 C, n 400) agrees within 0.5 C. The E0 runs of 2026-12-21 on x86 and M4 are not used: every
+  # Rule (master, 2026-12-21), every machine and firmware state: baseline = 25th percentile of the store's pre
+  # window idle on the package sensor. GB10 old firmware (master, 2026-12-30) uses the same 25th percentile rule,
+  # 49.8 C over 400 sessions; the E0 median 49.3 C (10 sessions) is the recorded cross check. The E0 runs of 2026-12-21 on x86 and M4 are not used: every
   # cooldown hit its 600 s limit and the next session began within seconds, so their windows were still cooling (a
   # protocol flaw, not the machines). A rising pre window is not idle and is excluded with its slope stated.
   - machine: gb10
     era: cleaned
     era_from_utc: "2026-11-30T11:15:00Z"
     era_to_utc: "2026-12-15T20:45:00Z"
-    value_c: 49.3
-    rule: first_E0_pre_window_zone1_median
+    value_c: 49.8
+    rule: store_pre_window_p25
+    store_n: 400
+    # cross check: the E0 calibration campaign below (median of its pre window idle, 49.3 C)
+    check_e0_median_c: 49.3
     zone: "zone:1 (package maximum; hottest zone in every E0 pre window, gap 0.00 C)"
     sessions: [15, 17, 18, 19, 20, 21, 22, 23, 24, 25]
     exp_ids: "637 to 675"
@@ -68,8 +81,7 @@ baselines:
     iqr_c: [48.45, 51.15]
     dates_utc: "2026-12-02 22:45 to 2026-12-03 10:10"
     excluded: "session 16: te_session status aborted (process ended without closing the recording), no exp_id"
-    check_paper_store_p25_c: 49.8
-    source: "E0 campaign, old firmware; agrees with its paper store 25th percentile (49.8 C, n 400) within 0.5 C"
+    source: "25th percentile of idle readings, n 400, old firmware; cross check: E0 median 49.3 C (10 sessions)"
   - machine: gb10
     era: new_firmware
     era_from_utc: "2026-12-15T20:45:00Z"
@@ -134,69 +146,85 @@ laws:
   - id: recorder_gaps
     spec_id: H1
     group: recording
-    rule: "worst gap - its threshold <= 0"
-    name: Every gap of the recorder within its threshold (all sources)
-    scope: run
+    rule: "worst recorder gap beyond max(its threshold, hand over allowance) <= 0"
+    name: Every gap of the session recorder within its threshold, allowing the hand over to the run sampler (all sources)
+    scope: session
     op: "<="
     tolerance: 0
     unit: ms
     sql: |
-      SELECT rss.run_id,
-             (SELECT max(c.value - c.threshold) FROM te_session_check c
+      SELECT rss.session_id,
+             (SELECT max(c.value - max(c.threshold, :handover_gap_ms)) FROM te_session_check c
                WHERE c.session_id = rss.session_id AND c.check_name LIKE 'gap\_%' ESCAPE '\'), 0
-      FROM rss
+      FROM rss GROUP BY rss.session_id
   - id: sample_rate
     spec_id: H2
     group: recording
     rule: "rate off configured <= 20 %"
     name: Achieved sample rate within 20 % of the configured rate (worst source)
-    scope: run
+    scope: session
     op: "<="
     tolerance: 0
     unit: "%"
     sql: |
-      SELECT rss.run_id,
+      SELECT rss.session_id,
              (SELECT max(abs(c.value - c.threshold) * 100.0 / c.threshold) FROM te_session_check c
                WHERE c.session_id = rss.session_id AND c.check_name LIKE 'rate\_%' ESCAPE '\' AND c.threshold > 0), 20
-      FROM rss
+      FROM rss GROUP BY rss.session_id
   - id: clock_mapping
     spec_id: H3
     group: recording
     rule: "clock mapping error <= 5 ms"
     name: Wall to monotonic mapping error within its threshold
-    scope: run
+    scope: session
     op: "<="
     tolerance: 0
     unit: ms
     sql: |
-      SELECT rss.run_id, c.value, c.threshold
+      SELECT rss.session_id, max(c.value), max(c.threshold)
       FROM rss LEFT JOIN te_session_check c ON c.session_id = rss.session_id AND c.check_name = 'clock_mapping_error'
+      GROUP BY rss.session_id
   - id: clock_step
     spec_id: H3b
     group: recording
     rule: "clock step <= 50 ms"
     name: No wall clock step during the session
-    scope: run
+    scope: session
     op: "<="
     tolerance: 0
     unit: ms
     sql: |
-      SELECT rss.run_id, c.value, c.threshold
+      SELECT rss.session_id, max(c.value), max(c.threshold)
       FROM rss LEFT JOIN te_session_check c ON c.session_id = rss.session_id AND c.check_name = 'clock_step'
+      GROUP BY rss.session_id
   - id: spans_tile_session
     spec_id: H4
     group: recording
-    rule: "spans tile; slot = one run"
-    name: Spans tile the session and each run slot matches exactly one run
-    scope: run
+    rule: "spans tile the session (no gap, no overlap)"
+    name: Recording spans tile the session with no gap and no overlap
+    scope: session
     op: "="
     tolerance: 0
     unit: count
     sql: |
-      SELECT rss.run_id,
+      SELECT rss.session_id,
              (SELECT max(c.value) FROM te_session_check c
-               WHERE c.session_id = rss.session_id AND c.check_name IN ('spans_partition', 'spans_run_match')), 0
-      FROM rss
+               WHERE c.session_id = rss.session_id AND c.check_name = 'spans_partition'), 0
+      FROM rss GROUP BY rss.session_id
+  - id: run_slots_matched
+    spec_id: H4b
+    group: recording
+    rule: "run slots without exactly one run = 0"
+    name: Each run slot of the recording matches exactly one run (the recorder records a mismatch as a warning)
+    scope: session
+    op: "="
+    tolerance: 0
+    unit: count
+    sql: |
+      SELECT rss.session_id,
+             (SELECT max(c.value) FROM te_session_check c
+               WHERE c.session_id = rss.session_id AND c.check_name = 'spans_run_match'), 0
+      FROM rss GROUP BY rss.session_id
   - id: no_samples_inside_run
     spec_id: H5
     group: recording
@@ -217,12 +245,12 @@ laws:
     group: recording
     rule: "uncovered time before the session <= 2 s"
     name: The recording covers the gap from the previous session
-    scope: run
+    scope: session
     op: "<="
     tolerance: 2000
     unit: ms
     sql: |
-      SELECT rss.run_id, (rss.s_start - rss.prev_end) / 1e6, 0 FROM rss
+      SELECT rss.session_id, (max(rss.s_start) - max(rss.prev_end)) / 1e6, 0 FROM rss GROUP BY rss.session_id
 
   # ---------------------------------------------------------------- run
   - id: no_gpu_throttle
@@ -356,26 +384,49 @@ laws:
   - id: cooldown_reached
     spec_id: T5
     group: run
-    rule: "cooldown reached when requested"
-    name: Cooldown reached before the run (unknown when not requested)
-    scope: run
+    rule: "pre session cooldown completed (fail: timed out at its limit)"
+    name: The cooldown before the session completed within its time limit (unknown when not requested)
+    scope: session
     op: "="
     tolerance: 0
     unit: count
     sql: |
-      SELECT rss.run_id, CASE c.result WHEN 'pass' THEN 0 WHEN 'fail' THEN 1 END, 0
+      SELECT rss.session_id, max(CASE c.result WHEN 'pass' THEN 0 WHEN 'fail' THEN 1 END), 0
       FROM rss LEFT JOIN te_session_check c ON c.session_id = rss.session_id AND c.check_name = 'cooling_reached'
+      GROUP BY rss.session_id
 
   # ---------------------------------------------------------------- environment
   - id: no_external_gpu_activity
     spec_id: E1
     group: environment
-    rule: "external GPU activity = 0"
-    name: No other process active on the GPU around the run
-    scope: run
+    rule: "other compute processes on the GPU = 0 (not checked when no process list was recorded)"
+    name: No compute process other than the system under test on the GPU during the session's runs
+    scope: session
     op: "="
     tolerance: 0
     unit: count
     sql: |
-      SELECT rss.run_id, CASE c.result WHEN 'pass' THEN 0 WHEN 'fail' THEN c.value END, 0
-      FROM rss LEFT JOIN te_session_check c ON c.session_id = rss.session_id AND c.check_name = 'gpu_external_activity'
+      SELECT rss.session_id,
+             CASE WHEN NOT EXISTS (SELECT 1 FROM gpu_process_samples p JOIN rss r2 ON r2.run_id = p.run_id
+                                   WHERE r2.session_id = rss.session_id)
+                  THEN NULL
+                  ELSE (SELECT count(DISTINCT p.pid) FROM gpu_process_samples p JOIN rss r2 ON r2.run_id = p.run_id
+                        JOIN runs r ON r.run_id = p.run_id JOIN experiments e ON e.exp_id = r.exp_id
+                        WHERE r2.session_id = rss.session_id AND p.kind = 'compute'
+                          AND instr(',' || :sut_process_names || ',', ',' || p.process_name || ',') = 0
+                          AND NOT (e.provider = 'benchmark' AND p.process_name IN ('python', 'python3'))) END, 0
+      FROM rss GROUP BY rss.session_id
+  - id: desktop_graphics_on_gpu
+    spec_id: E2
+    group: environment
+    rule: "largest desktop graphics process on the GPU <= the flag (present is reported, not interference)"
+    name: Desktop graphics processes on the GPU stay under the memory flag (not checked when no process list was recorded)
+    scope: session
+    op: "<="
+    tolerance: 0
+    unit: MB
+    sql: |
+      SELECT rss.session_id,
+             (SELECT max(p.used_mem_mb) FROM gpu_process_samples p JOIN rss r2 ON r2.run_id = p.run_id
+               WHERE r2.session_id = rss.session_id AND p.kind = 'graphics'), :graphics_flag_mem_mb
+      FROM rss GROUP BY rss.session_id

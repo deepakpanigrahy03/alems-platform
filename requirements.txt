@@ -42,4 +42,4 @@ heatguard-x86==1.1.0
 heatguard-mac==1.0.0
 
 # Thermal accounting for validate and show thermal (spec 46.19 v2): exposure, cycling, per success values
-heatspan @ git+https://github.com/hotgoals-bench/heatspan.git@v1.2.0
+heatspan @ git+https://github.com/hotgoals-bench/heatspan.git@v1.2.1

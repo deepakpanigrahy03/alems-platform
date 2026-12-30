@@ -1142,11 +1142,36 @@ CREATE INDEX IF NOT EXISTS idx_prs_rail
     ON power_rail_samples(rail_id, run_id);
 """
  
+# run_power_limits: value_mw holds the live power on each limit channel (power*_input), not the configured
+# limit. Kept as recorded (SC-5) and not written since 2026-12-30; limits are in run_power_caps.
 CREATE_RUN_POWER_LIMITS = """
 CREATE TABLE IF NOT EXISTS run_power_limits (
     run_id    INTEGER NOT NULL,
     limit_id  INTEGER NOT NULL REFERENCES power_limits(limit_id),
     value_mw  REAL NOT NULL,
+    PRIMARY KEY (run_id, limit_id)
+);
+"""
+
+# Configured limits (power*_cap) and hardware ceilings (power*_max), once per run (v153).
+CREATE_RUN_POWER_CAPS = """
+CREATE TABLE IF NOT EXISTS run_power_caps (
+    run_id    INTEGER NOT NULL,
+    limit_id  INTEGER NOT NULL REFERENCES power_limits(limit_id),
+    cap_mw    REAL,
+    max_mw    REAL,
+    source    TEXT,
+    PRIMARY KEY (run_id, limit_id)
+);
+"""
+
+# Live power on each limit channel (power*_input), once per run at start (v153).
+CREATE_RUN_POWER_CHANNEL_READINGS = """
+CREATE TABLE IF NOT EXISTS run_power_channel_readings (
+    run_id      INTEGER NOT NULL,
+    limit_id    INTEGER NOT NULL REFERENCES power_limits(limit_id),
+    value_mw    REAL NOT NULL,
+    read_at_ns  INTEGER,
     PRIMARY KEY (run_id, limit_id)
 );
 """

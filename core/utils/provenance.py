@@ -534,7 +534,11 @@ COLUMN_PROVENANCE: Dict[str, Tuple[Optional[str], str]] = {
     # 16B1 power rail schema
     "power_rail_samples.power_mw":            ("power_rail_sampling_v1",   "MEASURED"),
     "power_rail_samples.interval_ns":         ("power_rail_sampling_v1",   "MEASURED"),
+    # run_power_limits.value_mw: a measured reading of the limit channel (power*_input), NOT a limit.
     "run_power_limits.value_mw":              ("power_rail_sampling_v1",   "MEASURED"),
+    "run_power_caps.cap_mw":                  ("power_rail_sampling_v1",   "SYSTEM"),
+    "run_power_caps.max_mw":                  ("power_rail_sampling_v1",   "SYSTEM"),
+    "run_power_channel_readings.value_mw":    ("power_rail_sampling_v1",   "MEASURED"),
     "power_limit_events.new_value_mw":        ("power_rail_sampling_v1",   "MEASURED"),
     "energy_derived_metrics.wall_energy_uj":  ("power_rail_etl_v1",        "DERIVED"),
     "energy_derived_metrics.dla_energy_uj":   ("power_rail_etl_v1",        "DERIVED"),

@@ -329,11 +329,16 @@ def _swings(info, g, v):
         total, v.cycling_isolated, "match" if abs(total - v.cycling_isolated) <= 1e-6 else "MISMATCH"))
 
 
-def _goal_trust(results, runs):
-    """One line per law: its verdicts on the goal's runs only."""
+def _goal_trust(results, runs, session=None):
+    """One line per law: its verdicts on the goal's runs only (a session law: the goal's session, B29)."""
     print("trust (laws on this goal's runs %s)" % ", ".join(map(str, sorted(runs))))
     for law, rows, err in results:
-        st = [r[3] for r in rows or [] if r[0] in runs]
+        if law.get("scope") == "session":
+            # keyed by session id; without one given, the goal's runs lie in one session, so take its single row
+            st = ([r[3] for r in rows or [] if str(r[0]) == str(session)] if session is not None
+                  else [r[3] for r in rows or []][:1])
+        else:
+            st = [r[3] for r in rows or [] if r[0] in runs]
         if err:
             print("  %-28s error: %s" % (law["id"], err))
         elif st:

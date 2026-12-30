@@ -345,18 +345,36 @@ class SPBMEnergyReader(EnergyReaderABC):
             'dla':       self._read_mw('dla'),
         }
 
+    def _read_mw_sibling(self, channel, suffix):
+        # type: (str, str) -> Optional[int]
+        """
+        Read a sibling file of a power channel in mW, for example power11_cap next to power11_input.
+
+        The channel label resolves the _input path (_discover_power_paths); only the suffix differs.
+        Returns None on failure (missing is never 0).
+        """
+        path = self._power_paths.get(channel)
+        if not path or not path.endswith("_input"):
+            return None
+        try:
+            return int(open(path[: -len("_input")] + suffix).read().strip()) // 1000
+        except (OSError, ValueError) as e:
+            logger.debug("SPBMEnergyReader: %s%s unreadable: %s", channel, suffix, e)
+            return None
+
     def read_power_limits(self):
         # type: () -> Dict[str, Optional[int]]
         """
-        Read firmware power limit values (mW). Configuration/caps —
+        Read firmware power limit values (mW) from the power*_cap files. Until 2026-12-30 this read
+        power*_input, the live power on each limit channel, not the limit. Configuration/caps —
         NOT consumption telemetry. Call once per run, not in the
         continuous sampling loop (SPEC_SPBM_FULL_TELEMETRY Section 3/6b).
         """
         return {
-            'pl1':    self._read_mw('pl1'),
-            'pl2':    self._read_mw('pl2'),
-            'syspl1': self._read_mw('syspl1'),
-            'syspl2': self._read_mw('syspl2'),
+            'pl1':    self._read_mw_sibling('pl1', '_cap'),
+            'pl2':    self._read_mw_sibling('pl2', '_cap'),
+            'syspl1': self._read_mw_sibling('syspl1', '_cap'),
+            'syspl2': self._read_mw_sibling('syspl2', '_cap'),
         }
     
     def read_gpu_msr(self):
