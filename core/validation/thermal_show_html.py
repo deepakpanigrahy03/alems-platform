@@ -396,7 +396,10 @@ def goal_data(acc, info, goal, results, session):
     runs = {(w.attrs or {}).get("run_id") for w in attempts} - {None}
     trust = []
     for law, rows, err in results:
-        st = [str(r[3]) for r in rows or [] if r[0] in runs]
+        if law.get("scope") == "session":                  # B29: one row per session, keyed by session id
+            st = [str(r[3]) for r in rows or [] if str(r[0]) == str(session)]
+        else:
+            st = [str(r[3]) for r in rows or [] if r[0] in runs]
         if st or err:
             trust.append((law["id"], "error" if err else ("fail" if "fail" in st else st[0])))
     pair = (info.get("zv") or {}).get(gid)

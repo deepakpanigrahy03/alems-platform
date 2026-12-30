@@ -28,8 +28,17 @@ def load_catalog(path=None):
 
 
 def levels(catalog):
-    """{name: value} of the catalog's levels, passed to every law as named SQL parameters."""
-    return {k: v["value"] for k, v in (catalog.get("levels") or {}).items()}
+    """{name: value} of the catalog's levels, passed to every law as named SQL parameters.
+
+    A level with from_heatspan names a HeatSpan parameter (times scale), so a law and the trace share one value (B29)."""
+    out = {}
+    for k, v in (catalog.get("levels") or {}).items():
+        if "from_heatspan" in v:
+            import heatspan                      # the account's own parameters: heatspan.DEFAULT, as thermal_account uses
+            out[k] = float(getattr(heatspan.DEFAULT, v["from_heatspan"])) * float(v.get("scale", 1.0))
+        else:
+            out[k] = v["value"]
+    return out
 
 
 def load_exclusions(store):
@@ -139,6 +148,7 @@ def summary(law, rows):
     note = ""
     if fails:
         k, l, r, _, _ = max(fails, key=lambda x: float("-inf") if x[4] is None else x[4])
-        note = "run %s: %s vs %s" % (k, fmt(l, law["unit"]), fmt(r, law["unit"]))
+        unit = "session" if law.get("scope") == "session" else "run"     # B29: session laws report a session
+        note = "%s %s: %s vs %s" % (unit, k, fmt(l, law["unit"]), fmt(r, law["unit"]))
     mark = "x" if nb else ("ok" if ok else "-")
     return mark, ok, nb, un, note
