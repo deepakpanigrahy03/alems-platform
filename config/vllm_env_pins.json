@@ -1,0 +1,14 @@
+{
+  "env": "/opt/ai-stack/envs/vllm-env",
+  "packages": {
+    "huggingface_hub": "1.20.1",
+    "mistral_common": "1.11.3",
+    "safetensors": "0.8.0",
+    "tokenizers": "0.22.2",
+    "torch": "2.11.0",
+    "transformers": "5.12.1",
+    "vllm": "0.23.0"
+  },
+  "recorded_at": "2026-12-30T16:38:29-0600",
+  "recorded_on": "gn100-2b96"
+}
