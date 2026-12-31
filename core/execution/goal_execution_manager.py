@@ -758,6 +758,19 @@ def execute_goal(
         )
     except BaseException:
         logger.exception("execute_goal: goal=%s raised", state.get("goal_id"))   # 46.28: A
+        # 46.32: a goal that raised mid run never reached notify_run_end; close the recording's run slot
+        # now, so the next run gets its own slot and the recording stores samples again
+        try:
+            from core.recording import hook as _rec_hook
+            _rec_hook.notify_run_end()          # never raises; a no op when the recorder is not paused
+        except Exception:
+            pass
+        _tb_text = None
+        try:
+            import traceback as _tb
+            _tb_text = _tb.format_exc()[-4000:]
+        except Exception:
+            pass
         pending = [m for m in state["measured"]
                    if m["run_id"] is None and not m.get("failed")]
         if pending and state["conn"] is not None:
@@ -767,6 +780,17 @@ def execute_goal(
                                   derived=False)
             except Exception as perr:  # never mask the original exception
                 logger.error("execute_goal: raw persistence on exception path failed: %s", perr)
+        # 46.32: the traceback stays on the goal (goal_execution.error_message, when the column exists)
+        if _tb_text and state["conn"] is not None and state["goal_id"] is not None:
+            try:
+                _cols = [r[1] for r in state["conn"].execute("PRAGMA table_info(goal_execution)")]
+                if "error_message" in _cols:
+                    state["conn"].execute("UPDATE goal_execution SET error_message = ? "
+                                          "WHERE goal_id = ? AND error_message IS NULL",
+                                          (_tb_text, state["goal_id"]))
+                    getattr(state["conn"], "commit", lambda: None)()
+            except Exception as terr:   # never mask the original exception
+                logger.error("execute_goal: storing the traceback failed: %s", terr)
         # G100 (new rows): a goal that raised must not stay 'running'. Close it as
         # failed with the attempts already measured; never mask the original error.
         if state["conn"] is not None and state["goal_id"] is not None:

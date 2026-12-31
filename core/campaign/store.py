@@ -53,6 +53,18 @@ class CampaignStore(object):
             self._exec(sql, event_row(rec))
         return len(records)
 
+    def close_running_attempts(self, abort_reason):
+        # type: (str) -> None
+        """46.32: goal attempts left running by a stop become cancelled with abort_reason (attempt_abort form)."""
+        from core.execution.attempt_abort import ABORT_REASONS
+        if abort_reason not in ABORT_REASONS:
+            raise ValueError("abort_reason must be one of %s" % (ABORT_REASONS,))
+        import datetime as _dt
+        now = _dt.datetime.now(_dt.timezone.utc).isoformat(sep=" ", timespec="seconds")
+        self._exec("UPDATE goal_attempt SET status = 'cancelled', abort_reason = ?, "
+                   "finished_at = COALESCE(finished_at, ?), updated_at = ? WHERE status = 'running'",
+                   (abort_reason, now, now))
+
     def upsert_run(self, run):
         # type: (Dict[str, Any]) -> None
         """Create the run row once, then update its end time and final state."""
