@@ -11,7 +11,7 @@ def main():
     con.executescript("""
     CREATE TABLE goal_execution (goal_id INTEGER PRIMARY KEY, success_assessed INTEGER, success_criterion TEXT,
       success_assessed_by TEXT);
-    CREATE TABLE goal_attempt (attempt_id INTEGER PRIMARY KEY, goal_id INTEGER, status TEXT, outcome TEXT,
+    CREATE TABLE goal_attempt (attempt_id INTEGER PRIMARY KEY, goal_id INTEGER, status TEXT, outcome TEXT NOT NULL,
       abort_reason TEXT, run_id INTEGER, finished_at TEXT, finished_at_ns INTEGER, pass_fail INTEGER,
       normalized_score REAL, verified_correct INTEGER);
     INSERT INTO goal_execution VALUES (3445, NULL, NULL, NULL), (3942, 1, 'pass_fail', 'rescore:v1:x'),
@@ -25,7 +25,7 @@ def main():
     assert rg.main(["--store", s, "--apply", "--backup", b]) == 0
     con = sqlite3.connect(s)
     assert con.execute("SELECT status, abort_reason, finished_at, finished_at_ns, outcome FROM goal_attempt WHERE attempt_id = 1"
-                       ).fetchone() == ("cancelled", "heat_stop", "2026-12-23 18:57:04+00:00", 1798052224000000000, None)
+                       ).fetchone() == ("cancelled", "heat_stop", "2026-12-23 18:57:04+00:00", 1798052224000000000, "failure")
     assert con.execute("SELECT success_assessed, success_assessed_by FROM goal_execution WHERE goal_id = 3942"
                        ).fetchone() == (None, "manual:pilot1_excluded")
     assert con.execute("SELECT pass_fail, verified_correct FROM goal_attempt WHERE attempt_id = 3").fetchone() == (None, None)

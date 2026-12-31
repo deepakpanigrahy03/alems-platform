@@ -8,6 +8,8 @@ Author: Deepak Panigrahy
   repair_goal_records.py --store DB --undo FILE [--apply]
 
 3445: stopped by HeatGuard at its ceiling 2026-12-23 18:57:04Z (95.2 C, exit 81), left running.
+Its outcome keeps the start placeholder: NOT NULL with no neutral value, and it carries no meaning
+once abort_reason is set (schema; v_goal_attempt leaves the row out).
 3942, 3946: pilot 1 goals, excluded; verdicts cleared and marked manual so rescore skips them.
 The frozen Paper 3 snapshot is refused.
 """
@@ -23,7 +25,7 @@ HEAT_END = "2026-12-23 18:57:04+00:00"
 HEAT_END_NS = 1798052224000000000
 PILOT_GOALS = (3942, 3946)
 MARK = "manual:pilot1_excluded"
-A_COLS = ("status", "abort_reason", "finished_at", "finished_at_ns", "outcome",
+A_COLS = ("status", "abort_reason", "finished_at", "finished_at_ns",
           "pass_fail", "normalized_score", "verified_correct")
 G_COLS = ("success_assessed", "success_criterion", "success_assessed_by")
 
@@ -36,11 +38,9 @@ def plan(con):
     """(changes, problems): changes are (table, key column, key, {col: new}) with the old row kept."""
     ac, gc = cols(con, "goal_attempt"), cols(con, "goal_execution")
     probs, out = [], []
-    for c in ("status", "abort_reason", "finished_at", "finished_at_ns", "outcome"):
+    for c in ("status", "abort_reason", "finished_at", "finished_at_ns"):
         if c not in ac:
             probs.append("goal_attempt has no column %s" % c)
-    if "outcome" in ac and ac["outcome"][3]:
-        probs.append("goal_attempt.outcome is NOT NULL; it cannot be cleared")
     for c in G_COLS:
         if c not in gc:
             probs.append("goal_execution has no column %s" % c)
@@ -54,7 +54,7 @@ def plan(con):
     else:
         out.append(("goal_attempt", "attempt_id", run[0][0],
                     {"status": "cancelled", "abort_reason": "heat_stop", "finished_at": HEAT_END,
-                     "finished_at_ns": HEAT_END_NS, "outcome": None}))
+                     "finished_at_ns": HEAT_END_NS}))   # 46.32c: outcome keeps its placeholder (schema)
     for g in PILOT_GOALS:
         r = con.execute("SELECT goal_id, success_assessed_by FROM goal_execution WHERE goal_id = ?", (g,)).fetchone()
         if r is None:
