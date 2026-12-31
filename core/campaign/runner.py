@@ -290,6 +290,12 @@ class CampaignRunner(object):
         # type: () -> tuple
         """A watchdog thermal stop: counted on its own, never a failure."""
         self.journal.append("thermal_interruption", step_id=self.step_id, initiated_by="watchdog_thermal")
+        if self.store is not None:              # 46.32: the stopped goal must not stay running
+            try:
+                self.store.close_running_attempts("heat_stop")
+                self.journal.append("attempts_closed", step_id=self.step_id, abort_reason="heat_stop")
+            except Exception as e:
+                self.log("closing running attempts after the heat stop failed: %s" % e)
         rec = self.journal.append("thermal_counted", step_id=self.step_id)
         why = self.retry.record_thermal(rec["wall_ns"] / 1e9) if self.retry else None
         if why:

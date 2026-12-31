@@ -49,6 +49,9 @@ def notify_run_start() -> None:
     if rec is None:
         return
     try:
+        if getattr(rec, "_paused", False):      # 46.32: a run raised before its end; close that slot first
+            logger.warning("recording hook: run start while paused; closing the previous run slot")
+            rec.resume()
         rec.pause()
     except Exception as exc:          # never let recording break a run
         logger.warning("recording hook: pause failed: %s", exc)
