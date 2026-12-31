@@ -1576,10 +1576,17 @@ class EnergyEngine:
                 else:
                     run_dur_s = (time.time() - self.start_time)
                 observed = sum(1 for s in spbm_v2 if 25 in s.domains)
-                expected = int(run_dur_s * self.sampling_rate_hz)
+                try:                                   # 46.33: the SPBM reader's own rate, not the engine's
+                    from core.readers.spbm_energy_reader import SPBM_SAMPLING_HZ as _spbm_hz0
+                    from core.readers.sampling_policy import effective_hz as _eff_hz
+                    spbm_hz = float(_eff_hz("SPBM", _spbm_hz0))
+                except Exception:
+                    from core.readers.spbm_energy_reader import SPBM_SAMPLING_HZ as _spbm_hz
+                    spbm_hz = float(_spbm_hz)
+                expected = int(run_dur_s * spbm_hz)
                 coverage_pct = round(observed / expected * 100, 2) if expected > 0 else None
                 self.spbm_telemetry_coverage = {
-                    "spbm_power_sampling_freq_hz": float(self.sampling_rate_hz),
+                    "spbm_power_sampling_freq_hz": spbm_hz,             # 46.33
                     "spbm_samples_expected":        expected,
                     "spbm_samples_observed":        observed,
                     "spbm_sample_coverage_pct":     coverage_pct,

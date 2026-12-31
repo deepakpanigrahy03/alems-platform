@@ -204,7 +204,10 @@ def handle_rescore(argv):
         print("STOP  apply stopped partway; undo with: alems rescore --undo %s --apply" % bpath)
         raise
     rec.close()
-    print("applied: %d goals assessed, %d quality rows added" % (len(rows), rec.n))
+    nv = sum(1 for r in rows if r.get("no_verdict"))                     # 46.33: say what was written
+    nw = sum(1 for r in rows if r.get("write_pass") and not r.get("no_verdict"))
+    print("applied: %d goals in range: %d assessed, %d without a verdict (nothing written); "
+          "%d pass values written, %d quality rows added" % (len(rows), len(rows) - nv, nv, nw, rec.n))
     print("undo with: alems rescore --undo %s --apply" % bpath)
     return 0
 
