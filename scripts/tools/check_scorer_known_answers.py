@@ -36,8 +36,16 @@ def main(argv=None):
     p.add_argument("--goal-to", type=int, default=4105)
     p.add_argument("--extra", type=int, nargs="*", default=[3614])
     p.add_argument("--others", help="also score every other goal; write the changed verdicts to this CSV")
+    p.add_argument("--expected", help="46.34: CSV goal_id,verdict (published); check only these goals against it")
     a = p.parse_args(argv)
     rules = json.load(open(a.rules))
+    expected = None
+    if a.expected:                                  # 46.34: published verdicts, not the store
+        expected = {}
+        for row in csv.DictReader(open(a.expected, newline="")):
+            v = (row.get("verdict") or "").strip()
+            expected[int(row["goal_id"])] = None if v in ("", "None", "NULL") else int(float(v))
+        a.goal_from, a.goal_to, a.extra = min(expected), max(expected), []
     ax, ver = rs.load_scorer(ROOT)
     bench = rs.Benchmarks(a.benchmark_cache)
     con = sqlite3.connect("file:%s?mode=ro" % a.store, uri=True)
@@ -49,7 +57,9 @@ def main(argv=None):
     bad = []
     n_manual = n_other = 0
     for r in rows:
-        want, got = r["success_assessed"], r["new_pass"]
+        if expected is not None and r["goal_id"] not in expected:
+            continue
+        want, got = (expected[r["goal_id"]] if expected is not None else r["success_assessed"]), r["new_pass"]
         kind = "manual" if r["goal_id"] in manual else "unchanged"
         if want == got:
             n_manual += kind == "manual"
@@ -59,6 +69,13 @@ def main(argv=None):
     print("scorer %s · goals %d to %d plus %s · %d goals checked" % (ver, a.goal_from, a.goal_to, a.extra, len(rows)))
     print("  match: %d manual corrections, %d already right" % (n_manual, n_other))
     print("  differ: %d" % len(bad))
+    if expected is not None:
+        seen = {r["goal_id"]: r["new_pass"] for r in rows if r["goal_id"] in expected}
+        print("  expected file: %d goals, %d passes; scored %d goals, %d passes; missing %d" % (
+            len(expected), sum(1 for v in expected.values() if v == 1), len(seen),
+            sum(1 for v in seen.values() if v == 1), len(set(expected) - set(seen))))
+        for _g in sorted(set(expected) - set(seen)):
+            bad.append((_g, "missing", "expected", expected[_g], None, "not_scored"))
     for b in bad:
         print("    goal %d %s (%s): store %r, new rules %r, rule %s" % b)
     checked = {r["goal_id"] for r in rows}

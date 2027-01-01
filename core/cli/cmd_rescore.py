@@ -69,6 +69,8 @@ def _store(path):
 
 # 46.27: goals that cannot be judged get no verdict, never success 0 (Deepak, 2026-12-27)
 NO_VERDICT = ("no_run", "no_question", "candidate_crash")
+SQL_QUESTION = ("SELECT li.prompt FROM llm_interactions li WHERE li.run_id = ? AND li.prompt IS NOT NULL "
+                "ORDER BY li.interaction_id LIMIT 1")          # 46.34: the question a code answer may quote
 SQL_NO_QUESTION = ("SELECT 1 FROM goal_attempt x JOIN llm_interactions li ON li.run_id = x.run_id "
                    "WHERE x.goal_id = ? AND li.prompt LIKE '%Task: None%' LIMIT 1")
 
@@ -173,7 +175,12 @@ def handle_rescore(argv):
     ax, ver = rs.load_scorer(str(ENGINE_ROOT))
     bench = rs.Benchmarks(a.benchmark_cache) if a.benchmark_cache else None
     con = sqlite3.connect("file:%s?mode=ro" % store, uri=True)
+    prov = rs.provenance(str(ENGINE_ROOT), a.rules)                           # 46.34
+    print("provenance %s" % prov)
     rows = _plan(con, rules, ax, bench, criterion, a.reassess, a.goal_from, a.goal_to)
+    for _r in rows:
+        if _r.get("_outcome"):
+            _r["_outcome"]["verifier_version"] = "%s|%s" % (_r["_outcome"].get("verifier_version"), prov)
     if a.goal_from is not None or a.goal_to is not None:
         print("goal range %s to %s: %d goals" % (a.goal_from, a.goal_to, len(rows)))
     print("store %s" % store)
@@ -193,7 +200,7 @@ def handle_rescore(argv):
         with sqlite3.connect(a.backup_full) as dst:
             con.backup(dst)                                     # optional whole store copy
         print("full backup %s" % a.backup_full)
-    by = "rescore:%s:%s" % (rs.RESCORE_VERSION, ver)
+    by = "rescore:%s:%s:%s" % (rs.RESCORE_VERSION, ver, prov)   # 46.34: rules and code named
     na, ng = rb.snapshot(con, rows, bpath, store, a.rules, by)
     print("row backup %s (%d attempts, %d goals)" % (bpath, na, ng))
     rec = rb.Recorder(bpath)
@@ -226,4 +233,5 @@ def _verify(con, g, rule):
         r = con.execute("SELECT span_id FROM v_goal_attempt WHERE attempt_id = ?", (g.get("attempt_id"),)).fetchone()
         return vf.verify_bfcl(con, {"span_id": r[0] if r else None, "completed": completed}, g["task_id"])
     r = con.execute(rs.SQL_LAST, (g["winning_run_id"],)).fetchone() if completed else None
-    return vf.verify_code(r[0] if r else None, rule, completed)
+    q = con.execute(SQL_QUESTION, (g["winning_run_id"],)).fetchone() if completed else None   # 46.34
+    return vf.verify_code(r[0] if r else None, rule, completed, question=q[0] if q else None)
