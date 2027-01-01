@@ -172,15 +172,54 @@ def _cursor_attr(x0, y0, w, h, xlo, xhi, ylo, yhi, t, y, tlabel="t", tdiv=None, 
     return " class='th-cur' data-m='%s'" % _e(json.dumps(m))
 
 
+LIGHT_CSS = """
+:root.light body{background:#f7f9fc;color:#122235}
+:root.light h1,:root.light h3,:root.light .th-k .v,:root.light .th-t td,:root.light .th-crumbs b{color:#122235}
+:root.light a{color:#006a67}:root.light a:hover{color:#004f4d}
+:root.light .th-box,:root.light .th-k,:root.light .th-model{background:#fff;border-color:#ccd6e1}
+:root.light .th-law{background:#f8fafc;border-color:#ccd6e1}
+:root.light .th-k .l,:root.light .th-why,:root.light .th-t th,:root.light .th-note,:root.light .th-crumbs,:root.light .th-scale{color:#35485f}
+:root.light .th-t tr:hover td{background:#eef3f8}:root.light tr.hl td{background:#dcebf5!important}
+:root.light line[data-sw].hl{stroke:#006a67!important}
+:root.light [style*='color:#7ee2a8']{color:#0b6b3a!important}:root.light [fill='#7ee2a8']{fill:#0b6b3a}:root.light [stroke='#7ee2a8']{stroke:#0b6b3a}
+:root.light [style*='color:#ffad91']{color:#a53619!important}:root.light [fill='#ffad91']{fill:#a53619}:root.light [stroke='#ffad91']{stroke:#a53619}
+:root.light [style*='color:#ffca78']{color:#914900!important}:root.light [fill='#ffca78']{fill:#914900}:root.light [stroke='#ffca78']{stroke:#914900}
+:root.light [style*='color:#7cc9ff']{color:#1d5fa8!important}:root.light [fill='#7cc9ff']{fill:#1d5fa8}:root.light [stroke='#7cc9ff']{stroke:#1d5fa8}
+:root.light [style*='color:#6f8fb3']{color:#4a6178!important}:root.light [fill='#6f8fb3']{fill:#4a6178}:root.light [stroke='#6f8fb3']{stroke:#4a6178}
+:root.light [style*='color:#c9a8ff']{color:#5925dc!important}:root.light [fill='#c9a8ff']{fill:#5925dc}:root.light [stroke='#c9a8ff']{stroke:#5925dc}
+:root.light [style*='color:#ff7a45']{color:#b3401a!important}:root.light [fill='#ff7a45']{fill:#b3401a}:root.light [stroke='#ff7a45']{stroke:#b3401a}
+:root.light [style*='color:#69dcd3']{color:#006a67!important}:root.light [fill='#69dcd3']{fill:#006a67}:root.light [stroke='#69dcd3']{stroke:#006a67}
+:root.light [style*='color:#f1f5fa']{color:#122235!important}:root.light [fill='#f1f5fa']{fill:#122235}:root.light [stroke='#f1f5fa']{stroke:#122235}
+:root.light [style*='color:#bdccdc']{color:#35485f!important}:root.light [fill='#bdccdc']{fill:#35485f}:root.light [stroke='#bdccdc']{stroke:#35485f}
+:root.light [style*='color:#30445a']{color:#ccd6e1!important}:root.light [fill='#30445a']{fill:#ccd6e1}:root.light [stroke='#30445a']{stroke:#ccd6e1}
+.th-theme{position:fixed;top:12px;right:14px;z-index:9;font:600 12.5px system-ui,sans-serif;color:#f1f5fa;background:#122336;border:1px solid #4a6178;border-radius:999px;padding:6px 12px;cursor:pointer}
+:root.light .th-theme{color:#122235;background:#f8fafc;border-color:#9aabbe}
+@media print{.th-theme{display:none}}
+"""
+
+
+def theme_script(default="dark"):
+    """Head script: the theme the reader chose on the site (localStorage.theme), else the default; then a
+    Night / Dawn switch in the corner. The landscape panel stays dark in both themes, like a display."""
+    return ("<script>(function(){var r=document.documentElement,d='%s';try{var s=localStorage.theme;"
+            "if(s==='light'||s==='dark')d=s}catch(e){}if(d==='light')r.classList.add('light');"
+            "document.addEventListener('DOMContentLoaded',function(){var b=document.createElement('button');"
+            "b.type='button';b.className='th-theme';b.setAttribute('aria-label','Switch between night and dawn theme');"
+            "var n=function(){b.textContent=r.classList.contains('light')?'\\u2600 Dawn':'\\u263e Night'};"
+            "b.onclick=function(){var l=r.classList.toggle('light');try{localStorage.theme=l?'light':'dark'}"
+            "catch(e){}n()};n();document.body.appendChild(b)})})();</script>" % (
+                "light" if default == "light" else "dark"))
+
+
 def _base_css(theme):
-    """(base CSS, theme CSS): the energy page frame with the night look, or the white theme when asked."""
+    """(base CSS, theme CSS): the energy page frame with the Night look and the Dawn look, switchable on the page."""
     try:
         from core.validation.energy_show_html import CSS, THEMES
     except Exception:            # pages still render without the energy module
         CSS, THEMES = "body{font:13px system-ui;padding:24px}", {"white": "body{background:#fff;color:#111}"}
-    if theme == "white":           # the energy module's light theme, whatever its key, else a plain white page
-        return CSS, (THEMES.get("white") or THEMES.get("light") or "") + "body{background:#fff;color:#111}"
-    return CSS, NIGHT_CSS
+    # one page for both themes: the theme CSS closes the style element, adds the switch script, and reopens it, so
+    # every page shell gets the switch without a change of its own; --theme white opens in Dawn
+    return CSS, NIGHT_CSS + LIGHT_CSS + "</style>" + theme_script("light" if theme == "white" else "dark") + "<style>"
 
 
 def scale_bar():

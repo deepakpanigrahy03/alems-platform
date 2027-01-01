@@ -57,6 +57,16 @@ def test_measurement_notes_name_the_failure_and_its_effect():
     assert "1 other check held" in html and "not an external standard" in html
 
 
+def test_one_page_has_both_themes_and_a_switch():
+    dark = page.render_board([("m", {"header": "h", "machines": ["m"]})], "dark")
+    white = page.render_board([("m", {"header": "h", "machines": ["m"]})], "white")
+    for html in (dark, white):
+        assert ":root.light body" in html and "th-theme" in html and "localStorage.theme" in html
+        assert html.count("<style>") == html.count("</style>")
+    assert "d='dark'" in dark and "d='light'" in white
+    assert ":root.light [fill='#7ee2a8']{fill:#0b6b3a}" in page.LIGHT_CSS
+
+
 def test_white_theme_keeps_white():
     assert "background:#fff" in page.render_board([("m", {"header": "h", "machines": ["m"]})], "white").replace(" ", "")
 
