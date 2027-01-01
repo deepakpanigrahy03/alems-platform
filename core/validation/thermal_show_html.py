@@ -84,7 +84,92 @@ h3{color:#f1f5fa}a{color:#69dcd3}a:hover{color:#9cefe8}
 .th-scale{display:flex;align-items:center;gap:8px;font:12px ui-monospace,monospace;color:#bdccdc;margin:6px 0 0}
 .th-scale i{display:block;width:160px;height:8px;border-radius:4px}
 .th-note{color:#bdccdc;font-size:13px}
+.th-crumbs{font:13px ui-monospace,monospace;color:#bdccdc;margin:0 0 12px}.th-crumbs span{opacity:.6;margin:0 4px}.th-crumbs b{color:#f1f5fa}
+.th-k .l[title],th[title]{cursor:help;text-decoration:underline dotted rgba(189,204,220,.5)}
+line[data-sw].hl{stroke:#69dcd3!important;stroke-width:5!important;opacity:1!important}tr.hl td{background:#173049!important}
+@media print{body{background:#fff!important;color:#111!important;padding:12px}.th-box,.th-k,.th-model,.th-law{background:#fff!important;border-color:#bbb!important}
+.th-k .v,.th-t td,h1,h3{color:#111!important}.th-land canvas,.th-land .sw{display:none!important}.th-land svg{display:block!important}
+svg[style*='background']{background:#fff!important}a{color:#111}}
 """
+
+
+# glossary definitions shown on hover of every number's label (F6); words of the public glossary
+DEFS = {
+    "peak C": "Highest reading of the hottest valid sensor in the window.",
+    "start C": "Hottest valid sensor at the start of the window.",
+    "rise C": "Peak minus start.",
+    "TEG eq s": "Thermal exposure: time weighted by the Arrhenius acceleration of temperature relative to the idle baseline, in equivalent seconds at that baseline.",
+    "TCG eq cycles": "Thermal cycling: temperature swings counted by rainflow (ASTM E1049), weighted by their range, in equivalent cycles.",
+    "heating rate C/s": "Largest rise over any 5 s inside the window, divided by 5.",
+    "above 85 / 92 C s": "Seconds with the hottest valid sensor at or above 85 C and at or above 92 C.",
+    "in its session": "Rank of this goal's peak among the goals of its session, and its share of the session's thermal exposure.",
+    "exposure TEG": "Thermal exposure of the whole session (goals, pauses and idle), in equivalent seconds.",
+    "cycling TCG": "Thermal cycling of the continuous session trace, in equivalent cycles.",
+    "per success TESG / TCSG": "Thermal exposure and cycling of the session divided by its successful goals; failed work is included in the numerator.",
+    "hottest peak": "Highest reading inside any model run of the session.",
+    "time above 85 C": "Seconds at or above 85 C over the session.",
+    "coverage": "Share of the window covered by valid temperature readings; below the floor, values are shown but not ranked.",
+}
+
+
+def _defn(label):
+    return DEFS.get(label, "")
+
+
+def crumbs(parts):
+    """Where this page sits: machine index, session, goal, attempts and model runs (F2), each a link where a page exists (F5).
+    parts: [(label, href or None), ...]."""
+    return "<nav class='th-crumbs'>%s</nav>" % " <span>›</span> ".join(
+        ("<a href='%s'>%s</a>" % (_e(h), _e(l))) if h else "<b>%s</b>" % _e(l) for l, h in parts)
+
+
+def designer_note():
+    """For hardware and package designers (F8): what the traces support and what they do not."""
+    return _box("For hardware designers", "", "<p class='th-note'>The traces are readings of the machine's own sensors, "
+                "not a map of the die: the hottest valid sensor at each instant stands for the chip. They show the "
+                "temperature history a workload imposes (levels, time above thresholds, swing sizes and their timing) and can "
+                "define use conditions for validation tests. They do not give junction temperatures between sensors, "
+                "component stress, remaining lifetime or failure probability; thermal exposure and thermal cycling are "
+                "stress indicators, not damage estimates.</p>")
+
+
+def verify_line(what, how):
+    """F6: how to check a table from exported files."""
+    return "<p class='th-note'><b>Verify:</b> %s %s</p>" % (_e(what), how)
+
+
+# one small script per page: a cursor on every 2D chart (time and temperature under the pointer) and the
+# highlighting of a counted swing when its table row is clicked
+CURSOR_JS = """
+<script>(function(){document.querySelectorAll('svg.th-cur').forEach(function(sv){var m=JSON.parse(sv.getAttribute('data-m')),
+t=m.t,y=m.y,ns='http://www.w3.org/2000/svg',ln=document.createElementNS(ns,'line'),dot=document.createElementNS(ns,'circle'),
+tx=document.createElementNS(ns,'text');ln.setAttribute('stroke','#69dcd3');ln.setAttribute('stroke-dasharray','3 3');
+dot.setAttribute('r','4');dot.setAttribute('fill','#69dcd3');tx.setAttribute('font-size','11');tx.setAttribute('fill','#f1f5fa');
+[ln,dot,tx].forEach(function(e){e.style.display='none';e.style.pointerEvents='none';sv.appendChild(e)});
+sv.addEventListener('mousemove',function(ev){var pt=sv.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;
+var p=pt.matrixTransform(sv.getScreenCTM().inverse());if(p.x<m.x0||p.x>m.x0+m.w){return}
+var tv=m.xlo+(p.x-m.x0)/m.w*(m.xhi-m.xlo),lo=0,hi=t.length-1;while(hi-lo>1){var mid=(lo+hi)>>1;if(t[mid]<tv)lo=mid;else hi=mid}
+var i=Math.abs(t[lo]-tv)<Math.abs(t[hi]-tv)?lo:hi,X=m.x0+(t[i]-m.xlo)/(m.xhi-m.xlo)*m.w,Y=m.y0+m.h-(y[i]-m.ylo)/(m.yhi-m.ylo)*m.h;
+ln.setAttribute('x1',X);ln.setAttribute('x2',X);ln.setAttribute('y1',m.y0);ln.setAttribute('y2',m.y0+m.h);dot.setAttribute('cx',X);dot.setAttribute('cy',Y);
+tx.setAttribute('x',Math.min(X+8,m.x0+m.w-150));tx.setAttribute('y',m.y0+14);tx.textContent=(m.tl||'t')+' '+(m.tdiv?(t[i]/m.tdiv).toFixed(1):t[i].toFixed(1))+' · '+y[i].toFixed(1)+' C';
+[ln,dot,tx].forEach(function(e){e.style.display=''})});
+sv.addEventListener('mouseleave',function(){[ln,dot,tx].forEach(function(e){e.style.display='none'})})});
+document.querySelectorAll('tr[data-sw]').forEach(function(r){r.style.cursor='pointer';r.addEventListener('click',function(){
+var on=!r.classList.contains('hl');document.querySelectorAll('tr[data-sw]').forEach(function(x){x.classList.remove('hl')});
+document.querySelectorAll('line[data-sw]').forEach(function(x){x.classList.remove('hl')});
+if(on){r.classList.add('hl');document.querySelectorAll("line[data-sw='"+r.getAttribute('data-sw')+"']").forEach(function(x){x.classList.add('hl')})}})})})();</script>
+"""
+
+
+def _cursor_attr(x0, y0, w, h, xlo, xhi, ylo, yhi, t, y, tlabel="t", tdiv=None, n=1500):
+    """data for the page cursor: the chart's mapping and the plotted points (thinned to about n)."""
+    import json
+    k = max(1, int(np.ceil(len(t) / n)))
+    m = {"x0": x0, "y0": y0, "w": w, "h": h, "xlo": float(xlo), "xhi": float(xhi), "ylo": float(ylo), "yhi": float(yhi),
+         "t": [round(float(v), 2) for v in list(t)[::k]], "y": [round(float(v), 2) for v in list(y)[::k]], "tl": tlabel}
+    if tdiv:
+        m["tdiv"] = tdiv
+    return " class='th-cur' data-m='%s'" % _e(json.dumps(m))
 
 
 def _base_css(theme):
@@ -168,7 +253,8 @@ def timeline(d):
     h, x0, y0, w = 300, 48, 22, W - 70
     sx, sy, ax = _axes(x0, y0, w, h, 0, dur, lo, hi, "minutes since session start", "hottest sensor C",
                        lambda v: "%g" % round(v / 60, 1))
-    s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'>" % (W, h + 60), ax]
+    s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'%s>" % (
+        W, h + 60, _cursor_attr(x0, y0, w, h, 0, dur, lo, hi, t, y, "min", 60)), ax]
     for wv in d["windows"]:
         if wv.kind not in ("goal", "pause", "idle"):
             continue
@@ -352,8 +438,16 @@ def _table(head, rows):
                                                        "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % c for c in r) for r in rows))
 
 
+def _table_rows(head, rows, key):
+    """A table whose rows carry data-<key>=index (for highlighting from the page script)."""
+    return "<table class='th-t'><tr>%s</tr>%s</table>" % ("".join("<th>%s</th>" % _e(h) for h in head), "".join(
+        "<tr data-%s='%d'>%s</tr>" % (key, i, "".join("<td>%s</td>" % c for c in r)) for i, r in enumerate(rows)))
+
+
 def _kpi(label, value, sub="", cls=""):
-    return "<div class='th-k %s'><div class='l'>%s</div><div class='v'>%s</div><div class='s'>%s</div></div>" % (cls, _e(label), _e(value), _e(sub))
+    t = _defn(label)
+    return "<div class='th-k %s'><div class='l'%s>%s</div><div class='v'>%s</div><div class='s'>%s</div></div>" % (
+        cls, (" title='%s'" % _e(t)) if t else "", _e(label), _e(value), _e(sub))
 
 
 CAT = {"reasoning": "#58a6ff", "qa": "#3fb950", "coding": "#bc8cff", "orchestration": "#e3a008", "planning": "#f778ba",
@@ -415,7 +509,7 @@ def _shell(title, body, theme="dark"):
     """Full HTML document in the session page's theme and CSS."""
     CSS, theme_css = _base_css(theme)
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>%s</title><style>%s%s%s</style></head>"
-            "<body>%s</body></html>" % (_e(title), CSS, EXTRA_CSS, theme_css, body))
+            "<body>%s%s</body></html>" % (_e(title), CSS, EXTRA_CSS, theme_css, body, CURSOR_JS))
 
 
 def _box(title, why, inner):
@@ -477,7 +571,7 @@ def goal_data(acc, info, goal, results, session):
 SIGNATURE = (   # (label, getter, format); the 12 entry signature of the leaderboard notes plus Z, V, coverage
     ("length s", lambda d: d["g"].end - d["g"].start, "%.1f"),
     ("model run s", lambda d: d.get("run_s"), "%.1f"),
-    ("harness wait s", lambda d: None if d.get("run_s") is None else d["g"].end - d["g"].start - d["run_s"], "%.1f"),
+    ("waiting outside model runs s", lambda d: None if d.get("run_s") is None else d["g"].end - d["g"].start - d["run_s"], "%.1f"),
     ("start C", lambda d: d["v"].start_c, "%.1f"),
     ("peak C", lambda d: d["v"].peak_c, "%.1f"),
     ("rise C", lambda d: d["v"].rise_c, "%.1f"),
@@ -495,6 +589,20 @@ SIGNATURE = (   # (label, getter, format); the 12 entry signature of the leaderb
     ("V valid s", lambda d: d["pair"][1] if d["pair"] else None, "%.1f"),
     ("coverage", lambda d: d["v"].coverage, "%.2f"),
 )
+
+
+SIGDEF = {   # F6: what each signature entry means
+    "length s": "From the start of the goal's first attempt to the end of its last attempt.",
+    "model run s": "Time inside the harness's run boundaries.",
+    "waiting outside model runs s": "Goal time outside model runs (the harness preparing, resting or waiting).",
+    "time to peak s": "From the goal's start to its peak.",
+    "TEG eq s": DEFS["TEG eq s"], "TCG goal alone": "Thermal cycling counted on the goal's own samples only.",
+    "TCG allocated": "The goal's share of the continuous session count, by the allocation rule.",
+    "largest swing C": "Range of the largest counted swing in the goal.",
+    "recovery fall C": "Fall of the hottest sensor in the 60 s after the goal.",
+    "Z baseline free": "Integral of the acceleration factor; with V, gives TEG at any baseline: Z minus AF(Tb) times V.",
+    "V valid s": "Seconds of valid readings in the window.", "coverage": DEFS["coverage"],
+}
 
 
 SPOKES = (   # radar spokes: (label, key); values from HeatSpan WindowValues, largest swing from HeatSpan rainflow
@@ -597,7 +705,8 @@ def goal_trace(ds, h=300):
     ylo, yhi = min(ys + [d["baseline_c"] or ys[0] for d in ds]) - 2, max(ys + [86.0]) + 2
     x0, y0, w = 60, 20, W - 90
     sx, sy, ax = _axes(x0, y0, w, h, min(xs), max(xs), ylo, yhi, "s from goal start", "hottest sensor C")
-    s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'>" % (W, h + 60), ax]
+    cur = _cursor_attr(x0, y0, w, h, min(xs), max(xs), ylo, yhi, [t - ds[0]["g"].start for t in ds[0]["t"]], ds[0]["y"], "s") if len(ds) == 1 else ""
+    s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'%s>" % (W, h + 60, cur), ax]
     for i, d in enumerate(ds):
         c, g0 = colors[i], d["g"].start
         if len(ds) == 1:
@@ -617,10 +726,10 @@ def goal_trace(ds, h=300):
             pts = " ".join("%.1f,%.1f" % (sx(t - g0), sy(y)) for t, y in zip(d["t"], d["y"]) if part(t))
             if pts:
                 s.append("<polyline points='%s' fill='none' stroke='%s' stroke-width='1.7'%s/>" % (pts, stroke, dash))
-        for sw in d["swings"]:
-            if sw["range"] >= 10:
-                s.append("<line x1='%.1f' y1='%.1f' x2='%.1f' y2='%.1f' stroke='%s' stroke-width='3' opacity='.55'/>" % (
-                    sx(sw["t0"] - g0), sy(sw["y0"]), sx(sw["t1"] - g0), sy(sw["y1"]), BAD if i == 0 else AMBER))
+        for k, sw in enumerate(d["swings"]):            # every counted swing; under 10 C hidden until its row is clicked
+            s.append("<line data-sw='%d' x1='%.1f' y1='%.1f' x2='%.1f' y2='%.1f' stroke='%s' stroke-width='3' opacity='%s'/>" % (
+                k if len(ds) == 1 else -1, sx(sw["t0"] - g0), sy(sw["y0"]), sx(sw["t1"] - g0), sy(sw["y1"]), BAD if i == 0 else AMBER,
+                ".55" if sw["range"] >= 10 else "0"))
         s.append("<line x1='%.1f' x2='%.1f' y1='%d' y2='%d' stroke='%s' opacity='.7'/>" % (
             sx(d["g"].end - g0), sx(d["g"].end - g0), y0, y0 + h, c))
     for lvl, col in ((85.0, AMBER), (92.0, HOT)):
@@ -662,7 +771,11 @@ def render_goal(d, header, theme="dark"):
             "Start, peak and time above the levels are single valid readings and are shown. Exposure and cycling are shown "
             "muted and are left out of every total and ranking. Rise, heating rate and recovery are not shown.</p>%s"
             % (_e(bad), 100 * COVERAGE_FLOOR, tbl))), theme)
+    runs_txt = ", ".join(map(str, d.get("runs") or [])) or "n/a"
     b = ["<h1>%s</h1>" % _e(title), "<p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s</p>" % _e(header),
+         crumbs([("machine index", "index.html"), ("session %s" % d["session"], "thermal_session_%s.html" % d["session"]),
+                 ("goal %s" % d["goal"], None), ("attempts %s" % ", ".join(w.id.split(":", 1)[-1] for w in d["attempts"]) if d["attempts"] else "attempts n/a", None),
+                 ("model runs %s" % runs_txt, None)]),
          _goal_head(d)] + ([("<p style='color:#ef4b55'><b>stop_breached</b>: run %s reached its stop level</p>"
                             % ", ".join(map(str, d["breached"])))] if d.get("breached") else [])
     k = [_kpi("peak C", _n(v.peak_c), "start %s, rise %s" % (_n(v.start_c), _n(v.rise_c)),
@@ -674,15 +787,16 @@ def render_goal(d, header, theme="dark"):
          _kpi("in its session", "rank %s of %d" % (_n(d["rank"], "%d"), d["n_goals"]),
               "%s of TEG" % ("n/a" if d["share_teg"] is None else "%.1f %%" % (100 * d["share_teg"])))]
     b.append("<div class='th-grid'>%s</div>" % "".join(k))
-    b.append(_box("Temperature of the goal", "30 s before to 60 s after (dashed after the goal); shaded: the goal; bottom bar: model runs, the rest of the goal is harness wait; dashed: later "
-                  "attempts; thick: swings of 10 C or more counted in thermal cycling (TCG).", goal_trace([d]) + scale_bar()))
+    b.append(_box("Temperature of the goal", "30 s before to 60 s after (dashed after the goal); shaded: the goal; bottom bar: model runs, the rest of the goal is waiting outside model runs; dashed: later "
+                  "attempts; thick: swings of 10 C or more counted in thermal cycling (TCG). Move the pointer over the chart for time and temperature.", goal_trace([d]) + scale_bar()))
     b.append(_radar_box([d], d["pop"]))
     b.append(_box("Thermal signature", "Stress indicators of the goal, from HeatSpan; they describe temperature, thermal exposure and thermal cycling and do not estimate damage or lifetime. Z and V give TEG at any baseline: Z minus AF(Tb) times V.",
-                  _table(("measure", "value"), [(_e(l), _n(f(d), fmt)) for l, f, fmt in SIGNATURE])))
+                  _table(("measure", "value"), [("<span title='%s'>%s</span>" % (_e(SIGDEF.get(l, "")), _e(l)) if SIGDEF.get(l) else _e(l), _n(f(d), fmt)) for l, f, fmt in SIGNATURE])
+                  + verify_line("every value above:", "the thermal export of session %s (goals.csv with one row per goal, temps.csv and windows.csv) lets <code>heatspan report</code> recompute TEG and TCG from the readings." % _e(d["session"]))))
     p, pv = d["prev"], d["pv"]
     b.append(_box("Context", "Start temperature alone is not enough; the previous goal predicts the peak better.",
                   _table(("context", "value"), [
-                      ("previous goal", _e(p.id.split(":", 1)[1]) if p else "none (first of the session)"),
+                      ("previous goal", ("<a href='thermal_goal_%s.html'>goal %s</a>" % (_e(p.id.split(":", 1)[1]), _e(p.id.split(":", 1)[1]))) if p else "none (first of the session)"),
                       ("previous peak C", _n(pv.peak_c) if pv else "n/a"),
                       ("previous length s", _n(p.end - p.start) if p else "n/a"),
                       ("pause before this goal s", _n(g.start - p.end) if p else "n/a"),
@@ -691,9 +805,10 @@ def render_goal(d, header, theme="dark"):
     tot = sum(s["weight"] for s in d["swings"])
     b.append(_box("Swings counted in TCG", "HeatSpan rainflow (ASTM E1049) on the goal window; weight n (range/10)^2, "
                   "ranges under 5 C ignored. Sum %.3f, TCG goal alone %.3f." % (tot, v.cycling_isolated),
-                  _table(("from s", "to s", "from C", "to C", "range C", "count", "weight"),
-                         [("%.1f" % (s["t0"] - g.start), "%.1f" % (s["t1"] - g.start), "%.1f" % s["y0"], "%.1f" % s["y1"],
-                           "%.1f" % s["range"], "%g" % s["n"], "%.3f" % s["weight"]) for s in d["swings"]])))
+                  _table_rows(("from s", "to s", "from C", "to C", "range C", "count", "weight"),
+                              [("%.1f" % (s["t0"] - g.start), "%.1f" % (s["t1"] - g.start), "%.1f" % s["y0"], "%.1f" % s["y1"],
+                                "%.1f" % s["range"], "%g" % s["n"], "%.3f" % s["weight"]) for s in d["swings"]], "sw")
+                  + "<p class='th-note'>Click a row to highlight that swing on the trace above.</p>"))
     b.append(_box("Attempts", "", _table(
         ("attempt", "run", "start C", "peak C", "rise C", "TEG eq s", "TCG alone", "s >85 C"),
         [(_e(w.id.split(":", 1)[1]), _e((w.attrs or {}).get("run_id")), _n(x and x.start_c), _n(x and x.peak_c),
@@ -709,6 +824,7 @@ def render_goal(d, header, theme="dark"):
                  _e(d["session"]), _n(d["tesg"], "%.2f"), _n(d["tcsg"], "%.3f"),
                  "n/a" if d["share_teg"] is None else "%.1f %%" % (100 * d["share_teg"]),
                  "n/a" if d["share_tcg"] is None else "%.1f %%" % (100 * d["share_tcg"])))
+    b.append(designer_note())
     return _shell(title, "".join(b), theme)
 
 
@@ -719,7 +835,7 @@ def compare_rows(a, b):
     ua, ub = unreliable(a["v"]), unreliable(b["v"])
     for label, f, fmt in SIGNATURE:
         x, y = f(a), f(b)
-        keep = label in ("length s", "model run s", "harness wait s", "attempts", "coverage")
+        keep = label in ("length s", "model run s", "waiting outside model runs s", "attempts", "coverage")
         sa = _n(x, fmt) if keep or not ua else ua
         sb = _n(y, fmt) if keep or not ub else ub
         r = "n/a" if (ua or ub) and not keep or x in (None, 0) or y is None else "%.2f" % (y / x)
@@ -752,6 +868,9 @@ def render(d, theme="dark"):
     wattrs = {w.id: w.attrs for w in info.get("windows", [])}
     title = "Thermal view of session %s" % d["session"]
     b = ["<h1>%s</h1>" % _e(title),
+         crumbs([("machine index", "index.html"), ("session %s" % d["session"], None),
+                 ("%d goals" % len([w for w in info.get("windows", []) if w.kind == "goal"]), None),
+                 ("model runs %s" % ("%s to %s" % (min(r["run"] for r in d["runs"]), max(r["run"] for r in d["runs"])) if d.get("runs") else "none"), None)]),
          "<p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s</p>" % " · ".join(_e(x) for x in (
              [d.get("header") or "%s · %s" % (d["store"], d["catalog"])]
              + ([] if acc is None else ["HeatSpan %s" % acc.version, "params %s" % acc.params_hash[:16]])
@@ -841,7 +960,8 @@ def render(d, theme="dark"):
                if d.get("goal_links") else _e(window_label(w, wattrs.get(w.id, {})))) if w.kind == "goal"
               else "&nbsp;&nbsp;" + _e(window_label(w, wattrs.get(w.id, {}))),
               _state(w, wattrs.get(w.id, {})), *_cells(w),
-              _n(w.coverage, "%.2f"), _e(w.reason)) for w in acc.windows if w.kind in ("goal", "attempt")])))
+              _n(w.coverage, "%.2f"), _e(w.reason)) for w in acc.windows if w.kind in ("goal", "attempt")])
+            + verify_line("this table:", "the thermal export of session %s holds goals.csv (one row per goal, these columns), temps.csv and windows.csv, from which <code>heatspan report</code> recomputes TEG and TCG." % _e(d["session"]))))
     else:
         b.append(box("Heat cost", "", "<p>%s</p>" % _e(info.get("baseline_source", ""))))
     b.append(box("Measurement checks per model run", "", _table(
@@ -851,10 +971,11 @@ def render(d, theme="dark"):
           or r["peak"] < r["stop"] else " · <b style='color:%s'>stop level reached</b>" % BAD)) for r in runs])))
     b.append(box("Checks", "Measurement checks of the recording and accounting checks of HeatSpan. A check not met marks rows "
                  "to read with care; it does not change any value on this page.", laws(d["results"], tl)))
+    b.append(designer_note())
     notes = ["platform %s" % x for x in d.get("platforms", [])] + list(info.get("notes", [])) + d.get("extra_notes", [])
     b.append("<p style='opacity:.7;font-size:12px'>%s</p>" % "<br>".join(_e(n) for n in notes))
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>%s</title><style>%s%s%s</style></head>"
-            "<body>%s</body></html>" % (_e(title), CSS, EXTRA_CSS, theme_css, "".join(b)))
+            "<body>%s%s</body></html>" % (_e(title), CSS, EXTRA_CSS, theme_css, "".join(b), CURSOR_JS))
 
 
 def _index_row(r, tl):

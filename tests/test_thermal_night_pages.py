@@ -1,5 +1,5 @@
 """Thermal pages in the night look: one palette and temperature map, glossary words, public names from the command line.
-Author: Deepak Panigrahy. Date: 2027-01-01. Version 2."""
+Author: Deepak Panigrahy. Date: 2027-01-01. Version 1."""
 from core.cli import show_thermal as st
 from core.validation import thermal_show_html as page
 
@@ -48,3 +48,20 @@ def test_landscape_has_2d_and_3d_and_goal_profiles():
     html = page.landscape(gp, "t", link="thermal_goal_%s.html", what="goal")
     assert "<canvas" in html and "<svg" in html and "data-v='3d'" in html and "thermal_goal_7.html" in html
     assert page.landscape([], "t") == ""
+
+
+def test_crumbs_definitions_cursor_and_designer_note():
+    c = page.crumbs([("machine index", "index.html"), ("session 5", "thermal_session_5.html"), ("goal 7", None)])
+    assert "href='index.html'" in c and "href='thermal_session_5.html'" in c and "<b>goal 7</b>" in c
+    assert "title=" in page._kpi("peak C", "70") and "title=" not in page._kpi("unknown label", "1")
+    assert "not a map of the die" in page.designer_note() and "lifetime" in page.designer_note()
+    assert "th-cur" in page._cursor_attr(0, 0, 10, 10, 0, 1, 0, 1, [0, 1], [50, 60])
+    assert "data-sw='1'" in page._table_rows(("a",), [("x",), ("y",)], "sw")
+    assert "CURSOR_JS" not in page._shell("t", "b") and "th-cur" in page.CURSOR_JS
+
+
+def test_page_text_names_no_platform():
+    """Pages are public: no rendered text names the platform or its commands."""
+    html = (page.render_index([ROW], None, "dark", "release store", profiles=[("1", [50.0, 60.0])]) + page.designer_note()
+            + page.verify_line("x", "y") + page.CURSOR_JS + page.NIGHT_CSS + page.scale_bar())
+    assert "alems" not in html.lower()
