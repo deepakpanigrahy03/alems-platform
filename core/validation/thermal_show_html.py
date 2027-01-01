@@ -424,12 +424,14 @@ def laws(results, tl):
     out = []
     for law, rows, err in results:
         if err:
-            out.append("<div class='th-law bad'><b>%s</b> check could not run: %s</div>" % (_e(law["id"]), _e(err)))
+            out.append("<div class='th-law bad'><b title='%s'>%s</b> check could not run: %s</div>" % (
+                _e(law["id"]), _e(law.get("plain") or law["id"]), _e(err)))
             continue
         mark, ok, nb, un, note = tl.summary(law, rows or [])
         cls = "bad" if nb else ("ok" if ok else "")
-        out.append("<div class='th-law %s'><b>%s</b> %s<br><span style='opacity:.7'>%d met, %d not met, %d not checked%s</span></div>" % (
-            cls, _e(law["id"]), _e(law.get("rule", "")), ok, nb, un, (" · worst " + _e(note)) if note else ""))
+        out.append("<div class='th-law %s'><b title='%s: %s'>%s</b> %s<br><span style='opacity:.7'>%d held, %d failed, %d not checked%s</span></div>" % (
+            cls, _e(law["id"]), _e(law.get("rule", "")), _e(law.get("plain") or law["id"]), _e(law.get("says", "")),
+            ok, nb, un, (" · worst " + _e(note)) if note else ""))
     return "<div class='th-laws'>%s</div>" % "".join(out)
 
 
@@ -552,7 +554,7 @@ def goal_data(acc, info, goal, results, session):
         else:
             st = [str(r[3]) for r in rows or [] if r[0] in runs]
         if st or err:
-            trust.append((law["id"], "error" if err else ("fail" if "fail" in st else st[0])))
+            trust.append((law.get("plain") or law["id"], "error" if err else ("fail" if "fail" in st else st[0])))
     pair = (info.get("zv") or {}).get(gid)
     peaks = sorted((vals[w.id].peak_c for w in goals if vals.get(w.id) and vals[w.id].peak_c is not None), reverse=True)
     from core.validation.thermal_account import goal_runs, session_unreliable
@@ -815,10 +817,10 @@ def render_goal(d, header, theme="dark"):
           _n(x and x.rise_c), _n(x and x.exposure, "%.2f"), _n(x and x.cycling_isolated, "%.3f"),
           _n(x and x.above_s.get("85"))) for w, x in zip(d["attempts"], d["avals"])])))
     b.append(_box("Measurement checks on this goal's model runs (%s)" % ", ".join(map(str, d["runs"])),
-                  "Checks of the recording (temperature, clocks, levels); a check not met flags the run for reading, it does not change a value.",
+                  "Checks of the recording (temperature, clocks, levels); a failed check flags the run for reading, it does not change a value.",
                   "<div class='th-laws'>%s</div>" % "".join(
                       "<div class='th-law %s'><b>%s</b> %s</div>" % ("ok" if st == "hold" else ("bad" if st in ("fail", "error") else ""),
-                                                                    _e(lid), _e({"hold": "met", "fail": "not met"}.get(st, st))) for lid, st in d["trust"])))
+                                                                    _e(lid), _e({"hold": "held", "fail": "failed"}.get(st, st))) for lid, st in d["trust"])))
     b.append("<p style='opacity:.7;font-size:12px'>session %s: TESG %s, TCSG %s · this goal %s of the session's TEG, %s "
              "of its allocated goal TCG</p>" % (
                  _e(d["session"]), _n(d["tesg"], "%.2f"), _n(d["tcsg"], "%.3f"),
@@ -969,7 +971,7 @@ def render(d, theme="dark"):
         [(r["run"], _n(r["start"]), _n(r["peak"]), _n(r["stop"]), _n(None if r["peak"] is None or r["stop"] is None else r["stop"] - r["peak"]),
           _n(None if r["throttle_ns"] is None else r["throttle_ns"] / 1e9, "%.3f"), _n(r["clock"], "%.0f"), _n(r["margin"], "%.0f"), _e(r["levels"]) + ("" if r["peak"] is None or r["stop"] is None
           or r["peak"] < r["stop"] else " · <b style='color:%s'>stop level reached</b>" % BAD)) for r in runs])))
-    b.append(box("Checks", "Measurement checks of the recording and accounting checks of HeatSpan. A check not met marks rows "
+    b.append(box("Checks", "Measurement checks of the recording and accounting checks of HeatSpan. A failed check marks rows "
                  "to read with care; it does not change any value on this page.", laws(d["results"], tl)))
     b.append(designer_note())
     notes = ["platform %s" % x for x in d.get("platforms", [])] + list(info.get("notes", [])) + d.get("extra_notes", [])
@@ -978,13 +980,27 @@ def render(d, theme="dark"):
             "<body>%s%s</body></html>" % (_e(title), CSS, EXTRA_CSS, theme_css, "".join(b), CURSOR_JS))
 
 
+def failed_checks(results, tl):
+    """(labels of the checks that failed, number of checks that ran): each check counts once, however many of its
+    run rows failed. The label is the catalog's plain label (its id when it has none)."""
+    ran = [(law, rows) for law, rows, err in results if rows and not err]
+    return [law.get("plain") or law["id"] for law, rows in ran if tl.summary(law, rows)[2]], len(ran)
+
+
+def _failed_cell(bad, total):
+    """Cell of the failed checks column: none, or N of M with the labels on hover."""
+    if not bad:
+        return "<span style='color:%s' title='every check that ran held'>none</span>" % OK
+    return "<span style='color:%s' title='%s'>%d of %d</span>" % (GREY, _e(", ".join(bad)), len(bad), total)
+
+
 def _index_row(r, tl):
-    """One index row: who and what ran, the heat cost, the peak, and how many law rows fail."""
+    """One index row: who and what ran, the heat cost, the peak, and which checks failed."""
     acc, info, sm = r["acc"], r["info"], (r["info"] or {}).get("summary") or {}
     labels = sorted({p["label"] for p in (r.get("plat") or {}).values()}) or ["n/a"]
     models = ", ".join(m or "n/a" for m, _, _ in sm.get("models", [])) or "n/a"
     peaks = [l for law, rows, _ in r["results"] if law["id"] == "peak_below_stop" for _, l, _, _, _ in rows or [] if l is not None]
-    fails = sum(tl.summary(law, rows)[2] for law, rows, err in r["results"] if rows and not err)
+    bad, total = failed_checks(r["results"], tl)
     from core.validation.thermal_account import session_unreliable
     sbad = session_unreliable(acc)
     g = lambda name, f="%.2f": sbad or (_n(getattr(acc, name, None), f) if acc is not None else "n/a")
@@ -992,7 +1008,7 @@ def _index_row(r, tl):
             "%.0f" % (sm.get("recorded_s", 0) / 60), sm.get("goals", 0), sm.get("completed", 0), sm.get("correct", 0),
             sm.get("failed_midway", 0), sm.get("retries", 0), g("exposure", "%.1f"), g("cycling"), g("tesg_session", "%.1f"),
             g("tcsg_session"), _n(max(peaks) if peaks else None), "n/a" if acc is None else "%.0f" % acc.above_s.get("85", 0),
-            "<span style='color:%s' title='check rows not met; open the session for each check'>%d</span>" % (GREY if fails else OK, fails))
+            _failed_cell(bad, total))
 
 
 def ridges(profiles, h=None, link="thermal_session_%s.html", what="session", xlabel=""):
@@ -1103,12 +1119,13 @@ def render_index(rows, tl, theme="dark", header="", profiles=None):
     as a landscape above the table."""
     CSS, theme_css = _base_css(theme)
     head = ("session", "machine", "model", "min", "goals", "completed", "successful", "did not complete", "retries",
-            "TEG eq s", "TCG", "TESG", "TCSG", "peak C", "s >85 C", "checks not met")
+            "TEG eq s", "TCG", "TESG", "TCSG", "peak C", "s >85 C", "failed checks")
     land = landscape(profiles or [], "land-sessions")
     body = ("<h1>Thermal sessions</h1><p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s · %d sessions"
             "</p>%s<div class='th-box'>%s</div><p class='th-note'>Thermal exposure (TEG) and thermal cycling (TCG) from HeatSpan; "
-            "TESG and TCSG per successful goal; peak is the hottest reading inside model runs. Checks not met counts rows of "
-            "the measurement and accounting checks that did not hold; open a session to see each check. They do not change "
+            "TESG and TCSG per successful goal; peak is the hottest reading inside model runs. Failed checks: how many of the "
+            "recording, run and accounting checks did not hold in the session, each counted once (hover for their names, "
+            "open the session for the measured values). A failed check marks values to read with care; it does not change "
             "any value. These are stress indicators and do not estimate damage or lifetime.</p>" % (
                 _e(header), len(rows), ("<div class='th-box'>%s</div>" % land) if land else "",
                 _table(head, [r if isinstance(r, (list, tuple)) else _index_row(r, tl) for r in rows])))
@@ -1136,22 +1153,38 @@ def board_totals(rows, tl, header):
     peaks = [l for r in rows for law, rws, _ in r["results"] if law["id"] == "peak_below_stop"
              for _, l, _, _, _ in rws or [] if l is not None]
     labels = sorted({p["label"] for r in rows for p in (r.get("plat") or {}).values()})
+    per = [failed_checks(r["results"], tl) for r in rows]
+    tally = {}
+    for bad, _ in per:
+        for k in bad:
+            tally[k] = tally.get(k, 0) + 1
     add = lambda k: sum(sm.get(k, 0) or 0 for sm in sms)
     return {"header": header, "machines": labels, "sessions": len(rows), "goals": add("goals"),
             "completed": add("completed"), "correct": add("correct"), "failed_midway": add("failed_midway"),
             "retries": add("retries"), "peak_c": max(peaks) if peaks else None,
-            "law_rows_failing": sum(tl.summary(law, rws)[2] for r in rows for law, rws, err in r["results"] if rws and not err)}
+            "sessions_with_failed_check": sum(1 for bad, _ in per if bad), "checks_failed": tally}
+
+
+def _board_checks_cell(b):
+    """Machine row: sessions with at least one failed check, the checks and their session counts on hover."""
+    if "sessions_with_failed_check" not in b:
+        return "n/a"
+    n, tally = b["sessions_with_failed_check"], b.get("checks_failed") or {}
+    if not n:
+        return "<span style='color:%s'>none</span>" % OK
+    tip = ", ".join("%s (%d)" % kv for kv in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0])))
+    return "<span style='color:%s' title='%s'>%d of %d</span>" % (GREY, _e(tip), n, b.get("sessions", 0))
 
 
 def render_board(entries, theme="dark"):
     """Leaderboard index over machines: entries are (folder, board.json dict), each linking to its own index."""
     CSS, theme_css = _base_css(theme)
     head = ("machine", "store", "sessions", "goals", "completed", "successful", "did not complete", "retries",
-            "hottest peak C", "checks not met")
+            "hottest peak C", "sessions with a failed check")
     rows = [("<a href='%s/index.html'>%s</a>" % (_e(f), _e(", ".join(b.get("machines") or [f]))), _e(b.get("header", "")),
              b.get("sessions", 0), b.get("goals", 0), b.get("completed", 0), b.get("correct", 0), b.get("failed_midway", 0),
              b.get("retries", 0), _n(b.get("peak_c")),
-             "<span style='color:%s'>%d</span>" % (GREY if b.get("law_rows_failing") else OK, b.get("law_rows_failing", 0)))
+             _board_checks_cell(b))
             for f, b in entries]
     body = ("<h1>Thermal leaderboard</h1><p style='opacity:.7;font-size:12px'>%d machines · one row per machine; open a "
             "machine for its sessions, and a session for its laws and charts</p><div class='th-box'>%s</div>" % (

@@ -16,7 +16,27 @@ def test_index_has_landscape_and_glossary_words():
     html = page.render_index([ROW, ROW], None, "dark", "release store", profiles=prof)
     assert "#07111d" in html and "one ridge per session" in html
     low = html.lower()
-    assert "checks not met" in low and "law rows failing" not in low and ">correct<" not in low and "failed midway" not in low
+    assert "failed checks" in low and "law rows failing" not in low and "checks not met" not in low and ">correct<" not in low and "failed midway" not in low
+
+
+def test_failed_checks_count_each_check_once():
+    class TL:
+        FAIL = "fail"
+
+        @staticmethod
+        def summary(law, rows):
+            nb = sum(1 for r in rows if r[3] == "fail")
+            return ("x" if nb else "ok"), len(rows) - nb, nb, 0, ""
+    fail_rows = [(k, 1, 0, "fail", 1) for k in range(38)]           # one check failing on 38 runs
+    res = [({"id": "a", "plain": "Recording gaps"}, fail_rows, None), ({"id": "b"}, [(1, 0, 0, "hold", 0)], None),
+           ({"id": "c"}, [], "no table")]
+    bad, total = page.failed_checks(res, TL)
+    assert bad == ["Recording gaps"] and total == 2
+    assert ">1 of 2<" in page._failed_cell(bad, total) and "Recording gaps" in page._failed_cell(bad, total)
+    assert ">none<" in page._failed_cell([], 2)
+    cell = page._board_checks_cell({"sessions": 40, "sessions_with_failed_check": 3, "checks_failed": {"Cooldown": 1, "Recording gaps": 3}})
+    assert ">3 of 40<" in cell and "Recording gaps (3), Cooldown (1)" in cell
+    assert page._board_checks_cell({"sessions": 4}) == "n/a"
 
 
 def test_white_theme_keeps_white():

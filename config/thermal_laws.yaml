@@ -9,7 +9,11 @@
 # Ids are plain English names (spec_id keeps the spec's short id). Ids are permanent, never renumbered or reused; a retired law keeps its id with retired: true.
 # Time base: te_* timestamp_ns and run_boundary_reads mark_wall_ns are both wall clock ns (checked by the 46.19
 # installer dry run against the store).
-version: thermal_laws_v1.11
+version: thermal_laws_v1.12
+# v1.12 (2027-01-01): H5 asks whether each run has temperature readings from either recorder. The old rule (no
+# session recorder sample inside a run) dates from recorders that paused during runs; today both recorders record
+# the run and are merged, so the old rule failed on every run. Every law gains plain (short label) and says (one
+# line) for public pages; rule and name keep the exact definition.
 
 levels:
   stop_c:
@@ -148,6 +152,8 @@ laws:
     group: recording
     rule: "worst recorder gap beyond max(its threshold, hand over allowance) <= 0"
     name: Every gap of the session recorder within its threshold, allowing the hand over to the run sampler (all sources)
+    plain: Recording gaps
+    says: No gap in the temperature recording longer than allowed
     scope: session
     op: "<="
     tolerance: 0
@@ -162,6 +168,8 @@ laws:
     group: recording
     rule: "rate off configured <= 20 %"
     name: Achieved sample rate within 20 % of the configured rate (worst source)
+    plain: Reading rate
+    says: Readings arrive at the configured rate, within 20 %
     scope: session
     op: "<="
     tolerance: 0
@@ -176,6 +184,8 @@ laws:
     group: recording
     rule: "clock mapping error <= 5 ms"
     name: Wall to monotonic mapping error within its threshold
+    plain: Clock agreement
+    says: Recording clock agrees with the system clock
     scope: session
     op: "<="
     tolerance: 0
@@ -189,6 +199,8 @@ laws:
     group: recording
     rule: "clock step <= 50 ms"
     name: No wall clock step during the session
+    plain: Clock jumps
+    says: System clock did not jump during the session
     scope: session
     op: "<="
     tolerance: 0
@@ -202,6 +214,8 @@ laws:
     group: recording
     rule: "spans tile the session (no gap, no overlap)"
     name: Recording spans tile the session with no gap and no overlap
+    plain: Full coverage
+    says: Recording covers the whole session, no gaps or overlaps
     scope: session
     op: "="
     tolerance: 0
@@ -216,6 +230,8 @@ laws:
     group: recording
     rule: "run slots without exactly one run = 0"
     name: Each run slot of the recording matches exactly one run (the recorder records a mismatch as a warning)
+    plain: Run matching
+    says: Each recorded run slot matches one model run
     scope: session
     op: "="
     tolerance: 0
@@ -228,23 +244,31 @@ laws:
   - id: no_samples_inside_run
     spec_id: H5
     group: recording
-    rule: "recorder samples in [t0, t1) = 0"
-    name: No recorder sample inside the run
+    rule: "runs with no temperature reading in [t0, t1) from the session recorder or the run recorder = 0"
+    name: Every run has temperature readings (session recorder zones or die probes, or the run recorder)
+    plain: Run readings
+    says: Every run has temperature readings
     scope: run
     op: "="
     tolerance: 0
     unit: count
     sql: |
       SELECT rss.run_id,
-             CASE WHEN rss.session_id IS NULL THEN NULL ELSE
-               (SELECT count(*) FROM te_thermal_samples t
-                 WHERE t.session_id = rss.session_id AND t.timestamp_ns >= rss.t0 AND t.timestamp_ns < rss.t1) END, 0
+             CASE WHEN rss.t0 IS NULL OR rss.t1 IS NULL THEN NULL
+                  WHEN (SELECT count(*) FROM te_thermal_samples t WHERE t.session_id = rss.session_id
+                          AND t.timestamp_ns >= rss.t0 AND t.timestamp_ns < rss.t1)
+                     + (SELECT count(*) FROM te_sensor_samples d WHERE d.session_id = rss.session_id
+                          AND d.timestamp_ns >= rss.t0 AND d.timestamp_ns < rss.t1)
+                     + (SELECT count(*) FROM thermal_samples_v2 v WHERE v.run_id = rss.run_id) > 0 THEN 0
+                  ELSE 1 END, 0
       FROM rss
   - id: recording_covers_gaps
     spec_id: H6
     group: recording
     rule: "uncovered time before the session <= 2 s"
     name: The recording covers the gap from the previous session
+    plain: Session handover
+    says: Recording resumed within 2 s after the previous session
     scope: session
     op: "<="
     tolerance: 2000
@@ -258,6 +282,8 @@ laws:
     group: run
     rule: "GPU throttle time across the run = 0"
     name: No NVML throttle counter (reason_ns, any reason) moves across the run
+    plain: GPU throttling
+    says: GPU did not slow itself down because of heat or power
     scope: run
     op: "<="
     tolerance: 0
@@ -290,6 +316,8 @@ laws:
     group: run
     rule: "lowest GPU clock under load >= floor"
     name: GPU clock under load not below the platform floor
+    plain: GPU clock
+    says: GPU clock under load stayed above its floor
     scope: run
     op: "<="
     tolerance: 0
@@ -305,6 +333,8 @@ laws:
     group: run
     rule: "hottest at start <= start level"
     name: Start rule met (hottest chip zone, or die probe where there are no zones, in the last second of recording before t0)
+    plain: Start temperature
+    says: Run started at or below the start temperature
     scope: run
     op: "<="
     tolerance: 0
@@ -337,6 +367,8 @@ laws:
     group: run
     rule: "peak in run <= stop level"
     name: Peak of the hottest chip zone inside the run below the stop level
+    plain: Stop temperature
+    says: Chip stayed below the stop temperature
     scope: run
     op: "<="
     tolerance: 0
@@ -358,6 +390,8 @@ laws:
     group: run
     rule: "components <= own limits"
     name: No component (SSD, NIC) above its own published limit
+    plain: Other parts
+    says: SSD and network card stayed within their rated limits
     scope: run
     op: "<="
     tolerance: 0
@@ -370,6 +404,8 @@ laws:
     group: run
     rule: "GPU temperature margin >= minimum"
     name: NVML temperature margin around the run never below the minimum
+    plain: GPU margin
+    says: GPU kept its margin below its temperature limit
     scope: run
     op: "<="
     tolerance: 0
@@ -386,6 +422,8 @@ laws:
     group: run
     rule: "pre session cooldown completed (fail: timed out at its limit)"
     name: The cooldown before the session completed within its time limit (unknown when not requested)
+    plain: Cooldown
+    says: Cooldown before the session finished in time
     scope: session
     op: "="
     tolerance: 0
@@ -401,6 +439,8 @@ laws:
     group: environment
     rule: "other compute processes on the GPU = 0 (not checked when no process list was recorded)"
     name: No compute process other than the system under test on the GPU during the session's runs
+    plain: GPU isolation
+    says: No other program computed on the GPU
     scope: session
     op: "="
     tolerance: 0
@@ -421,6 +461,8 @@ laws:
     group: environment
     rule: "largest desktop graphics process on the GPU <= the flag (present is reported, not interference)"
     name: Desktop graphics processes on the GPU stay under the memory flag (not checked when no process list was recorded)
+    plain: Desktop load
+    says: Desktop display used little GPU memory, so it could not disturb the run
     scope: session
     op: "<="
     tolerance: 0

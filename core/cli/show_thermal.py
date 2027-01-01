@@ -483,8 +483,12 @@ def _aggregate(stored, header):
     """board.json totals over every stored session row (this run and earlier ones)."""
     tot = [v["totals"] for v in stored.values()]
     agg = {"header": header, "machines": sorted({m for t in tot for m in t.get("machines") or []}), "sessions": len(tot)}
-    for f in ("goals", "completed", "correct", "failed_midway", "retries", "law_rows_failing"):
+    for f in ("goals", "completed", "correct", "failed_midway", "retries", "sessions_with_failed_check"):
         agg[f] = sum(t.get(f) or 0 for t in tot)
+    agg["checks_failed"] = {}                      # check label -> sessions where it failed (each session once)
+    for t in tot:
+        for k, v in (t.get("checks_failed") or {}).items():
+            agg["checks_failed"][k] = agg["checks_failed"].get(k, 0) + v
     peaks = [t["peak_c"] for t in tot if t.get("peak_c") is not None]
     agg["peak_c"] = max(peaks) if peaks else None
     return agg

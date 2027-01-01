@@ -84,8 +84,27 @@ def test_recording_laws_on_known_store(tmp_path):
     path = _store(tmp_path)
     assert _rows(path, "recorder_gaps")[1][2] == tl.FAIL                 # gap 300 ms against 100 ms
     inside = _rows(path, "no_samples_inside_run")
-    assert inside[1][0] == 1 and inside[1][2] == tl.FAIL               # the one sample at 100 s
-    assert inside[2][0] > 0                                            # run 2 is recorded throughout
+    assert inside[1][0] == 0 and inside[1][2] == tl.HOLD               # the one sample at 100 s
+    assert inside[2][0] == 0 and inside[2][2] == tl.HOLD                                            # run 2 is recorded throughout
+
+
+def test_run_without_readings_fails(tmp_path):
+    """H5 (v1.12): a run with no reading from either recorder fails; every other run holds."""
+    path = _store(tmp_path)
+    c = sqlite3.connect(path)
+    for tab in ("te_thermal_samples", "te_sensor_samples"):
+        c.execute("DELETE FROM %s WHERE timestamp_ns >= ? AND timestamp_ns < ?" % tab, (S + 70 * NS, S + 250 * NS))
+    c.execute("DELETE FROM thermal_samples_v2 WHERE run_id = 1")
+    c.commit()
+    c.close()
+    inside = _rows(path, "no_samples_inside_run")
+    assert inside[1][0] == 1 and inside[1][2] == tl.FAIL
+    assert inside[2][2] == tl.HOLD
+
+
+def test_every_law_has_a_plain_label():
+    for law in tl.load_catalog()["laws"]:
+        assert law.get("plain") and law.get("says") and len(law["plain"].split()) <= 3, law["id"]
 
 
 def test_throttle_counter_moves_only_across_run_2(tmp_path):
