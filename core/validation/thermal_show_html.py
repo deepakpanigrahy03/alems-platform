@@ -20,7 +20,36 @@ import html
 import numpy as np
 
 W = 1100
-OK, BAD, AMBER, BLUE, GREY, PURPLE = "#3fb950", "#ef4b55", "#e3a008", "#58a6ff", "#6e7681", "#bc8cff"
+# night palette (one look for every thermal page): success, failure, heat and exposure, cycling, idle and baselines
+# (slate blue, never grey), second goal; HOT marks the upper level (92 C)
+OK, BAD, AMBER, BLUE, GREY, PURPLE, HOT = "#7ee2a8", "#ffad91", "#ffca78", "#7cc9ff", "#6f8fb3", "#c9a8ff", "#ff7a45"
+ACCENT = "#69dcd3"
+# temperature colour map of the thermal landscape (same stops everywhere: traces, zones, ridges)
+T_LO, T_HI = 38.0, 96.0
+T_STOPS = ((0.0, (8, 42, 66)), (0.25, (26, 140, 179)), (0.52, (92, 219, 235)), (0.74, (250, 219, 148)),
+           (0.88, (255, 158, 51)), (1.0, (255, 84, 32)))
+
+
+def tcolor(c):
+    """Colour of a temperature on the landscape map (38 to 96 C), as rgb()."""
+    u = max(0.0, min(1.0, (float(c) - T_LO) / (T_HI - T_LO)))
+    k = next(i for i in range(1, len(T_STOPS)) if u <= T_STOPS[i][0] or i == len(T_STOPS) - 1)
+    (a, A), (b, B) = T_STOPS[k - 1], T_STOPS[k]
+    w = (u - a) / ((b - a) or 1)
+    return "rgb(%d,%d,%d)" % tuple(round(x + (y - x) * w) for x, y in zip(A, B))
+
+
+def ink_on(c):
+    """Readable text colour on a cell of temperature c (dark ink on light cells)."""
+    r, g, b = (int(x) for x in tcolor(c)[4:-1].split(","))
+    return "#07111d" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 else "#ffffff"
+
+
+def tgrad(gid, sy):
+    """SVG gradient that colours a trace by its temperature (vertical, in the chart's own scale)."""
+    stops = "".join("<stop offset='%.2f' stop-color='%s'/>" % (u, tcolor(T_LO + u * (T_HI - T_LO))) for u, _ in T_STOPS)
+    return ("<defs><linearGradient id='%s' gradientUnits='userSpaceOnUse' x1='0' x2='0' y1='%.1f' y2='%.1f'>%s"
+            "</linearGradient></defs>" % (gid, sy(T_LO), sy(T_HI), stops))
 EXTRA_CSS = """
 .th-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:10px 0 18px}
 .th-k{border:1px solid var(--th-line);border-radius:10px;padding:10px 12px}
@@ -43,6 +72,37 @@ EXTRA_CSS = """
 svg text{font-family:ui-monospace,monospace}
 body{--th-line:rgba(127,127,127,.35)}
 """
+NIGHT_CSS = """
+body{background:#07111d;color:#f1f5fa;--th-line:#30445a;font:15px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif;padding:24px 32px;margin:0;max-width:none}   /* full width: pages are also shown inside frames */
+h1{font:600 30px/1.2 Georgia,'Source Serif 4',serif;color:#f1f5fa;margin:0 0 6px}
+h3{color:#f1f5fa}a{color:#69dcd3}a:hover{color:#9cefe8}
+.th-box{background:#0e1c2c;border-color:#30445a}.th-k{background:#0e1c2c;border-color:#30445a}
+.th-k .l,.th-why,.th-t th{color:#bdccdc;opacity:1}.th-k .v{color:#f1f5fa}
+.th-k.bad{border-color:#ffad91}.th-k.bad .v{color:#ffad91}.th-k.ok .v{color:#7ee2a8}.th-k.warn{border-color:#ffca78}.th-k.warn .v{color:#ffca78}
+.th-law{background:#0b1724;border-color:#30445a;border-left-color:#6f8fb3}.th-law.ok{border-left-color:#7ee2a8}.th-law.bad{border-left-color:#ffca78}
+.th-t td{color:#f1f5fa}.th-t tr:hover td{background:#13263a}.th-model{background:#0e1c2c;border-color:#30445a}
+.th-scale{display:flex;align-items:center;gap:8px;font:12px ui-monospace,monospace;color:#bdccdc;margin:6px 0 0}
+.th-scale i{display:block;width:160px;height:8px;border-radius:4px}
+.th-note{color:#bdccdc;font-size:13px}
+"""
+
+
+def _base_css(theme):
+    """(base CSS, theme CSS): the energy page frame with the night look, or the white theme when asked."""
+    try:
+        from core.validation.energy_show_html import CSS, THEMES
+    except Exception:            # pages still render without the energy module
+        CSS, THEMES = "body{font:13px system-ui;padding:24px}", {"white": "body{background:#fff;color:#111}"}
+    if theme == "white":           # the energy module's light theme, whatever its key, else a plain white page
+        return CSS, (THEMES.get("white") or THEMES.get("light") or "") + "body{background:#fff;color:#111}"
+    return CSS, NIGHT_CSS
+
+
+def scale_bar():
+    """The temperature scale shared by every chart."""
+    return ("<div class='th-scale'><span>%g C</span><i style='background:linear-gradient(90deg,%s)'></i><span>%g C</span>"
+            "<span>· dashed levels at 85 and 92 C</span></div>" % (
+                T_LO, ",".join("%s %d%%" % (tcolor(T_LO + u * (T_HI - T_LO)), 100 * u) for u, _ in T_STOPS), T_HI))
 
 
 def _e(x):
@@ -106,7 +166,7 @@ def timeline(d):
     hi = max(float(y.max()), lv.get("stop_c") or 0) + 3   # no stop level (generic platform): scale to the data
     dur = d["duration_s"]
     h, x0, y0, w = 300, 48, 22, W - 70
-    sx, sy, ax = _axes(x0, y0, w, h, 0, dur, lo, hi, "minutes since session start", "hottest chip zone C",
+    sx, sy, ax = _axes(x0, y0, w, h, 0, dur, lo, hi, "minutes since session start", "hottest sensor C",
                        lambda v: "%g" % round(v / 60, 1))
     s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'>" % (W, h + 60), ax]
     for wv in d["windows"]:
@@ -115,7 +175,7 @@ def timeline(d):
         col = {"goal": _outcome_color(wv.success), "pause": BLUE, "idle": GREY}[wv.kind]
         op = {"goal": .22, "pause": .14, "idle": .10}[wv.kind]
         xa, xb = sx(max(wv.start, 0)), sx(min(wv.end, dur))
-        tip = "%s %s %.0f to %.0f s" % (wv.id, {True: "success", False: "failure"}.get(wv.success, ""), wv.start, wv.end)
+        tip = "%s %s %.0f to %.0f s" % (wv.id, {True: "successful", False: "not successful"}.get(wv.success, "no verdict"), wv.start, wv.end)
         s.append("<rect x='%.1f' y='%d' width='%.1f' height='%d' fill='%s' opacity='%.2f'><title>%s</title></rect>" % (
             xa, y0, max(xb - xa, .5), h, col, op, _e(tip)))
         if wv.kind == "goal" and xb - xa > 34:
@@ -127,10 +187,12 @@ def timeline(d):
         s.append(_hline(sx, sy, 0, dur, lv["start_c"], AMBER, "start level %g C" % lv["start_c"]))
     if 85 < hi:
         s.append(_hline(sx, sy, 0, dur, 85, AMBER, "85 C", "2 3"))
+    if 92 < hi:
+        s.append(_hline(sx, sy, 0, dur, 92, HOT, "92 C", "2 3"))
     if d["baseline_c"] is not None:
-        s.append(_hline(sx, sy, 0, dur, d["baseline_c"], GREY, "loaded idle %.1f C" % d["baseline_c"], "2 3"))
+        s.append(_hline(sx, sy, 0, dur, d["baseline_c"], GREY, "idle baseline %.1f C" % d["baseline_c"], "2 3"))
     pts = " ".join("%.1f,%.1f" % (sx(a), sy(b)) for a, b in zip(t, y))
-    s.append("<polyline fill='none' stroke='currentColor' stroke-width='1.3' points='%s'/>" % pts)
+    s.append(tgrad("tl", sy) + "<polyline fill='none' stroke='url(#tl)' stroke-width='1.6' points='%s'/>" % pts)
     for m in d["marks"]:
         x = sx(m[0])
         s.append("<line x1='%.1f' x2='%.1f' y1='%d' y2='%d' stroke='%s' stroke-width='1.5'><title>%s</title></line>"
@@ -148,21 +210,21 @@ def dumbbell(d):
     lo = min(min(r["start"] for r in rows), d["baseline_c"] or 1e9) - 3
     hi = max(max(r["peak"] for r in rows), stop or 0) + 3
     h, x0, y0, w = 240, 48, 22, W - 70
-    sx, sy, ax = _axes(x0, y0, w, h, -0.5, len(rows) - 0.5, lo, hi, "run", "C", lambda v: "")
+    sx, sy, ax = _axes(x0, y0, w, h, -0.5, len(rows) - 0.5, lo, hi, "model run", "C", lambda v: "")
     s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'>" % (W, h + 60), ax]
     if stop is not None:
         s.append(_hline(sx, sy, -0.5, len(rows) - 0.5, stop, BAD, "stop %g C" % stop))
     if d["baseline_c"] is not None:
-        s.append(_hline(sx, sy, -0.5, len(rows) - 0.5, d["baseline_c"], GREY, "loaded idle", "2 3"))
+        s.append(_hline(sx, sy, -0.5, len(rows) - 0.5, d["baseline_c"], GREY, "idle baseline", "2 3"))
     for i, r in enumerate(rows):
         x = sx(i)
         s.append("<line x1='%.1f' x2='%.1f' y1='%.1f' y2='%.1f' stroke='currentColor' opacity='.45' stroke-width='3'/>" % (x, x, sy(r["start"]), sy(r["peak"])))
-        s.append("<circle cx='%.1f' cy='%.1f' r='4.5' fill='%s'><title>run %s start %.1f C</title></circle>" % (x, sy(r["start"]), BLUE, r["run"], r["start"]))
-        s.append("<circle cx='%.1f' cy='%.1f' r='4.5' fill='%s'><title>run %s peak %.1f C, headroom %s</title></circle>" % (
-            x, sy(r["peak"]), BAD if stop is not None and r["peak"] > stop else AMBER, r["run"], r["peak"],
+        s.append("<circle cx='%.1f' cy='%.1f' r='4.5' fill='%s'><title>model run %s start %.1f C</title></circle>" % (x, sy(r["start"]), tcolor(r["start"]), r["run"], r["start"]))
+        s.append("<circle cx='%.1f' cy='%.1f' r='4.5' fill='%s'><title>model run %s peak %.1f C, headroom %s</title></circle>" % (
+            x, sy(r["peak"]), BAD if stop is not None and r["peak"] > stop else tcolor(r["peak"]), r["run"], r["peak"],
             _n(None if stop is None else stop - r["peak"])))
         s.append("<text x='%.1f' y='%d' font-size='9' text-anchor='middle' fill='currentColor' opacity='.7'>%s</text>" % (x, y0 + h + 14, r["run"]))
-    s.append("<text x='%d' y='14' font-size='10' fill='%s'>&#9679; start</text><text x='%d' y='14' font-size='10' fill='%s'>&#9679; peak</text>" % (W - 150, BLUE, W - 90, AMBER))
+    s.append("<text x='%d' y='14' font-size='10' fill='currentColor' opacity='.8'>dots coloured by temperature: lower start, upper peak</text>" % (W - 330))
     s.append("</svg>")
     return "".join(s)
 
@@ -250,7 +312,7 @@ def zones(d):
     lo, hi = np.nanmin(grid), np.nanmax(grid)
     x0 = 70 if all(str(z).isdigit() for z in zs) else 160          # sensor ids need a wider label column
     cw, ch, y0 = min(70, (W - x0 - 20) / len(windows)), 22, 18
-    col = lambda v: "hsl(%d,75%%,48%%)" % int(220 - 220 * ((v - lo) / ((hi - lo) or 1)))
+    col = tcolor                                     # the landscape map, fixed scale: pages compare by colour
     s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'>" % (W, y0 + ch * len(zs) + 40)]
     labels = d.get("zone_labels", {})
     for i, z in enumerate(zs):
@@ -262,12 +324,12 @@ def zones(d):
             s.append("<rect x='%.1f' y='%d' width='%.1f' height='%d' fill='%s'><title>%s %s %s peak %.1f C</title></rect>" % (
                 x0 + j * cw, y0 + i * ch, cw - 1, ch - 1, col(v), _e(w.id), z, _e(labels.get(str(z), "")), v))
             if cw > 34:
-                s.append("<text x='%.1f' y='%d' font-size='9' text-anchor='middle' fill='#fff'>%.0f</text>" % (x0 + j * cw + cw / 2, y0 + i * ch + 15, v))
+                s.append("<text x='%.1f' y='%d' font-size='9' text-anchor='middle' fill='%s'>%.0f</text>" % (x0 + j * cw + cw / 2, y0 + i * ch + 15, ink_on(v), v))
     for j, w in enumerate(windows):
         s.append("<text x='%.1f' y='%d' font-size='9' text-anchor='middle' fill='%s'>%s</text>" % (
             x0 + j * cw + cw / 2, y0 + ch * len(zs) + 14, _outcome_color(w.success), _e(w.id.split(":")[-1])))
-    s.append("<text x='%d' y='%d' font-size='10' fill='currentColor' opacity='.7'>colour: %.1f C (blue) to %.1f C (red)</text>" % (
-        x0, y0 + ch * len(zs) + 32, lo, hi))
+    s.append("<text x='%d' y='%d' font-size='10' fill='currentColor' opacity='.7'>colour: the temperature scale (%g to %g C); peaks here %.1f to %.1f C</text>" % (
+        x0, y0 + ch * len(zs) + 32, T_LO, T_HI, lo, hi))
     s.append("</svg>")
     return "".join(s)
 
@@ -276,11 +338,11 @@ def laws(results, tl):
     out = []
     for law, rows, err in results:
         if err:
-            out.append("<div class='th-law bad'><b>%s</b> SQL error: %s</div>" % (_e(law["id"]), _e(err)))
+            out.append("<div class='th-law bad'><b>%s</b> check could not run: %s</div>" % (_e(law["id"]), _e(err)))
             continue
         mark, ok, nb, un, note = tl.summary(law, rows or [])
         cls = "bad" if nb else ("ok" if ok else "")
-        out.append("<div class='th-law %s'><b>%s</b> %s<br><span style='opacity:.7'>%d hold, %d fail, %d not checked%s</span></div>" % (
+        out.append("<div class='th-law %s'><b>%s</b> %s<br><span style='opacity:.7'>%d met, %d not met, %d not checked%s</span></div>" % (
             cls, _e(law["id"]), _e(law.get("rule", "")), ok, nb, un, (" · worst " + _e(note)) if note else ""))
     return "<div class='th-laws'>%s</div>" % "".join(out)
 
@@ -314,14 +376,14 @@ def _outcome_bar(n, ok, bad, mid):
     if not n:
         return ""
     seg = lambda v, c: "<span style='width:%.1f%%;background:%s'></span>" % (100.0 * v / n, c) if v else ""
-    return "<div class='th-bar' title='%d correct, %d wrong, %d failed midway'>%s%s%s</div>" % (
+    return "<div class='th-bar' title='%d successful, %d not successful, %d did not complete'>%s%s%s</div>" % (
         ok, bad, mid, seg(ok, OK), seg(bad, BAD), seg(mid, AMBER))
 
 
 def _model_card(model, provider, ids):
     from core.validation.thermal_account import exp_range
     return ("<div class='th-model'><span style='opacity:.7;font-size:11px;text-transform:uppercase;letter-spacing:.06em'>"
-            "model</span><b>%s</b>%s<span style='opacity:.7;font-size:12px'>experiments %s</span></div>" % (
+            "model</span><b>%s</b>%s<span style='opacity:.7;font-size:12px'>runs %s</span></div>" % (
                 _e(model or "n/a"), _chip(provider, BLUE), _e(exp_range(ids))))
 
 
@@ -333,8 +395,8 @@ def window_label(w, attrs):
 
 def _state(w, attrs):
     if w.kind == "goal" and not attrs.get("completed"):
-        return "failed midway"
-    return {True: "correct", False: "wrong"}.get(w.success, "no verdict" if w.kind == "goal" else "failed midway")
+        return "did not complete"
+    return {True: "successful", False: "not successful"}.get(w.success, "no verdict" if w.kind == "goal" else "did not complete")
 
 
 def _cells(w):
@@ -351,14 +413,9 @@ def _cells(w):
 
 def _shell(title, body, theme="dark"):
     """Full HTML document in the session page's theme and CSS."""
-    try:
-        from core.validation.energy_show_html import CSS, THEMES
-        theme_css = THEMES.get(theme, THEMES["dark"])
-    except Exception:            # page still renders without the energy module
-        CSS, theme_css = "body{font:13px system-ui;padding:24px}", (
-            "body{background:#0d1117;color:#e6edf3}" if theme == "dark" else "body{background:#fff;color:#111}")
+    CSS, theme_css = _base_css(theme)
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>%s</title><style>%s%s%s</style></head>"
-            "<body>%s</body></html>" % (_e(title), theme_css, CSS, EXTRA_CSS, body))
+            "<body>%s</body></html>" % (_e(title), CSS, EXTRA_CSS, theme_css, body))
 
 
 def _box(title, why, inner):
@@ -539,7 +596,7 @@ def goal_trace(ds, h=300):
         return "<p>no samples in the goal window</p>"
     ylo, yhi = min(ys + [d["baseline_c"] or ys[0] for d in ds]) - 2, max(ys + [86.0]) + 2
     x0, y0, w = 60, 20, W - 90
-    sx, sy, ax = _axes(x0, y0, w, h, min(xs), max(xs), ylo, yhi, "s from goal start", "hottest zone C")
+    sx, sy, ax = _axes(x0, y0, w, h, min(xs), max(xs), ylo, yhi, "s from goal start", "hottest sensor C")
     s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg'>" % (W, h + 60), ax]
     for i, d in enumerate(ds):
         c, g0 = colors[i], d["g"].start
@@ -552,17 +609,21 @@ def goal_trace(ds, h=300):
             for a in d["attempts"][1:]:
                 s.append("<line x1='%.1f' x2='%.1f' y1='%d' y2='%d' stroke='%s' stroke-dasharray='3 3' opacity='.6'/>" % (
                     sx(a.start - g0), sx(a.start - g0), y0, y0 + h, AMBER))
+        stroke = c
+        if len(ds) == 1:                                   # one goal: the trace carries the temperature colours
+            s.append(tgrad("gt", sy))
+            stroke = "url(#gt)"
         for part, dash in ((lambda t: t <= d["g"].end, ""), (lambda t: t >= d["g"].end, " stroke-dasharray='4 3'")):
             pts = " ".join("%.1f,%.1f" % (sx(t - g0), sy(y)) for t, y in zip(d["t"], d["y"]) if part(t))
             if pts:
-                s.append("<polyline points='%s' fill='none' stroke='%s' stroke-width='1.4'%s/>" % (pts, c, dash))
+                s.append("<polyline points='%s' fill='none' stroke='%s' stroke-width='1.7'%s/>" % (pts, stroke, dash))
         for sw in d["swings"]:
             if sw["range"] >= 10:
                 s.append("<line x1='%.1f' y1='%.1f' x2='%.1f' y2='%.1f' stroke='%s' stroke-width='3' opacity='.55'/>" % (
                     sx(sw["t0"] - g0), sy(sw["y0"]), sx(sw["t1"] - g0), sy(sw["y1"]), BAD if i == 0 else AMBER))
         s.append("<line x1='%.1f' x2='%.1f' y1='%d' y2='%d' stroke='%s' opacity='.7'/>" % (
             sx(d["g"].end - g0), sx(d["g"].end - g0), y0, y0 + h, c))
-    for lvl, col in ((85.0, AMBER), (92.0, BAD)):
+    for lvl, col in ((85.0, AMBER), (92.0, HOT)):
         if lvl <= yhi:
             s.append(_hline(sx, sy, min(xs), max(xs), lvl, col, "%g C" % lvl))
     b = ds[0]["baseline_c"]
@@ -574,7 +635,7 @@ def goal_trace(ds, h=300):
 
 def _goal_head(d):
     a = d["attrs"]
-    verdict = {True: "correct", False: "wrong", None: "not judged"}[d["g"].success]
+    verdict = {True: "successful", False: "not successful", None: "no verdict"}[d["g"].success]
     return ("<div class='th-model'><b>goal %s</b>%s%s%s%s<span>%s · %s</span>%s%s</div>" % (
         _e(d["goal"]), _chip(a.get("task") or "task n/a"), _chip(a.get("category") or "", CAT.get(a.get("category"))),
         _chip(a.get("difficulty") or "", DIFF.get(a.get("difficulty"))), _chip("session %s" % d["session"]),
@@ -613,10 +674,10 @@ def render_goal(d, header, theme="dark"):
          _kpi("in its session", "rank %s of %d" % (_n(d["rank"], "%d"), d["n_goals"]),
               "%s of TEG" % ("n/a" if d["share_teg"] is None else "%.1f %%" % (100 * d["share_teg"])))]
     b.append("<div class='th-grid'>%s</div>" % "".join(k))
-    b.append(_box("Temperature of the goal", "30 s before to 60 s after (dashed after the goal); shaded: the goal; bottom bar: model runs, the rest of the goal is harness wait; dashed amber: later "
-                  "attempts; thick red: swings of 10 C or more that HeatSpan counts in TCG.", goal_trace([d])))
+    b.append(_box("Temperature of the goal", "30 s before to 60 s after (dashed after the goal); shaded: the goal; bottom bar: model runs, the rest of the goal is harness wait; dashed: later "
+                  "attempts; thick: swings of 10 C or more counted in thermal cycling (TCG).", goal_trace([d]) + scale_bar()))
     b.append(_radar_box([d], d["pop"]))
-    b.append(_box("Thermal signature", "HeatSpan WindowValues; Z and V give TEG at any baseline: Z minus AF(Tb) times V.",
+    b.append(_box("Thermal signature", "Stress indicators of the goal, from HeatSpan; they describe temperature, thermal exposure and thermal cycling and do not estimate damage or lifetime. Z and V give TEG at any baseline: Z minus AF(Tb) times V.",
                   _table(("measure", "value"), [(_e(l), _n(f(d), fmt)) for l, f, fmt in SIGNATURE])))
     p, pv = d["prev"], d["pv"]
     b.append(_box("Context", "Start temperature alone is not enough; the previous goal predicts the peak better.",
@@ -625,7 +686,7 @@ def render_goal(d, header, theme="dark"):
                       ("previous peak C", _n(pv.peak_c) if pv else "n/a"),
                       ("previous length s", _n(p.end - p.start) if p else "n/a"),
                       ("pause before this goal s", _n(g.start - p.end) if p else "n/a"),
-                      ("loaded idle C (shown only)", _n(d["loaded_idle_c"])),
+                      ("idle under load C (shown only)", _n(d["loaded_idle_c"])),
                       ("baseline", _e("%s C, %s" % (_n(d["baseline_c"]), d["baseline_source"])))])))
     tot = sum(s["weight"] for s in d["swings"])
     b.append(_box("Swings counted in TCG", "HeatSpan rainflow (ASTM E1049) on the goal window; weight n (range/10)^2, "
@@ -638,10 +699,11 @@ def render_goal(d, header, theme="dark"):
         [(_e(w.id.split(":", 1)[1]), _e((w.attrs or {}).get("run_id")), _n(x and x.start_c), _n(x and x.peak_c),
           _n(x and x.rise_c), _n(x and x.exposure, "%.2f"), _n(x and x.cycling_isolated, "%.3f"),
           _n(x and x.above_s.get("85"))) for w, x in zip(d["attempts"], d["avals"])])))
-    b.append(_box("Trust laws on this goal's runs (%s)" % ", ".join(map(str, d["runs"])), "",
+    b.append(_box("Measurement checks on this goal's model runs (%s)" % ", ".join(map(str, d["runs"])),
+                  "Checks of the recording (temperature, clocks, levels); a check not met flags the run for reading, it does not change a value.",
                   "<div class='th-laws'>%s</div>" % "".join(
                       "<div class='th-law %s'><b>%s</b> %s</div>" % ("ok" if st == "hold" else ("bad" if st in ("fail", "error") else ""),
-                                                                    _e(lid), _e(st)) for lid, st in d["trust"])))
+                                                                    _e(lid), _e({"hold": "met", "fail": "not met"}.get(st, st))) for lid, st in d["trust"])))
     b.append("<p style='opacity:.7;font-size:12px'>session %s: TESG %s, TCSG %s · this goal %s of the session's TEG, %s "
              "of its allocated goal TCG</p>" % (
                  _e(d["session"]), _n(d["tesg"], "%.2f"), _n(d["tcsg"], "%.3f"),
@@ -685,11 +747,7 @@ def render_compare(a, b, header, theme="dark"):
 
 def render(d, theme="dark"):
     """The page. d: session, store, catalog, acc (HeatSpan Account or None), info, runs, results, tl, levels, marks."""
-    try:
-        from core.validation.energy_show_html import CSS, THEMES
-        theme_css = THEMES.get(theme, THEMES["dark"])
-    except Exception:            # page still renders without the energy module
-        CSS, theme_css = "body{font:13px system-ui;padding:24px}", ("body{background:#0d1117;color:#e6edf3}" if theme == "dark" else "body{background:#fff;color:#111}")
+    CSS, theme_css = _base_css(theme)
     acc, info, tl = d["acc"], d["info"], d["tl"]
     wattrs = {w.id: w.attrs for w in info.get("windows", [])}
     title = "Thermal view of session %s" % d["session"]
@@ -736,40 +794,47 @@ def render(d, theme="dark"):
                    "workload %s min" % ("n/a" if sm["workload_s"] is None else "%.1f" % (sm["workload_s"] / 60))),
               _kpi("goals run", "%d" % sm["goals"], "%d runs" % sm["runs"]),
               _kpi("completed", "%d" % sm["completed"], "answer came back (EPCG)", "ok" if sm["completed"] else ""),
-              _kpi("correct", "%d" % sm["correct"], "correct answer (EPSG)", "ok" if sm["correct"] else ""),
-              _kpi("wrong", "%d" % sm["wrong"], "completed, wrong answer", "bad" if sm["wrong"] else "ok"),
-              _kpi("failed midway", "%d" % sm["failed_midway"], "request did not complete (EPG only)",
-                   "bad" if sm["failed_midway"] else "ok"),
+              _kpi("successful", "%d" % sm["correct"], "verified by the goal's check (EPSG)", "ok" if sm["correct"] else ""),
+              _kpi("not successful", "%d" % sm["wrong"], "completed, verdict not successful", "warn" if sm["wrong"] else "ok"),
+              _kpi("did not complete", "%d" % sm["failed_midway"], "no answer came back (EPG only)",
+                   "warn" if sm["failed_midway"] else "ok"),
               _kpi("attempts", "%d" % sm["attempts"], "%d retries" % sm["retries"])]
         b.append("<div class='th-box'><h3>Session summary</h3><div class='th-grid'>%s</div>%s%s</div>" % (
             "".join(st),
             "".join(_model_card(m, pv, ids) for m, pv, ids in sm.get("models", [])),
-            _table(("task", "category", "type", "difficulty", "goals", "outcome", "correct", "wrong", "failed midway", "retries"),
+            _table(("task", "category", "type", "difficulty", "goals", "outcome", "successful", "not successful", "did not complete", "retries"),
                    [(_e(t or "n/a"), _chip(c), _e(ty or ""), _chip(df, DIFF.get(str(df), GREY)), n, _outcome_bar(n, ok, bad, n - cp),
                      "<span style='color:%s'>%d</span>" % (OK, ok), _cnt(bad, BAD), _cnt(n - cp, AMBER), _cnt(rt, AMBER))
                     for (t, c, ty, df), (n, cp, ok, bad, rt) in sm["kinds"]]) if sm["kinds"] else ""))
     b.append("<div class='th-grid'>%s</div>" % "".join(k))
     box = lambda h, why, body: "<div class='th-box'><h3>%s</h3><div class='th-why'>%s</div>%s</div>" % (h, why, body)
     if acc is not None:
-        b.append(box("Session timeline", "Hottest chip zone (HeatSpan trace). Bands: goals green (success), red (failure), "
-                     "amber (unscored); pauses blue; idle grey. Dashed: stop and start levels, 85 C, loaded idle. Purple: watchdog marks.",
-                     timeline(d)))
-    b.append(box("Start and peak of every run", "Blue: hottest zone at the run's start; amber: its peak. The gap to the red "
-                 "line is the headroom; a rising blue row is heat inherited from the run before.", dumbbell(d)))
+        b.append(box("Session timeline", "Hottest valid sensor (HeatSpan trace), coloured by temperature. Bands: goals green "
+                     "(successful), salmon (not successful), amber (no verdict); pauses blue; idle slate. Dashed: stop and start levels, "
+                     "85 and 92 C, idle baseline. Violet: watchdog marks.", timeline(d) + scale_bar()))
+        gp, span = goal_profiles(d)
+        land = landscape(gp, "land-goals", link="thermal_goal_%s.html" if d.get("goal_links") else None, what="goal",
+                         xlabel="time from each goal's start, 0 to %.0f s" % span)
+        if land:
+            b.append(box("Goals as a landscape", "Every goal of the session from its own start, in order (first at the back). "
+                         "The same readings as the timeline, arranged so goals compare; 3D turns slowly, drag to turn, 2D is flat.",
+                         land))
+    b.append(box("Start and peak of every model run", "Lower dot: hottest sensor at the model run's start; upper dot: its peak, both coloured by "
+                 "temperature. The gap to the stop line is the headroom; rising start dots are heat inherited from the run before.", dumbbell(d)))
     if acc is not None:
         goals = [w for w in acc.windows if w.kind == "goal"]
-        b.append(box("Exposure TEG per goal", "Arrhenius equivalent seconds above the loaded idle baseline, per goal window.",
+        b.append(box("Thermal exposure (TEG) per goal", "Arrhenius equivalent seconds above the idle baseline, per goal window.",
                      bars([(w.id.split(":")[-1], [w.exposure], [_outcome_color(w.success)],
                             "%s TEG %s eq s" % (w.id, _n(w.exposure, "%.2f"))) for w in goals], "TEG eq s")))
-        b.append(box("Cycling TCG per goal", "Counted alone on the goal's own samples, and allocated from the continuous "
+        b.append(box("Thermal cycling (TCG) per goal", "Counted alone on the goal's own samples, and allocated from the continuous "
                      "session count (rule: %s)." % _e(acc.policy),
                      bars([(w.id.split(":")[-1], [w.cycling_isolated, w.cycling_allocated], [BLUE, OK],
                             ["%s alone %.3f" % (w.id, w.cycling_isolated), "%s allocated %.3f" % (w.id, w.cycling_allocated)])
                            for w in goals], "TCG eq cycles", [("TCG alone", BLUE), ("TCG allocated", OK)])))
         b.append(box("TCG budget", "Both bars add up to the continuous count. Counting goals alone loses the reset and the "
                      "cycling outside goals.", budget(acc)))
-        b.append(box("Chip zones per goal", "Peak of every zone in every goal window (display only; HeatSpan uses the hottest "
-                     "valid zone at each instant).", zones(d)))
+        b.append(box("Sensors per goal", "Peak of every sensor in every goal window, on the temperature scale (display only; "
+                     "HeatSpan uses the hottest valid sensor at each instant).", zones(d)))
         b.append(box("By goal and attempt", "", _table(
             ("window", "outcome", "start C", "peak C", "rise C", "TEG eq s", "TCG alone", "TCG allocated", "s >85 C", "coverage", "note"),
             [((("<a href='thermal_goal_%s.html'>%s</a>" % (_e(w.id.split(":", 1)[1]), _e(window_label(w, wattrs.get(w.id, {})))))
@@ -779,16 +844,17 @@ def render(d, theme="dark"):
               _n(w.coverage, "%.2f"), _e(w.reason)) for w in acc.windows if w.kind in ("goal", "attempt")])))
     else:
         b.append(box("Heat cost", "", "<p>%s</p>" % _e(info.get("baseline_source", ""))))
-    b.append(box("Trust per run", "", _table(
+    b.append(box("Measurement checks per model run", "", _table(
         ("run", "start C", "peak C", "stop C", "headroom C", "throttle s", "min clock MHz", "min margin C", "levels"),
         [(r["run"], _n(r["start"]), _n(r["peak"]), _n(r["stop"]), _n(None if r["peak"] is None or r["stop"] is None else r["stop"] - r["peak"]),
           _n(None if r["throttle_ns"] is None else r["throttle_ns"] / 1e9, "%.3f"), _n(r["clock"], "%.0f"), _n(r["margin"], "%.0f"), _e(r["levels"]) + ("" if r["peak"] is None or r["stop"] is None
-          or r["peak"] < r["stop"] else " · <b style='color:#ef4b55'>stop_breached</b>")) for r in runs])))
-    b.append(box("Laws", "Trust laws from config/thermal_laws.yaml; accounting laws from HeatSpan.", laws(d["results"], tl)))
+          or r["peak"] < r["stop"] else " · <b style='color:%s'>stop level reached</b>" % BAD)) for r in runs])))
+    b.append(box("Checks", "Measurement checks of the recording and accounting checks of HeatSpan. A check not met marks rows "
+                 "to read with care; it does not change any value on this page.", laws(d["results"], tl)))
     notes = ["platform %s" % x for x in d.get("platforms", [])] + list(info.get("notes", [])) + d.get("extra_notes", [])
     b.append("<p style='opacity:.7;font-size:12px'>%s</p>" % "<br>".join(_e(n) for n in notes))
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>%s</title><style>%s%s%s</style></head>"
-            "<body>%s</body></html>" % (_e(title), theme_css, CSS, EXTRA_CSS, "".join(b)))
+            "<body>%s</body></html>" % (_e(title), CSS, EXTRA_CSS, theme_css, "".join(b)))
 
 
 def _index_row(r, tl):
@@ -805,24 +871,142 @@ def _index_row(r, tl):
             "%.0f" % (sm.get("recorded_s", 0) / 60), sm.get("goals", 0), sm.get("completed", 0), sm.get("correct", 0),
             sm.get("failed_midway", 0), sm.get("retries", 0), g("exposure", "%.1f"), g("cycling"), g("tesg_session", "%.1f"),
             g("tcsg_session"), _n(max(peaks) if peaks else None), "n/a" if acc is None else "%.0f" % acc.above_s.get("85", 0),
-            "<span style='color:%s'>%d</span>" % (BAD if fails else OK, fails))
+            "<span style='color:%s' title='check rows not met; open the session for each check'>%d</span>" % (GREY if fails else OK, fails))
 
 
-def render_index(rows, tl, theme="dark", header=""):
-    """index.html for alems show thermal --all: one row per session, linked to its page."""
-    try:
-        from core.validation.energy_show_html import CSS, THEMES
-        theme_css = THEMES.get(theme, THEMES["dark"])
-    except Exception:            # the index still renders without the energy module
-        CSS, theme_css = "body{font:13px system-ui;padding:24px}", ""
-    head = ("session", "machine", "model", "min", "goals", "completed", "correct", "failed midway", "retries",
-            "TEG eq s", "TCG", "TESG", "TCSG", "peak C", "s >85 C", "law rows failing")
+def ridges(profiles, h=None, link="thermal_session_%s.html", what="session", xlabel=""):
+    """Flat landscape: one ridge per row (hottest sensor, binned), first row at the back, drawn obliquely and coloured
+    by temperature. profiles: [(label, [temperature or None, ...]), ...]."""
+    rows = [(sid, p) for sid, p in profiles if p and any(v is not None for v in p)]
+    if not rows:
+        return ""
+    n, bins = len(rows), max(len(p) for _, p in rows)
+    dy = 14 if n < 40 else 9
+    h = h or 60 + n * dy + 90
+    x0, x1, amp = 70, W - 40, 80
+    s = ["<svg viewBox='0 0 %d %d' width='100%%' xmlns='http://www.w3.org/2000/svg' style='background:#07111d;border-radius:10px'>" % (W, h)]
+    for i, (sid, p) in enumerate(rows):
+        base, sk = 40 + amp + i * dy, (n - i) * 2.2
+        X = lambda j: x0 + sk + j / max(1, bins - 1) * (x1 - x0 - 2.2 * n)
+        Y = lambda c: base - max(0.0, (c - T_LO) / (T_HI - T_LO)) * amp
+        pts = [(X(j), Y(c)) for j, c in enumerate(p) if c is not None]
+        if len(pts) < 2:
+            continue
+        s.append("<polygon points='%.1f,%.1f %s %.1f,%.1f' fill='#07111d'/>" % (
+            pts[0][0], base, " ".join("%.1f,%.1f" % q for q in pts), pts[-1][0], base))
+        prev = None
+        for j, c in enumerate(p):
+            if c is None:
+                prev = None
+                continue
+            if prev is not None:
+                s.append("<line x1='%.1f' y1='%.1f' x2='%.1f' y2='%.1f' stroke='%s' stroke-width='1.2'/>" % (
+                    X(prev[0]), Y(prev[1]), X(j), Y(c), tcolor((c + prev[1]) / 2)))
+            prev = (j, c)
+        lab = _e(sid) if not link else "<a href='%s'>%s</a>" % (_e(link % sid), _e(sid))
+        s.append("<text x='%.1f' y='%.1f' font-size='9' text-anchor='end' fill='#bdccdc'>%s</text>" % (x0 + sk - 6, base, lab))
+    s.append("<text x='%d' y='%d' font-size='10' fill='#bdccdc'>one ridge per %s, first at the back; height and colour: hottest sensor (%g to %g C)%s</text>" % (
+        x0, h - 12, _e(what), T_LO, T_HI, (" · " + _e(xlabel)) if xlabel else ""))
+    s.append("</svg>")
+    return "".join(s)
+
+
+_L3D = """
+(function(){var host=document.getElementById('%(id)s');if(!host)return;var D=JSON.parse(host.getAttribute('data-l'));
+var cv=host.querySelector('canvas'),g=cv.getContext('2d'),ang=-0.6,tilt=0.42,drag=null,LO=%(lo)g,HI=%(hi)g,S=%(stops)s;
+var still=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function col(t){var u=Math.max(0,Math.min(1,(t-LO)/(HI-LO))),k=1;while(k<S.length-1&&u>S[k][0])k++;var a=S[k-1],b=S[k],w=(u-a[0])/((b[0]-a[0])||1);
+return 'rgb('+[0,1,2].map(function(i){return Math.round(a[1][i]+(b[1][i]-a[1][i])*w)}).join(',')+')'}
+function draw(){var W=cv.width=cv.clientWidth*devicePixelRatio,H=cv.height=cv.clientHeight*devicePixelRatio;g.setTransform(1,0,0,1,0,0);
+g.fillStyle='#07111d';g.fillRect(0,0,W,H);var n=D.r.length,ca=Math.cos(ang),sa=Math.sin(ang),sc=Math.min(W*0.36,H*0.62);
+function P(x,z,y){var X=x*ca-z*sa,Z=x*sa+z*ca;return[W/2+X*sc,H*0.66+(Z*Math.sin(tilt)-y*Math.cos(tilt))*sc,Z]}
+var order=D.r.map(function(r,i){return i});var zc=function(i){return (i/(Math.max(1,n-1))-0.5)*1.5};
+order.sort(function(a,b){return P(0,zc(a),0)[2]-P(0,zc(b),0)[2]});   /* far rows first */
+order.forEach(function(i){var p=D.r[i][1],m=p.length,z=zc(i),pts=[];for(var j=0;j<m;j++){if(p[j]==null){pts.push(null);continue}
+pts.push(P((j/Math.max(1,m-1)-0.5)*2,z,Math.max(0,(p[j]-LO)/(HI-LO))*0.75))}
+var f=pts.filter(Boolean);if(f.length<2)return;var j0=p.findIndex(function(v){return v!=null}),j1=m-1;while(j1>0&&p[j1]==null)j1--;
+var b0=P((j0/Math.max(1,m-1)-0.5)*2,z,0),b1=P((j1/Math.max(1,m-1)-0.5)*2,z,0);g.beginPath();g.moveTo(b0[0],b0[1]);f.forEach(function(q){g.lineTo(q[0],q[1])});
+g.lineTo(b1[0],b1[1]);g.closePath();var hi=f.reduce(function(a,q){return Math.min(a,q[1])},1e9),gr=g.createLinearGradient(0,hi,0,b0[1]);gr.addColorStop(0,'rgba(105,220,211,.16)');gr.addColorStop(1,'rgba(7,17,29,.96)');g.fillStyle='#07111d';g.fill();g.fillStyle=gr;g.fill();g.lineWidth=1.6*devicePixelRatio;
+for(var j=1;j<m;j++){if(!pts[j]||!pts[j-1])continue;g.strokeStyle=col((p[j]+p[j-1])/2);g.beginPath();g.moveTo(pts[j-1][0],pts[j-1][1]);g.lineTo(pts[j][0],pts[j][1]);g.stroke()}});}
+function tick(){if(!drag&&!still&&host.classList.contains('d3')){ang+=0.0025}if(host.classList.contains('d3'))draw();requestAnimationFrame(tick)}
+cv.addEventListener('pointerdown',function(e){drag=e.clientX;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',function(e){if(drag!=null){ang+=(e.clientX-drag)*0.01;drag=e.clientX}});
+cv.addEventListener('pointerup',function(){drag=null});
+host.querySelectorAll('button').forEach(function(b){b.onclick=function(){host.classList.toggle('d3',b.dataset.v=='3d');
+host.querySelectorAll('button').forEach(function(x){x.className=x===b?'on':''})}});requestAnimationFrame(tick);})();
+"""
+LAND_CSS = """
+.th-land{position:relative}.th-land canvas{display:none;width:100%;height:480px;border-radius:10px;cursor:grab}
+.th-land.d3 canvas{display:block}.th-land.d3 svg{display:none}
+.th-land .sw{position:absolute;top:8px;right:8px;z-index:2;display:flex;border:1px solid #4a6178;border-radius:8px;overflow:hidden}
+.th-land .sw button{background:rgba(7,17,29,.8);color:#bdccdc;border:0;padding:5px 11px;font:600 12px system-ui;cursor:pointer}
+.th-land .sw button.on{background:#69dcd3;color:#07111d}
+"""
+
+
+def landscape(profiles, lid, link="thermal_session_%s.html", what="session", xlabel=""):
+    """The rows as a landscape with a 2D / 3D switch: the flat ridges, and the same data as a 3D surface that turns
+    slowly (drag to turn; still under reduced motion). Self contained: no network, no library."""
+    flat = ridges(profiles, link=link, what=what, xlabel=xlabel)
+    if not flat:
+        return ""
+    import json
+    data = {"r": [[str(k), p] for k, p in profiles if p and any(v is not None for v in p)]}
+    js = _L3D % {"id": lid, "lo": T_LO, "hi": T_HI, "stops": json.dumps([[u, list(c)] for u, c in T_STOPS])}
+    return ("<style>%s</style><div class='th-land d3' id='%s' data-l='%s'><div class='sw'><button data-v='2d'>2D</button>"
+            "<button data-v='3d' class='on'>3D</button></div><canvas aria-label='3D landscape: drag to turn'></canvas>%s</div>"
+            "<script>%s</script>" % (LAND_CSS, _e(lid), _e(json.dumps(data)), flat, js))
+
+
+def goal_profiles(d, bins=120):
+    """Per goal of a session: hottest sensor from the goal's start, in bins of equal seconds (the longest goal sets the
+    axis, so lengths compare). [(goal id, [temperature or None, ...]), ...]."""
+    t, y = np.asarray(d.get("trace_t") or [], dtype=float), np.asarray(d.get("trace_y") or [], dtype=float)
+    goals = sorted((w for w in d.get("windows", []) if w.kind == "goal"), key=lambda w: w.start)
+    if len(t) < 2 or not goals:
+        return [], 0.0
+    span = max(w.end - w.start for w in goals) or 1.0
+    out = []
+    for w in goals:
+        m = (t >= w.start) & (t < w.end) & np.isfinite(y)
+        row = [None] * bins
+        for tt, v in zip(t[m], y[m]):
+            k = min(bins - 1, int((tt - w.start) / span * bins))
+            row[k] = float(v) if row[k] is None or v > row[k] else row[k]
+        out.append((w.id.split(":", 1)[-1], [None if v is None else round(v, 1) for v in row]))
+    return out, span
+
+
+def render_index(rows, tl, theme="dark", header="", profiles=None):
+    """index.html for alems show thermal --all: one row per session, linked to its page; with profiles, the sessions
+    as a landscape above the table."""
+    CSS, theme_css = _base_css(theme)
+    head = ("session", "machine", "model", "min", "goals", "completed", "successful", "did not complete", "retries",
+            "TEG eq s", "TCG", "TESG", "TCSG", "peak C", "s >85 C", "checks not met")
+    land = landscape(profiles or [], "land-sessions")
     body = ("<h1>Thermal sessions</h1><p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s · %d sessions"
-            "</p><div class='th-box'>%s</div><p style='opacity:.7;font-size:12px'>TEG exposure, TCG cycling (HeatSpan), TESG and "
-            "TCSG per successful goal; peak is the hottest reading inside runs; open a session for its laws and charts.</p>" % (
-                _e(header), len(rows), _table(head, [r if isinstance(r, (list, tuple)) else _index_row(r, tl) for r in rows])))
+            "</p>%s<div class='th-box'>%s</div><p class='th-note'>Thermal exposure (TEG) and thermal cycling (TCG) from HeatSpan; "
+            "TESG and TCSG per successful goal; peak is the hottest reading inside model runs. Checks not met counts rows of "
+            "the measurement and accounting checks that did not hold; open a session to see each check. They do not change "
+            "any value. These are stress indicators and do not estimate damage or lifetime.</p>" % (
+                _e(header), len(rows), ("<div class='th-box'>%s</div>" % land) if land else "",
+                _table(head, [r if isinstance(r, (list, tuple)) else _index_row(r, tl) for r in rows])))
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Thermal sessions</title><style>%s%s%s</style></head>"
-            "<body>%s</body></html>" % (theme_css, CSS, EXTRA_CSS, body))
+            "<body>%s</body></html>" % (CSS, EXTRA_CSS, theme_css, body))
+
+
+def profile(info, bins=160):
+    """Hottest sensor of a session in equal time bins (the maximum of each bin), for the landscape of the index."""
+    t, y = np.asarray((info or {}).get("trace_t") or [], dtype=float), np.asarray((info or {}).get("trace_y") or [], dtype=float)
+    if len(t) < 2:
+        return []
+    edges = np.linspace(t[0], t[-1], bins + 1)
+    idx = np.clip(np.searchsorted(edges, t, side="right") - 1, 0, bins - 1)
+    out = [None] * bins
+    for i, v in zip(idx, y):
+        if np.isfinite(v) and (out[i] is None or v > out[i]):
+            out[i] = float(v)
+    return [None if v is None else round(v, 1) for v in out]
 
 
 def board_totals(rows, tl, header):
@@ -840,20 +1024,16 @@ def board_totals(rows, tl, header):
 
 def render_board(entries, theme="dark"):
     """Leaderboard index over machines: entries are (folder, board.json dict), each linking to its own index."""
-    try:
-        from core.validation.energy_show_html import CSS, THEMES
-        theme_css = THEMES.get(theme, THEMES["dark"])
-    except Exception:            # the index still renders without the energy module
-        CSS, theme_css = "body{font:13px system-ui;padding:24px}", ""
-    head = ("machine", "store", "sessions", "goals", "completed", "correct", "failed midway", "retries",
-            "hottest peak C", "law rows failing")
+    CSS, theme_css = _base_css(theme)
+    head = ("machine", "store", "sessions", "goals", "completed", "successful", "did not complete", "retries",
+            "hottest peak C", "checks not met")
     rows = [("<a href='%s/index.html'>%s</a>" % (_e(f), _e(", ".join(b.get("machines") or [f]))), _e(b.get("header", "")),
              b.get("sessions", 0), b.get("goals", 0), b.get("completed", 0), b.get("correct", 0), b.get("failed_midway", 0),
              b.get("retries", 0), _n(b.get("peak_c")),
-             "<span style='color:%s'>%d</span>" % (BAD if b.get("law_rows_failing") else OK, b.get("law_rows_failing", 0)))
+             "<span style='color:%s'>%d</span>" % (GREY if b.get("law_rows_failing") else OK, b.get("law_rows_failing", 0)))
             for f, b in entries]
     body = ("<h1>Thermal leaderboard</h1><p style='opacity:.7;font-size:12px'>%d machines · one row per machine; open a "
             "machine for its sessions, and a session for its laws and charts</p><div class='th-box'>%s</div>" % (
                 len(rows), _table(head, rows)))
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Thermal leaderboard</title><style>%s%s%s</style>"
-            "</head><body>%s</body></html>" % (theme_css, CSS, EXTRA_CSS, body))
+            "</head><body>%s</body></html>" % (CSS, EXTRA_CSS, theme_css, body))

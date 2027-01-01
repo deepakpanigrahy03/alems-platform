@@ -40,6 +40,8 @@ def _args(argv):
     p.add_argument("--sessions", help="with --all: session range A-B; only these sessions are written")
     p.add_argument("--goal-links", action="store_true", help=argparse.SUPPRESS)   # session page links goal pages
     p.add_argument("--public", action="store_true", help="kept for old commands; the store name without paths is now always used")
+    p.add_argument("--store-name", help="name printed for the store on published pages (default: its folder name)")
+    p.add_argument("--machine-name", help="name printed for the machine on published pages (default: the platform label)")
     return p.parse_args(argv)
 
 
@@ -69,9 +71,20 @@ def schema_of(conn):
     return best
 
 
+_PUBLIC = {"store": None, "machine": None}     # --store-name and --machine-name of the current command
+
+
 def store_label(store):
-    """Store shown in every output: its sandbox folder name only, never a path, host or user."""
-    return os.path.basename(os.path.dirname(os.path.abspath(str(store)))) or "store"
+    """Store shown in every output: --store-name when given, else its sandbox folder name only (never a path, host or user)."""
+    return _PUBLIC["store"] or os.path.basename(os.path.dirname(os.path.abspath(str(store)))) or "store"
+
+
+def public_names(plat):
+    """With --machine-name, every platform label reads that name (pages, index rows and board totals)."""
+    if _PUBLIC["machine"]:
+        for p in (plat or {}).values():
+            p["label"] = _PUBLIC["machine"]
+    return plat
 
 
 def public_line(conn, store, catalog, plat):
@@ -263,7 +276,7 @@ def _compare(a, store, conn, ta, tl):
             return 2
         ids, catalog, results, acc, info = _load(conn, store, ta, tl, sid, a.view, a.catalog)
         with contextlib.redirect_stdout(io.StringIO()):
-            plat_all.update(platforms(conn, ids, results, tl) if ids else {})
+            plat_all.update(public_names(platforms(conn, ids, results, tl)) if ids else {})
         d = page.goal_data(acc, info, goal, results, sid)
         if d is None:
             print("goal %s has no window in session %s" % (goal, sid))
@@ -507,7 +520,8 @@ def _board(a):
             continue
         name = "thermal_session_%s.html" % sid
         sub = ["--session", str(sid), "--store", store, "--html", os.path.join(a.out, name), "--theme", a.theme,
-               "--goal-links"] + (["--heatguard", a.heatguard] if a.heatguard else [])
+               "--goal-links"] + (["--heatguard", a.heatguard] if a.heatguard else []) + (
+               ["--store-name", a.store_name] if a.store_name else []) + (["--machine-name", a.machine_name] if a.machine_name else [])
         with contextlib.redirect_stdout(io.StringIO()):   # the console stays quiet; one page per session
             handle(sub)
         r = dict(_LAST, page=name)
@@ -515,7 +529,7 @@ def _board(a):
         n = _goal_pages(page, a.out, r, header, a.theme, sid)
         stamp = _stamp(r.get("acc"))
         stored[str(sid)] = {"stamp": stamp, "cells": [str(c) for c in page._index_row(r, tl)],
-                            "totals": page.board_totals([r], tl, header)}
+                            "totals": page.board_totals([r], tl, header), "profile": page.profile(r.get("info"))}
         print("session %s: %s, %d goal pages" % (sid, name, n))
     keys = sorted(stored, key=int)
     if stamp is not None:
@@ -524,7 +538,8 @@ def _board(a):
             print("WARNING: %d sessions were built under other rules (%s to %s); current %s. Rebuild with --sessions."
                   % (len(stale), stale[0], stale[-1], stamp))
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as fh:
-        fh.write(page.render_index([stored[k]["cells"] for k in keys], tl, a.theme, header))
+        fh.write(page.render_index([stored[k]["cells"] for k in keys], tl, a.theme, header,
+                                   profiles=[(k, stored[k].get("profile")) for k in keys]))
     with open(bpath, "w", encoding="utf-8") as fh:   # totals for --board, plus every session row and its stamp
         json.dump(dict(_aggregate(stored, header), session_rows=stored), fh, indent=1)
     print("index: %s (%d sessions, %d written now)" % (os.path.join(a.out, "index.html"), len(keys), len(sids)))
@@ -557,6 +572,7 @@ def handle(argv):
     from core.validation import thermal_account as ta
     from core.validation import thermal_laws as tl
     a = _args(argv)
+    _PUBLIC.update(store=a.store_name, machine=a.machine_name)
     if a.all:
         return _board(a)
     if a.board:
@@ -582,7 +598,7 @@ def handle(argv):
     import io
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):            # platform lines print after the store line
-        plat = platforms(conn, ids, results, tl) if ids else {}
+        plat = public_names(platforms(conn, ids, results, tl)) if ids else {}
     first = public_line(conn, store, catalog, plat)
     print("%s · session %s · runs %s" % (first, sid, "%d to %d (%d)" % (min(ids), max(ids), len(ids)) if ids else "none"))
     print(buf.getvalue(), end="")
