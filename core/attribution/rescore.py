@@ -42,6 +42,28 @@ SQL_LAST = ("SELECT li.response FROM llm_interactions li WHERE li.run_id = ? AND
             "AND TRIM(li.response) != '' ORDER BY li.interaction_id DESC LIMIT 1")
 
 
+def provenance(repo, rules_path):
+    """46.34: commit and content hashes of every file that decides a verdict."""
+    import hashlib
+    def h(path):
+        try:
+            with open(path, "rb") as fh:
+                return hashlib.sha256(fh.read()).hexdigest()[:12]
+        except OSError:
+            return "none"
+    try:
+        commit = subprocess.check_output(["git", "-C", repo, "rev-parse", "--short=12", "HEAD"],
+                                         stderr=subprocess.DEVNULL).decode().strip()
+        dirty = subprocess.call(["git", "-C", repo, "diff", "--quiet", "HEAD"], stderr=subprocess.DEVNULL) != 0
+    except Exception:
+        commit, dirty = "unknown", False
+    a = os.path.join(repo, "core", "attribution")
+    return "c=%s%s,rules=%s,verifiers=%s,rescore=%s,extract=%s,blocks=%s" % (
+        commit, "+dirty" if dirty else "", h(rules_path), h(os.path.join(a, "verifiers.py")),
+        h(os.path.join(a, "rescore.py")), h(os.path.join(repo, "core", "execution", "scorers", "answer_extract.py")),
+        h(os.path.join(a, "code_blocks.py")))
+
+
 def load_scorer(repo):
     # type: (str) -> Tuple[Any, str]
     """answer_extract.py loaded by file (the scorers package pulls tool dependencies) and its last commit."""
@@ -120,7 +142,7 @@ def score_mcq(text, expected):
 def score_unit_tests(text, row, timeout=10):
     """HumanEval: last code block plus the dataset test in an isolated subprocess with a time limit."""
     blocks = CODE_RE.findall(text)
-    code = first_defining_block(blocks, row["entry_point"])          # 46.30
+    code = first_defining_block(blocks, row["entry_point"], row.get("prompt"))   # 46.30, 46.34
     if code is None:
         code = blocks[-1] if blocks else (text[text.find("def "):] if "def " in text else "")
     if not code.strip():
@@ -143,17 +165,20 @@ def score_unit_tests(text, row, timeout=10):
 FINAL_RE = re.compile(r"final\s+answer", re.I)
 
 
-def first_defining_block(blocks, name):
+def first_defining_block(blocks, name, question=None):
     """46.30: the first code block that parses and defines function `name` at top level, else None."""
     import ast
     import textwrap
+    from core.attribution import code_blocks as _cb
+    quoted = _cb.question_functions(question)
     for b in blocks:
         code = textwrap.dedent(b)
         try:
             tree = ast.parse(code)
         except SyntaxError:
             continue
-        if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name for n in tree.body):
+        if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name for n in tree.body) \
+                and not _cb.quotes_question(code, name, quoted):   # 46.34: a quote of the question is skipped
             return code
     return None
 

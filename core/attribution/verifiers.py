@@ -187,13 +187,15 @@ def _top_funcs(code: str):
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and not n.name.startswith("test")]
 
 
-def _extract(text: str, names) -> Optional[tuple]:
+def _extract(text: str, names, question=None) -> Optional[tuple]:
     """
     (program, function name, note). Blocks that do not parse are skipped (a cut off answer);
     definitions of all parseable blocks are merged, the chosen block last so its definitions win.
     The function is a named one if present, else the last non test function of the last block
     that has one. note is 'truncated' when no block parses.
     """
+    from core.attribution import code_blocks as _cb                  # 46.34
+    _quoted = _cb.question_functions(question)
     names = [names] if isinstance(names, str) else list(names or [])
     raw = [_normalize(b) for b in CODE_RE.findall(text or "")]
     if not raw and "def " in (text or ""):
@@ -209,7 +211,8 @@ def _extract(text: str, names) -> Optional[tuple]:
     pick = None
     for i in range(len(good)):                 # 46.30: first block defining the asked function
         funcs = _top_funcs(good[i])
-        hit = next((n for n in names if n in funcs), None)
+        hit = next((n for n in names if n in funcs
+                    and not _cb.quotes_question(good[i], n, _quoted)), None)   # 46.34: skip quotes
         if hit:
             pick = (i, hit)
             break
@@ -292,7 +295,7 @@ def _formula_hit(text: str, formula: str) -> bool:
     return re.sub(r"\s+", "", formula) in re.sub(r"\s+", "", text or "")
 
 
-def verify_code(text: Optional[str], rule: Dict[str, Any], completed=1) -> Dict[str, Any]:
+def verify_code(text: Optional[str], rule: Dict[str, Any], completed=1, question=None) -> Dict[str, Any]:
     """
     Run the answer's function on hidden cases. Pass when every case matches its expectation,
     or every case matches the alternative expectations (alt) when the rule allows a second
@@ -302,7 +305,7 @@ def verify_code(text: Optional[str], rule: Dict[str, Any], completed=1) -> Dict[
     if not completed:
         return outcome(0, 0, how="not_completed")
     try:
-        found = _extract(text, rule.get("entry"))
+        found = _extract(text, rule.get("entry"), question)              # 46.34
         if found and found[0] is None:
             # every code block is cut off: the delivered answer cannot run
             return outcome(1, 0, how="candidate_crash", reason="truncated")
