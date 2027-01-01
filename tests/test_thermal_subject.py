@@ -119,6 +119,11 @@ def test_every_law_has_a_plain_label():
         assert law.get("plain") and law.get("says") and len(law["plain"].split()) <= 3, law["id"]
 
 
+def test_every_law_says_what_a_failure_means():
+    for law in tl.load_catalog()["laws"]:
+        assert law.get("failed") and law.get("effect"), law["id"]
+
+
 def test_throttle_counter_moves_only_across_run_2(tmp_path):
     rows = _rows(_store(tmp_path), "no_gpu_throttle")
     assert rows[1][2] == tl.UNCHECKED                                  # other four counters absent: not checked

@@ -16,7 +16,7 @@ def test_index_has_landscape_and_glossary_words():
     html = page.render_index([ROW, ROW], None, "dark", "release store", profiles=prof)
     assert "#07111d" in html and "one ridge per session" in html
     low = html.lower()
-    assert "failed checks" in low and "law rows failing" not in low and "checks not met" not in low and ">correct<" not in low and "failed midway" not in low
+    assert "measurement notes" in low and "failed checks" not in low and "law rows failing" not in low and "checks not met" not in low and ">correct<" not in low and "failed midway" not in low
 
 
 def test_failed_checks_count_each_check_once():
@@ -37,6 +37,24 @@ def test_failed_checks_count_each_check_once():
     cell = page._board_checks_cell({"sessions": 40, "sessions_with_failed_check": 3, "checks_failed": {"Cooldown": 1, "Recording gaps": 3}})
     assert ">3 of 40<" in cell and "Recording gaps (3), Cooldown (1)" in cell
     assert page._board_checks_cell({"sessions": 4}) == "n/a"
+
+
+def test_measurement_notes_name_the_failure_and_its_effect():
+    class TL:
+        @staticmethod
+        def summary(law, rows):
+            nb = sum(1 for r in rows if r[3] == "fail")
+            return ("x" if nb else "ok"), len(rows) - nb, nb, 0, ("run 7: 1 vs 0" if nb else "")
+    law = {"id": "cooldown_reached", "plain": "Cooldown", "says": "Cooldown finished in time", "failed": "cooldown timed out",
+           "effect": "None on the start rule", "rule": "r"}
+    res = [(law, [(7, 1, 0, "fail", 1)] * 38, None), ({"id": "b"}, [(1, 0, 0, "hold", 0)], None)]
+    cell = page._notes_cell(page.failed_laws(res, TL), "thermal_session_5.html")
+    assert "cooldown timed out" in cell and "thermal_session_5.html#notes" in cell and " of " not in cell
+    assert ">none<" in page._notes_cell([], "x.html")
+    box = lambda h, why, body: h + why + body
+    html = page.notes_box(res, TL, box)
+    assert "id='notes'" in html and "Effect on results: None on the start rule" in html and "run 7: 1 vs 0" in html
+    assert "1 other check held" in html and "not an external standard" in html
 
 
 def test_white_theme_keeps_white():

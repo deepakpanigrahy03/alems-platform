@@ -971,7 +971,8 @@ def render(d, theme="dark"):
         [(r["run"], _n(r["start"]), _n(r["peak"]), _n(r["stop"]), _n(None if r["peak"] is None or r["stop"] is None else r["stop"] - r["peak"]),
           _n(None if r["throttle_ns"] is None else r["throttle_ns"] / 1e9, "%.3f"), _n(r["clock"], "%.0f"), _n(r["margin"], "%.0f"), _e(r["levels"]) + ("" if r["peak"] is None or r["stop"] is None
           or r["peak"] < r["stop"] else " · <b style='color:%s'>stop level reached</b>" % BAD)) for r in runs])))
-    b.append(box("Checks", "Measurement checks of the recording and accounting checks of HeatSpan. A failed check marks rows "
+    b.append(notes_box(d["results"], tl, box))
+    b.append(box("All checks", "Measurement checks of the recording and accounting checks of HeatSpan. A failed check marks rows "
                  "to read with care; it does not change any value on this page.", laws(d["results"], tl)))
     b.append(designer_note())
     notes = ["platform %s" % x for x in d.get("platforms", [])] + list(info.get("notes", [])) + d.get("extra_notes", [])
@@ -994,6 +995,38 @@ def _failed_cell(bad, total):
     return "<span style='color:%s' title='%s'>%d of %d</span>" % (GREY, _e(", ".join(bad)), len(bad), total)
 
 
+def failed_laws(results, tl):
+    """[(law, worst row note)] of the checks that failed in these results, each check once."""
+    out = []
+    for law, rows, err in results:
+        if rows and not err:
+            s = tl.summary(law, rows)
+            if s[2]:
+                out.append((law, s[4]))
+    return out
+
+
+def _notes_cell(fails, page):
+    """Index cell: what failed in plain words, linked to the session's notes; none when every check held."""
+    if not fails:
+        return "<span style='color:%s'>none</span>" % OK
+    return "<a href='%s#notes' style='color:%s'>%s</a>" % (
+        _e(page), GREY, _e(" · ".join(law.get("failed") or law.get("plain") or law["id"] for law, _ in fails)))
+
+
+def notes_box(results, tl, box):
+    """Session page: each failed check with its measured value against the limit and its effect on results."""
+    fails = failed_laws(results, tl)
+    ran = sum(1 for _, rows, err in results if rows and not err)
+    items = "".join("<div class='th-law bad'><b title='%s: %s'>%s</b> %s<br><span style='opacity:.8'>measured %s</span><br><span>Effect on results: %s</span></div>" % (
+        _e(law["id"]), _e(law.get("rule", "")), _e(law.get("plain") or law["id"]), _e(law.get("says", "")),
+        _e(note or "n/a"), _e(law.get("effect") or "not described")) for law, note in fails)
+    n = ran - len(fails)
+    held = "Every check that ran held." if not fails else "%d other check%s held." % (n, "" if n == 1 else "s")
+    return box("Measurement notes", "HotGoals' own quality checks of the recording and the runs, not an external standard; hover a name for its exact rule. A note marks values to read with care; it changes no value.",
+               "<span id='notes'></span><div class='th-laws'>%s</div><p class='th-note'>%s</p>" % (items, held))
+
+
 def _index_row(r, tl):
     """One index row: who and what ran, the heat cost, the peak, and which checks failed."""
     acc, info, sm = r["acc"], r["info"], (r["info"] or {}).get("summary") or {}
@@ -1008,7 +1041,7 @@ def _index_row(r, tl):
             "%.0f" % (sm.get("recorded_s", 0) / 60), sm.get("goals", 0), sm.get("completed", 0), sm.get("correct", 0),
             sm.get("failed_midway", 0), sm.get("retries", 0), g("exposure", "%.1f"), g("cycling"), g("tesg_session", "%.1f"),
             g("tcsg_session"), _n(max(peaks) if peaks else None), "n/a" if acc is None else "%.0f" % acc.above_s.get("85", 0),
-            _failed_cell(bad, total))
+            _notes_cell(failed_laws(r["results"], tl), r["page"]))
 
 
 def ridges(profiles, h=None, link="thermal_session_%s.html", what="session", xlabel=""):
@@ -1119,13 +1152,13 @@ def render_index(rows, tl, theme="dark", header="", profiles=None):
     as a landscape above the table."""
     CSS, theme_css = _base_css(theme)
     head = ("session", "machine", "model", "min", "goals", "completed", "successful", "did not complete", "retries",
-            "TEG eq s", "TCG", "TESG", "TCSG", "peak C", "s >85 C", "failed checks")
+            "TEG eq s", "TCG", "TESG", "TCSG", "peak C", "s >85 C", "measurement notes")
     land = landscape(profiles or [], "land-sessions")
     body = ("<h1>Thermal sessions</h1><p style='opacity:.7;font-family:ui-monospace,monospace;font-size:12px'>%s · %d sessions"
             "</p>%s<div class='th-box'>%s</div><p class='th-note'>Thermal exposure (TEG) and thermal cycling (TCG) from HeatSpan; "
-            "TESG and TCSG per successful goal; peak is the hottest reading inside model runs. Failed checks: how many of the "
-            "recording, run and accounting checks did not hold in the session, each counted once (hover for their names, "
-            "open the session for the measured values). A failed check marks values to read with care; it does not change "
+            "TESG and TCSG per successful goal; peak is the hottest reading inside model runs. Measurement notes name what our "
+            "own quality checks of the recording and the runs found in the session; open a note for the measured value, "
+            "the limit and the effect on results. A note marks values to read with care; it does not change "
             "any value. These are stress indicators and do not estimate damage or lifetime.</p>" % (
                 _e(header), len(rows), ("<div class='th-box'>%s</div>" % land) if land else "",
                 _table(head, [r if isinstance(r, (list, tuple)) else _index_row(r, tl) for r in rows])))
@@ -1180,7 +1213,7 @@ def render_board(entries, theme="dark"):
     """Leaderboard index over machines: entries are (folder, board.json dict), each linking to its own index."""
     CSS, theme_css = _base_css(theme)
     head = ("machine", "store", "sessions", "goals", "completed", "successful", "did not complete", "retries",
-            "hottest peak C", "sessions with a failed check")
+            "hottest peak C", "sessions with notes")
     rows = [("<a href='%s/index.html'>%s</a>" % (_e(f), _e(", ".join(b.get("machines") or [f]))), _e(b.get("header", "")),
              b.get("sessions", 0), b.get("goals", 0), b.get("completed", 0), b.get("correct", 0), b.get("failed_midway", 0),
              b.get("retries", 0), _n(b.get("peak_c")),
