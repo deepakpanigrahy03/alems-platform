@@ -82,10 +82,22 @@ def test_catalog_complete_and_ids_unique():
 
 def test_recording_laws_on_known_store(tmp_path):
     path = _store(tmp_path)
-    assert _rows(path, "recorder_gaps")[1][2] == tl.FAIL                 # gap 300 ms against 100 ms
+    allow = tl.levels(tl.load_catalog())["handover_gap_ms"]          # HeatSpan gap limit, in ms (B29)
+    assert _rows(path, "recorder_gaps")[1][2] == (tl.FAIL if 300 > max(100, allow) else tl.HOLD)                 # gap 300 ms against 100 ms
     inside = _rows(path, "no_samples_inside_run")
     assert inside[1][0] == 0 and inside[1][2] == tl.HOLD               # the one sample at 100 s
     assert inside[2][0] == 0 and inside[2][2] == tl.HOLD                                            # run 2 is recorded throughout
+
+
+def test_recorder_gap_beyond_the_allowance_fails(tmp_path):
+    """H1: a gap longer than max(its threshold, the hand over allowance) fails."""
+    path = _store(tmp_path)
+    allow = tl.levels(tl.load_catalog())["handover_gap_ms"]
+    c = sqlite3.connect(path)
+    c.execute("INSERT INTO te_session_check VALUES (1, 'gap_zones', 'fail', ?, 100)", (allow + 500,))
+    c.commit()
+    c.close()
+    assert _rows(path, "recorder_gaps")[1][2] == tl.FAIL
 
 
 def test_run_without_readings_fails(tmp_path):
